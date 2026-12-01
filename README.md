@@ -183,7 +183,7 @@ Each module is also a subpath, for example `opentui-nvim/ui`.
 | `options` | `OptionRow`, `TRUECOLOR_ROW`, `cycle`. |
 | `keys` | `keyName(event)`: an OpenTUI key event to `j`, `C-d`, `return`, `S-tab`. |
 | `nav` | `initNav`, `navKey`: the vim list state machine (`j k gg G`, counts, `^d ^u ^f ^b`, `/ n N`). |
-| `legend` | `LegendItem`, `NAV`, `PICKER`, `INPUT`, `YES_NO`, `OPTIONS`, `ANY_KEY`, `cellWidth`, `grid`, `publishLegend`. |
+| `legend` | `LegendItem`, `NAV`, `PICKER`, `INPUT`, `YES_NO`, `OPTIONS`, `ANY_KEY`, `cellWidth`, `grid`, `publishLegend`, `footerKey`, `footerItems`, `footerWidth`, `footerFit(items, cols, dropOrder?)` (the float footer's key legend, trimmed to the width). |
 | `rows` | `Seg`, `Row`, `clip`, `fit`, `pad`, `width`, `rowText`, `paneHeader`, `legendRows`. |
 | `layout` | `Size`, `clamp`, `scrollTop`, `tooSmall`. |
 | `fuzzy`, `history` | `score`, `rank`; generic undo and redo (`start`, `commit`, `undo`, `redo`). |
@@ -191,27 +191,36 @@ Each module is also a subpath, for example `opentui-nvim/ui`.
 
 ## Developing a plugin
 
-The runtime comes from the binary. Typecheck and unit tests run against the library source in this checkout. In the plugin's TypeScript directory (for example `tui/`):
+The runtime comes from the binary. Typecheck and unit tests run against the library source in this checkout. A plugin installs nothing: no `package.json` dependencies, no `bun.lock`, no `bunfig.toml`, no preload.
 
-1. In `package.json`, pin these `devDependencies` to the versions in `ts/package.json`: `@opentui/core`, `@opentui/react`, `react`, `@types/react`, `@types/bun`, `typescript`. Run `bun install`.
-2. Write `tsconfig.json`:
+- The plugin's TypeScript directory (for example `tui/`) holds two git-ignored symlinks into this checkout:
+  - `.opentui` points to `<opentui.nvim>/ts`.
+  - `node_modules` points to `<opentui.nvim>/ts/node_modules`.
+- React and `@opentui/*` then resolve to the same real path for the plugin's tests and for the library, so there is one copy. Hooks such as `usePublishLegend` and `useListNav` work under the plugin's own `bun test`.
+
+1. Write `tsconfig.json`:
 
    ```json
-   { "extends": "../../opentui.nvim/ts/tsconfig.plugin.json", "include": ["src", "test"] }
+   { "extends": "./.opentui/tsconfig.plugin.json", "include": ["src", "test"] }
    ```
 
-   Adjust the relative path. It maps `opentui-nvim` and every `opentui-nvim/<module>` to `ts/src/lib`.
-3. Write `bunfig.toml`. Component tests need it:
+   It maps `opentui-nvim` and every `opentui-nvim/<module>` to `ts/src/lib`.
+2. Add the shared fragment to the plugin's `Makefile`:
 
-   ```toml
-   [test]
-   preload = ["../../opentui.nvim/ts/preload.ts"]
+   ```make
+   OPENTUI_DIR ?= $(HOME)/dev/hosua/nvim/submodules/opentui.nvim
+   TUI_DIR := tui
+   include $(OPENTUI_DIR)/scripts/tui-test.mk
+   test: tui-test
    ```
 
-   Without it, a test that renders a component using `usePublishLegend`, `useListNav` or any hook from `opentui-nvim/ui` fails with `resolveDispatcher() is null`. The library would load its own copy of React from this checkout. `preload.ts` points the library's imports of `react` and `@opentui/react` at the copy your plugin resolves. You then have one copy of each, as in the binary. Run `bun test` from the plugin's TS directory. If tests also run scripts with `bun run`, add the same line under a top-level `preload = [...]`.
+   - `tui-link` creates both symlinks. It runs `bun install --frozen-lockfile` in `<opentui.nvim>/ts` only when that `node_modules` is missing.
+   - `tui-test` runs `bun test`, `tsc --noEmit` and `biome check .` in `$(TUI_DIR)`.
+   - Without bun it says why it skipped and passes.
+3. Git-ignore both links: `tui/node_modules` and `tui/.opentui` (no trailing slash on a symlink).
 4. Render with `@opentui/react/test-utils` (`testRender`) inside `act`. See `ts/test/fixtures/plugin/widget.plugin-test.tsx`.
 
-The plugin's `Makefile` can `include scripts/tui-test.mk`.
+`test/plugin_react.test.ts` builds a throwaway plugin with only these two links, and shows the component test passes with them and fails without the `node_modules` link.
 
 ## Health
 

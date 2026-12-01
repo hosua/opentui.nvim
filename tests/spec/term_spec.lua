@@ -65,4 +65,65 @@ describe("term", function()
     end)
     eq(0, out.code)
   end)
+
+  local function text(chunks)
+    local t = {}
+    for _, c in ipairs(chunks) do
+      t[#t + 1] = c[1]
+    end
+    return table.concat(t)
+  end
+
+  describe("trim", function()
+    local md = term.LEGENDS.md
+
+    it("keeps every entry when the legend fits", function()
+      local chunks, used = term.trim(md, 200)
+      for _, e in ipairs(md) do
+        ok(text(chunks):find(e[1], 1, true), e[1])
+      end
+      ok(used <= 200)
+    end)
+
+    it("drops entries from the end but always keeps the last (quit) one, within the width", function()
+      for _, w in ipairs { 90, 80, 60, 40, 30, 20 } do
+        local chunks, used = term.trim(md, w)
+        local t = text(chunks)
+        ok(t:find("q/Esc quit", 1, true), ("quit key lost at width %d: %q"):format(w, t))
+        ok(used <= w, ("width %d: footer is %d cells (%q)"):format(w, used, t))
+      end
+    end)
+
+    it("the first entries survive longest and the order is kept", function()
+      local t = text((term.trim(md, 60)))
+      ok(t:find("j/k move", 1, true))
+      ok(t:find("j/k move", 1, true) < t:find("q/Esc", 1, true))
+      ok(not t:find("n/N next", 1, true), t)
+    end)
+
+    it("narrower widths never show more than wider ones", function()
+      local last = math.huge
+      for w = 100, 15, -5 do
+        local _, used = term.trim(md, w)
+        ok(used <= last)
+        last = used
+      end
+    end)
+
+    it("a width too small for even the last entry still returns it (nvim clips the border)", function()
+      local chunks = term.trim(md, 5)
+      ok(text(chunks):find("q/Esc quit", 1, true))
+    end)
+
+    it("an empty legend gives no footer, one entry is kept whole", function()
+      eq(nil, (term.trim({}, 50)))
+      ok(text((term.trim({ { "q", "quit" } }, 3))):find("q quit", 1, true))
+    end)
+
+    it("uses the same highlight groups as the untrimmed footer", function()
+      local trimmed = term.trim(md, 60)
+      local full = require("popup.legend").footer(md)
+      eq(full[1][2], trimmed[1][2])
+    end)
+  end)
 end)

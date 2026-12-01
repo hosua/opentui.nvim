@@ -1,3 +1,6 @@
-*.tmp
-.luarc.json
+bin/
 doc/tags
+.luarc.json
+.tests/
+*.tmp
+ts/node_modules/

@@ -1,0 +1,36 @@
+{
+  "name": "opentui-nvim",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared OpenTUI host binary and TypeScript library for the owner's nvim plugins",
+  "scripts": {
+    "start": "bun run src/main.tsx",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "fmt": "biome check --write ."
+  },
+  "dependencies": {
+    "@opentui/core": "0.9.12",
+    "@opentui/keymap": "0.9.12",
+    "@opentui/qrcode": "0.9.12",
+    "@opentui/react": "0.9.12",
+    "@opentui/solid": "0.9.12",
+    "@opentui/ssh": "0.9.12",
+    "@opentui/three": "0.9.12",
+    "bun-webgpu": "0.1.7",
+    "mdream": "2.2.1",
+    "react": "19.3.1",
+    "solid-js": "1.9.12",
+    "three": "0.177.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.8",
+    "@types/bun": "1.4.5",
+    "@types/node": "24.19.4",
+    "@types/react": "19.3.0",
+    "@types/three": "0.177.0",
+    "typescript": "7.0.2"
+  }
+}

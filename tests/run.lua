@@ -17,6 +17,8 @@ if vim.fn.fnamemodify(src, ":p"):sub(1, #root) ~= root then
   os.exit(2)
 end
 
+require("deps").setup(root)
+
 local H = require "harness"
 _G.describe, _G.it, _G.eq, _G.ok, _G.tmpdir = H.describe, H.it, H.eq, H.ok, H.tmpdir
 

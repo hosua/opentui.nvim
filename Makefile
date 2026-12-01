@@ -1,19 +1,36 @@
-.PHONY: test integration smoke fmt check
+.PHONY: build test spec ts-test integration smoke fmt check
 
-test:
-	nvim --headless -u NONE -l tests/run.lua spec
+# Every target runs against a throwaway XDG tree: no user config or plugins on
+# the runtimepath (so CI and local runs see the same thing), and a bug can
+# never touch real user data.
+XDG_TMP = tmp=$$(mktemp -d) && \
+  XDG_CONFIG_HOME=$$tmp/config XDG_DATA_HOME=$$tmp/data XDG_STATE_HOME=$$tmp/state XDG_CACHE_HOME=$$tmp/cache
 
-# Runs against a throwaway XDG tree so a bug can never touch real user data.
+# The compiled host binary (bin/opentui-nvim). Needs bun (https://bun.sh).
+build:
+	@command -v bun >/dev/null 2>&1 || { echo "build: bun is not installed (https://bun.sh)"; exit 1; }
+	cd ts && bun install --frozen-lockfile >/dev/null && bun run build.ts
+
+test: spec ts-test
+
+spec:
+	@$(XDG_TMP) nvim --headless -u NONE -l tests/run.lua spec; rc=$$?; rm -rf $$tmp; exit $$rc
+
+# bun test, tsc and biome over ts/, run against the freshly built binary. Without bun it
+# says why it skipped and passes.
+ts-test:
+	@if ! command -v bun >/dev/null 2>&1; then echo "ts-test: bun is not installed, skipping (https://bun.sh)"; exit 0; fi; \
+	$(MAKE) --no-print-directory build >/dev/null && cd ts && bun test && bunx tsc --noEmit && bunx biome check . && echo "ts-test: ok"
+
 integration:
-	@tmp=$$(mktemp -d) && \
-	  XDG_DATA_HOME=$$tmp/data XDG_STATE_HOME=$$tmp/state XDG_CACHE_HOME=$$tmp/cache \
-	  nvim --headless -u NONE -l tests/run.lua integration; rc=$$?; rm -rf $$tmp; exit $$rc
+	@$(XDG_TMP) nvim --headless -u NONE -l tests/run.lua integration; rc=$$?; rm -rf $$tmp; exit $$rc
 
 smoke:
-	@for t in tests/smoke/*.sh; do [ -e "$$t" ] || continue; echo "== $$t"; bash "$$t" || exit 1; done
+	@for t in tests/smoke/*_smoke.sh; do [ -e "$$t" ] || continue; echo "== $$t"; bash "$$t" || exit 1; done
 
 fmt:
 	stylua .
+	cd ts && bunx biome check --write .
 
 check:
 	stylua --check .

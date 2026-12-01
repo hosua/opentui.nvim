@@ -5,7 +5,13 @@ local M = {}
 
 --- @class OpenTUIConfig
 M.defaults = {
+  -- Path of the compiled binary. nil = <plugin>/bin/opentui-nvim.
+  bin = nil,
+  -- Rebuild (make build) when the binary is missing or older than the TS sources.
+  auto_build = true,
   notify = true,
+  -- Size of the floating terminal, as a share of the editor (<= 1) or in cells.
+  float = { width = 0.92, height = 0.92 },
 }
 
 local resolved
@@ -15,7 +21,7 @@ local resolved
 local function unknown_keys(user, defaults, prefix, out)
   for k, v in pairs(user) do
     local path = prefix .. tostring(k)
-    if defaults[k] == nil then
+    if defaults[k] == nil and not (k == "bin" and defaults.bin == nil) then
       out[#out + 1] = path
     elseif type(v) == "table" and type(defaults[k]) == "table" and not vim.islist(defaults[k]) then
       unknown_keys(v, defaults[k], path .. ".", out)

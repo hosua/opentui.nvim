@@ -1,0 +1,136 @@
+// The compiled binary (../bin/opentui-nvim, built by `make build`): every bundled module
+// imports, html2md converts a fixture, `run` loads a plugin app with no node_modules, and
+// bad usage fails with the documented exit codes.
+import { beforeAll, describe, expect, test } from "bun:test";
+import { copyFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { MODULES } from "../src/modules.ts";
+import { VERSION } from "../src/version.ts";
+
+const BIN = join(import.meta.dir, "../../bin/opentui-nvim");
+const FIX = join(import.meta.dir, "fixtures");
+
+async function bin(args: string[], o: { cwd?: string; stdin?: string } = {}) {
+  const p = Bun.spawn([BIN, ...args], {
+    cwd: o.cwd,
+    stdin: o.stdin === undefined ? "ignore" : new Blob([o.stdin]),
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
+  return { out, err, code };
+}
+
+beforeAll(() => {
+  if (!existsSync(BIN)) throw new Error(`${BIN} is missing: run \`make build\` first`);
+});
+
+describe("opentui-nvim binary", () => {
+  test("version and help", async () => {
+    expect((await bin(["version"])).out).toBe(`opentui-nvim ${VERSION}\n`);
+    const h = await bin(["--help"]);
+    expect(h.code).toBe(0);
+    for (const word of ["run", "html2md", "md view", "modules"]) expect(h.out).toContain(word);
+    expect((await bin(["run", "--help"])).out).toContain("process.argv.slice(2)");
+    expect((await bin(["md", "view", "--help"])).out).toContain("--no-legend");
+    expect((await bin(["html2md", "--help"])).out).toContain("--select");
+  });
+
+  test("modules: every package and entry point is inside the binary and imports", async () => {
+    // Run from an empty directory: nothing can resolve from node_modules.
+    const dir = mkdtempSync(join(tmpdir(), "otn-"));
+    try {
+      const r = await bin(["modules", "--json"], { cwd: dir });
+      const results = JSON.parse(r.out) as { name: string; ok: boolean; error?: string }[];
+      expect(results.filter((x) => !x.ok)).toEqual([]);
+      expect(results.map((x) => x.name).sort()).toEqual(Object.keys(MODULES).sort());
+      expect(r.code).toBe(0);
+      const text = await bin(["modules"], { cwd: dir });
+      expect(text.out).toContain("ok    @opentui/three");
+      expect(text.out).toContain("ok    bun-webgpu");
+      expect(text.out).not.toContain("fail ");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("html2md converts a file, stdin and honours --main, --select and --origin", async () => {
+    const file = join(FIX, "page.html");
+    const all = await bin(["html2md", "--file", file]);
+    expect(all.code).toBe(0);
+    expect(all.out).toContain("# Fixture page");
+    expect(all.out).toContain("**bold**");
+    expect(all.out).toContain("footer text");
+    const main = await bin(["html2md", "--file", file, "--main", "--origin", "https://x.test"]);
+    expect(main.out).not.toContain("footer text");
+    expect(main.out).toContain("[a link](https://x.test/docs/x)");
+    expect((await bin(["html2md", "--file", file, "--select", "h1"])).out.trim()).toBe("# Fixture page");
+    expect((await bin(["html2md", "-"], { stdin: "<h2>piped</h2>" })).out.trim()).toBe("## piped");
+  });
+
+  test("html2md reports unreadable input (1) and bad usage (2)", async () => {
+    const miss = await bin(["html2md", "--file", "/nonexistent.html"]);
+    expect(miss.code).toBe(1);
+    expect(miss.err).toContain("cannot read /nonexistent.html");
+    const both = await bin(["html2md", "--url", "http://x", "--file", "y"]);
+    expect(both.code).toBe(2);
+    expect((await bin(["html2md", "--bogus"])).code).toBe(2);
+  });
+
+  test("run loads a plugin app that shares the host's packages and needs no node_modules", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "otn-run-"));
+    try {
+      copyFileSync(join(FIX, "probe.tsx"), join(dir, "probe.tsx"));
+      const r = await bin(["run", join(dir, "probe.tsx"), "--", "--foo", "bar baz"], { cwd: dir });
+      expect(r.err).toBe("");
+      expect(r.code).toBe(0);
+      expect(JSON.parse(r.out)).toEqual({
+        argv: ["--foo", "bar baz"],
+        color: "#60A5FA",
+        rgba: "function",
+        keymap: "function",
+        react: "function",
+        qr: "function",
+        md: "# x",
+        nav: 1,
+        line: "function",
+        solid: "function",
+        three: "function",
+        jsx: "object",
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("run: a missing entry is 1, a missing argument is 2, a throwing entry is 1", async () => {
+    expect((await bin(["run", "/nope.tsx"])).code).toBe(1);
+    expect((await bin(["run"])).code).toBe(2);
+    const dir = mkdtempSync(join(tmpdir(), "otn-run-"));
+    try {
+      await Bun.write(join(dir, "boom.ts"), 'throw new Error("boom");\n');
+      const r = await bin(["run", join(dir, "boom.ts")]);
+      expect(r.code).toBe(1);
+      expect(r.err).toContain("boom");
+      await Bun.write(join(dir, "main.ts"), "export function main(a: string[]) { console.log(a.join(',')); return 3; }\n");
+      const m = await bin(["run", join(dir, "main.ts"), "--", "x", "y"]);
+      expect(m.out).toBe("x,y\n");
+      expect(m.code).toBe(3);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("md view without a terminal says so; unknown commands are usage errors", async () => {
+    const v = await bin(["md", "view", "--file", join(FIX, "doc.md")]);
+    expect(v.code).toBe(1);
+    expect(v.err).toContain("needs a terminal");
+    expect((await bin(["md", "view", "--file", "/nonexistent.md"])).code).toBe(1);
+    expect((await bin(["md", "frob"])).code).toBe(2);
+    const bad = await bin(["frobnicate"]);
+    expect(bad.code).toBe(2);
+    expect(bad.err).toContain("unknown command");
+    expect((await bin([])).code).toBe(2);
+  });
+});

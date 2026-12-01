@@ -8,7 +8,7 @@ The one shared [OpenTUI](https://opentui.com) base for every OpenTUI-based Neovi
 
 ## Install
 
-Private repo: lazy.nvim loads the local checkout, and only clones from GitHub (which needs `gh auth setup-git`) when the checkout is missing. Needs Neovim >= 0.11 and [bun](https://bun.sh) to build the binary.
+Private repo: lazy.nvim loads the local checkout, and only clones from GitHub (which needs `gh auth setup-git`) when the checkout is missing. Needs Neovim >= 0.11, [bun](https://bun.sh) to build the binary, and `popup.nvim` at commit `e078ff7` or later (older copies lack `popup.legend.footer`; `:checkhealth opentui` and `:OpenTUI md` say so instead of crashing).
 
 ```lua
 -- lua/configs/lazy.lua
@@ -74,7 +74,9 @@ opentui-nvim version
 
 Exit codes: `0` ok, `1` runtime failure, `2` bad usage. `--help` works on every command.
 
-`md view` keys: `j k`, `gg G`, `^d ^u`, `^f ^b`, `/` `n` `N`, `q`/`Esc`. Counts work (`5j`, `12G`). URLs are fetched, converted with mdream and cached in `--cache DIR`.
+`md view` keys: `j k`, `gg G`, `^d ^u`, `^f ^b`, `/` `n` `N`, `q`/`Esc`, and counts (`5j`, `12G`). Nothing else is bound (no arrows, PageUp/PageDown, Home/End); the border legend lists exactly these, and `ts/test/legend_sync.test.ts` fails when they drift. URLs are fetched, converted with mdream and cached in `--cache DIR`.
+
+`--url` (html2md and md view) fails with exit `1` and one line, `opentui-nvim: could not fetch <url>: <reason>`, for a non-2xx status, a network error, or a redirect to another host, so a caller can tell a missing page by exit code. `--redirects=same-origin` (default) follows redirects on the same host only, `any` follows all, `none` follows none.
 
 ### Writing a plugin app for `run`
 

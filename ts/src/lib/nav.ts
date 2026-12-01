@@ -1,5 +1,7 @@
 // Vim-like list navigation as a pure state machine, identical in every plugin:
 // j k gg G (with counts), C-d C-u C-f C-b, / n N search, Enter selects, q and Esc quit.
+// Nothing else is handled (no arrows, PageUp/PageDown, Home/End): the legends list exactly
+// these keys, and test/legend_sync.test.ts keeps the two in step.
 // Key names are the ones keys.ts produces.
 export interface Nav {
   cursor: number;
@@ -62,10 +64,8 @@ export function navKey(nav: Nav, key: string, ctx: NavCtx): { nav: Nav; action: 
   const half = Math.max(1, Math.floor(ctx.page / 2));
   switch (key) {
     case "j":
-    case "down":
       return go(nav.cursor + n);
     case "k":
-    case "up":
       return go(nav.cursor - n);
     case "g":
       return done({ ...nav, pending: "g" });
@@ -76,15 +76,9 @@ export function navKey(nav: Nav, key: string, ctx: NavCtx): { nav: Nav; action: 
     case "C-u":
       return go(nav.cursor - half);
     case "C-f":
-    case "pagedown":
       return go(nav.cursor + Math.max(1, ctx.page - 2));
     case "C-b":
-    case "pageup":
       return go(nav.cursor - Math.max(1, ctx.page - 2));
-    case "home":
-      return go(0);
-    case "end":
-      return go(ctx.total - 1);
     case "/":
       return done({ ...reset, searching: true, input: "", notFound: false });
     case "n":

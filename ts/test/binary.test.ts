@@ -1,8 +1,8 @@
 // The compiled binary (../bin/opentui-nvim, built by `make build`): every bundled module
 // imports, html2md converts a fixture, `run` loads a plugin app with no node_modules, and
 // bad usage fails with the documented exit codes.
-import { beforeAll, describe, expect, test } from "bun:test";
-import { copyFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MODULES } from "../src/modules.ts";
@@ -132,5 +132,109 @@ describe("opentui-nvim binary", () => {
     expect(bad.code).toBe(2);
     expect(bad.err).toContain("unknown command");
     expect((await bin([])).code).toBe(2);
+  });
+});
+
+describe("--url: missing pages and redirects are errors, not rendered pages", () => {
+  let server: ReturnType<typeof Bun.serve>;
+  let base: string;
+  let other: string;
+  beforeAll(() => {
+    server = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch(req) {
+        const u = new URL(req.url);
+        const to = (loc: string) => new Response(null, { status: 302, headers: { location: loc } });
+        switch (u.pathname) {
+          case "/ok":
+            return new Response("<html><body><h1>Real page</h1></body></html>", { headers: { "content-type": "text/html" } });
+          case "/doc.md":
+            return new Response("# Raw markdown\n", { headers: { "content-type": "text/markdown" } });
+          case "/same":
+            return to("/ok");
+          case "/away":
+            return to(`${other}/ok`);
+          case "/loop":
+            return to("/loop");
+          case "/gone":
+            return new Response("nope", { status: 404, statusText: "Not Found" });
+          default:
+            return new Response("?", { status: 500 });
+        }
+      },
+    });
+    base = `http://127.0.0.1:${server.port}`;
+    other = `http://localhost:${server.port}`;
+  });
+  afterAll(() => server.stop(true));
+
+  test("a 200 page converts", async () => {
+    const r = await bin(["html2md", "--url", `${base}/ok`]);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("# Real page");
+    expect((await bin(["html2md", "--url", `${base}/doc.md`])).out).toBe("# Raw markdown\n");
+  });
+
+  test("a 404 is one line and exit 1, with no stack trace", async () => {
+    const r = await bin(["html2md", "--url", `${base}/gone`]);
+    expect(r.code).toBe(1);
+    expect(r.out).toBe("");
+    expect(r.err).toBe(`opentui-nvim: could not fetch ${base}/gone: HTTP 404 Not Found\n`);
+  });
+
+  test("an unreachable host is one line and exit 1", async () => {
+    const r = await bin(["html2md", "--url", "http://127.0.0.1:1/x"]);
+    expect(r.code).toBe(1);
+    expect(r.err).toMatch(/^opentui-nvim: could not fetch http:\/\/127\.0\.0\.1:1\/x: .+\n$/);
+    const bad = await bin(["html2md", "--url", "not a url"]);
+    expect(bad.code).toBe(1);
+    expect(bad.err).toBe("opentui-nvim: could not fetch not a url: not a valid URL\n");
+  });
+
+  test("a redirect to another host fails by default; the same host is followed", async () => {
+    const away = await bin(["html2md", "--url", `${base}/away`]);
+    expect(away.code).toBe(1);
+    expect(away.out).toBe("");
+    expect(away.err).toContain(`could not fetch ${base}/away: redirected (302) to ${other}/ok, another host`);
+    expect(away.err.trim().split("\n")).toHaveLength(1);
+    const same = await bin(["html2md", "--url", `${base}/same`]);
+    expect(same.code).toBe(0);
+    expect(same.out).toContain("# Real page");
+  });
+
+  test("--redirects=any follows everywhere, none follows nothing, bad values are usage errors", async () => {
+    const any = await bin(["html2md", "--url", `${base}/away`, "--redirects=any"]);
+    expect(any.code).toBe(0);
+    expect(any.out).toContain("# Real page");
+    const none = await bin(["html2md", "--url", `${base}/same`, "--redirects", "none"]);
+    expect(none.code).toBe(1);
+    expect(none.err).toContain("redirects are off");
+    expect((await bin(["html2md", "--url", `${base}/ok`, "--redirects=sideways"])).code).toBe(2);
+  });
+
+  test("a redirect loop stops", async () => {
+    const r = await bin(["html2md", "--url", `${base}/loop`]);
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("more than 10 redirects");
+  });
+
+  test("md view --url fails the same way before it needs a terminal, and caches good pages", async () => {
+    const gone = await bin(["md", "view", "--url", `${base}/gone`]);
+    expect(gone.code).toBe(1);
+    expect(gone.err).toBe(`opentui-nvim: could not fetch ${base}/gone: HTTP 404 Not Found\n`);
+    const away = await bin(["md", "view", "--url", `${base}/away`]);
+    expect(away.code).toBe(1);
+    expect(away.err).toContain("another host");
+    const cache = mkdtempSync(join(tmpdir(), "otn-cache-"));
+    try {
+      const ok = await bin(["md", "view", "--url", `${base}/ok`, "--cache", cache]);
+      expect(ok.err).toContain("needs a terminal"); // fetched fine, then no tty
+      expect(readdirSync(cache)).toHaveLength(1);
+      await bin(["md", "view", "--url", `${base}/gone`, "--cache", cache]);
+      expect(readdirSync(cache)).toHaveLength(1); // a failed fetch caches nothing
+    } finally {
+      rmSync(cache, { recursive: true, force: true });
+    }
   });
 });

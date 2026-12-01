@@ -8,8 +8,9 @@ export const NAV: LegendItem[] = [
   ["gg G", "first, last"],
   ["^d ^u", "half page"],
   ["^f ^b", "page"],
+  ["1-9", "count"],
   ["/ n N", "search"],
-  ["q", "quit"],
+  ["q esc", "quit"],
 ];
 
 export const PICKER: LegendItem[] = [

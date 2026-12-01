@@ -9,12 +9,16 @@ function M.check()
   else
     h.error "Neovim >= 0.11 is required"
   end
-  for _, dep in ipairs { { "popup.float", "popup.nvim" }, { "plenary.job", "plenary.nvim" } } do
-    if pcall(require, dep[1]) then
-      h.ok(dep[2] .. " found")
-    else
-      h.error(dep[2] .. " is missing", { "add it to the plugin's lazy `dependencies`" })
-    end
+  local popup_ok, popup_why = require("opentui.term").popup_check()
+  if popup_ok then
+    h.ok "popup.nvim found (has legend.footer)"
+  else
+    h.error(popup_why, { "update it: `:Lazy update popup.nvim`, or `git pull` in its checkout" })
+  end
+  if pcall(require, "plenary.job") then
+    h.ok "plenary.nvim found"
+  else
+    h.error("plenary.nvim is missing", { "add it to the plugin's lazy `dependencies`" })
   end
   -- Which copy is loaded matters when a dev checkout and a lazy clone coexist.
   local src = debug.getinfo(require("opentui").setup, "S").source:gsub("^@", "")

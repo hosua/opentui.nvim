@@ -3,7 +3,7 @@
 //   md view ...     markdown viewer        modules       list what is inside
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { convert, fetchText, HTML2MD_HELP, readStdin, urlToMarkdown } from "./cmd/html2md.ts";
+import { convert, FetchError, fetchText, HTML2MD_HELP, REDIRECT_MODES, type Redirects, readStdin, urlToMarkdown } from "./cmd/html2md.ts";
 import { RUN_HELP, runEntry } from "./cmd/run.ts";
 import { checkModules } from "./modules.ts";
 import { VERSION } from "./version.ts";
@@ -27,6 +27,14 @@ Exit codes: 0 ok, 1 runtime failure, 2 bad usage.
 `;
 
 class Usage extends Error {}
+
+/** Validate --redirects; a bad value is a usage error. */
+function redirectsOf(v: string | undefined): Redirects | undefined {
+  if (v === undefined) return undefined;
+  if (!(REDIRECT_MODES as readonly string[]).includes(v))
+    throw new Usage(`--redirects must be one of ${REDIRECT_MODES.join(", ")}, not "${v}"`);
+  return v as Redirects;
+}
 
 const err = (m: string) => process.stderr.write(`opentui-nvim: ${m}\n`);
 
@@ -54,6 +62,7 @@ async function cmdHtml2md(args: string[]): Promise<number> {
         main: { type: "boolean" },
         clean: { type: "boolean" },
         origin: { type: "string" },
+        redirects: { type: "string" },
       },
     }),
   );
@@ -67,8 +76,15 @@ async function cmdHtml2md(args: string[]): Promise<number> {
   const o = { origin: values.origin ?? values.url, select: values.select, main: values.main, clean: values.clean };
   let md: string;
   if (values.url) {
-    const got = await fetchText(values.url);
-    md = got.markdown ? got.body : convert(got.body, o);
+    const redirects = redirectsOf(values.redirects);
+    try {
+      const got = await fetchText(values.url, redirects);
+      md = got.markdown ? got.body : convert(got.body, o);
+    } catch (e) {
+      if (!(e instanceof FetchError)) throw e;
+      err(e.message);
+      return 1;
+    }
   } else {
     let html: string;
     if (values.file) {
@@ -104,6 +120,7 @@ async function cmdMd(args: string[]): Promise<number> {
         title: { type: "string" },
         cache: { type: "string" },
         refresh: { type: "boolean" },
+        redirects: { type: "string" },
         select: { type: "string", multiple: true },
         main: { type: "boolean" },
         "no-legend": { type: "boolean" },
@@ -125,7 +142,13 @@ async function cmdMd(args: string[]): Promise<number> {
   let title = values.title;
   try {
     if (values.url) {
-      content = await urlToMarkdown(values.url, { cache: values.cache, refresh: values.refresh, select: values.select, main: values.main });
+      content = await urlToMarkdown(values.url, {
+        cache: values.cache,
+        refresh: values.refresh,
+        redirects: redirectsOf(values.redirects),
+        select: values.select,
+        main: values.main,
+      });
       title ??= values.url;
     } else if (values.file) {
       content = readFileSync(values.file, "utf8");

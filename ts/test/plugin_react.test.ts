@@ -1,12 +1,13 @@
-// One React for plugin tests. A plugin lives outside this checkout with its own node_modules;
-// its component tests import hooks from "opentui-nvim/ui" (this checkout's src/lib). Without
-// preload.ts those files get a second React ("resolveDispatcher() is null"); with the recipe in
-// the README, a component test using usePublishLegend and useListNav passes.
+// One React for plugin tests, with no install in the plugin. A plugin's TS dir holds two
+// git-ignored symlinks into this checkout (what scripts/tui-test.mk creates):
+//   .opentui     -> ts/                 (tsconfig extends ./.opentui/tsconfig.plugin.json)
+//   node_modules -> ts/node_modules
+// The plugin's component tests and the library files they import (opentui-nvim/ui) then resolve
+// react and @opentui/* to the same real path, so hooks such as usePublishLegend work.
 import { describe, expect, test } from "bun:test";
-import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { rewrite, SINGLETON } from "../preload.ts";
 
 const TS = join(import.meta.dir, "..");
 const FIX = join(import.meta.dir, "fixtures/plugin");
@@ -17,54 +18,48 @@ async function sh(cmd: string[], cwd: string) {
   return { out, err, code };
 }
 
-/** A throwaway plugin: the fixture's package.json, tsconfig and component test, deps installed. */
-async function makePlugin(withRecipe: boolean) {
+/** A throwaway plugin with no package.json: the fixture's component test and the two links. */
+function makePlugin(withModules: boolean) {
   const dir = mkdtempSync(join(tmpdir(), "otn-plugin-"));
-  copyFileSync(join(FIX, "package.json"), join(dir, "package.json"));
   copyFileSync(join(FIX, "widget.plugin-test.tsx"), join(dir, "widget.test.tsx"));
-  writeFileSync(join(dir, "tsconfig.json"), JSON.stringify({ extends: join(TS, "tsconfig.plugin.json"), include: ["*.ts", "*.tsx"] }));
-  // The recipe: a bunfig.toml that preloads the library's preload.ts for `bun test`.
-  if (withRecipe) writeFileSync(join(dir, "bunfig.toml"), `[test]\npreload = ["${join(TS, "preload.ts")}"]\n`);
-  const install = await sh(["bun", "install"], dir);
-  if (install.code !== 0) throw new Error(`bun install failed in ${dir}: ${install.err}`);
+  writeFileSync(join(dir, "tsconfig.json"), JSON.stringify({ extends: "./.opentui/tsconfig.plugin.json", include: ["*.ts", "*.tsx"] }));
+  symlinkSync(TS, join(dir, ".opentui"));
+  if (withModules) symlinkSync(join(TS, "node_modules"), join(dir, "node_modules"));
   return dir;
 }
 
-describe("plugin tests get one React", () => {
-  test("rewrite() redirects only singleton specifiers", () => {
-    const src =
-      'import { useKeyboard } from "@opentui/react";\nimport type { ReactNode } from "react";\nimport { x } from "./nav.ts";\nimport fs from "node:fs";\nconst a = await import("react/jsx-runtime");\n';
-    const out = rewrite(src, (s) => `/p/${s}`);
-    expect(out).toContain('from "/p/@opentui/react"');
-    expect(out).toContain('from "/p/react"');
-    expect(out).toContain('import("/p/react/jsx-runtime")');
-    expect(out).toContain('from "./nav.ts"');
-    expect(out).toContain('from "node:fs"');
-    expect(rewrite(src, () => undefined)).toBe(src); // plugin without the package: unchanged
-    expect(SINGLETON.test("reactive-thing")).toBe(false);
-    expect(SINGLETON.test("@opentui/core/testing")).toBe(true);
+describe("plugin tests get one React without installing anything", () => {
+  test("a plugin dir resolves react and @opentui/* to this checkout's real path", () => {
+    const dir = makePlugin(true);
+    try {
+      for (const spec of ["react", "@opentui/react", "@opentui/core"]) {
+        expect(realpathSync(Bun.resolveSync(spec, dir))).toBe(realpathSync(Bun.resolveSync(spec, join(TS, "src/lib"))));
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
-  test("without the recipe the hooks break on a second React (the control)", async () => {
-    const dir = await makePlugin(false);
+  test("without the node_modules link the widget test fails (the control)", async () => {
+    const dir = makePlugin(false);
     try {
       const r = await sh(["bun", "test"], dir);
       expect(r.code).not.toBe(0);
-      expect(r.out + r.err).toMatch(/dispatcher|resolveDispatcher|null is not an object/);
+      expect(r.out + r.err).toMatch(/Cannot find (package|module)|Cannot resolve|not found/i);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   }, 120_000);
 
-  test("with bunfig.toml preloading preload.ts, usePublishLegend and useListNav work under bun test", async () => {
-    const dir = await makePlugin(true);
+  test("with both links, usePublishLegend and useListNav pass under bun test and tsc is clean", async () => {
+    const dir = makePlugin(true);
     try {
       const r = await sh(["bun", "test"], dir);
       expect(r.out + r.err).toContain("1 pass");
       expect(r.code).toBe(0);
-      // and it typechecks against the library
       const tsc = await sh([join(TS, "node_modules/.bin/tsc"), "--noEmit", "-p", join(dir, "tsconfig.json")], dir);
       expect(tsc.out).toBe("");
+      expect(tsc.code).toBe(0);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

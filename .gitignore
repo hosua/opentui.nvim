@@ -4,3 +4,4 @@ doc/tags
 .tests/
 *.tmp
 ts/node_modules/
+.memory/MEMORY.db*

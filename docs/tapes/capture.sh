@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Regenerate docs/media from docs/tapes/*.tape. Needs vhs, ttyd, ffmpeg and bin/opentui-nvim.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+export OPENTUI_ROOT=$PWD
+export POPUP_DIR=${POPUP_DIR:-$HOME/dev/hosua/nvim/submodules/popup.nvim}  # needs legend.footer (popup.nvim >= e078ff7)
+d=/tmp/opentui-demo
+rm -rf "$d"; mkdir -p "$d"
+cp ts/test/fixtures/doc.md "$d/doc.md"
+for t in docs/tapes/*.tape; do vhs "$t"; done
+# vhs Screenshot lags behind the screen; stills of later steps are cut from the gif.
+ffmpeg -loglevel error -y -ss 6.5 -i docs/media/md.gif -frames:v 1 docs/media/md-search.png
+ffmpeg -loglevel error -y -ss 4.5 -i docs/media/md-view.gif -frames:v 1 docs/media/md-view.png
+rm -rf "$d"

@@ -1,0 +1,36 @@
+*opentui.txt*  Shared OpenTUI base for nvim plugins
+
+==============================================================================
+CONTENTS                                              *opentui*
+
+A compiled Bun binary (bin/opentui-nvim) with OpenTUI inside, a shared
+TypeScript library ("opentui-nvim") and a Lua launcher. The README has the
+full reference: https://github.com/hosua/opentui.nvim
+
+==============================================================================
+COMMANDS                                              *opentui-commands*
+
+:OpenTUI build                                        *:OpenTUI*
+        Build the binary now (make build; needs bun).
+
+:OpenTUI modules
+        Import every bundled package inside the binary and report.
+
+:OpenTUI md {file}
+        View a markdown file in a float. j k, gg G, ^d ^u, / n N, q.
+
+==============================================================================
+LUA API                                               *opentui-api*
+
+require("opentui").argv({subcmd}, {flags})   pure argument builder
+require("opentui").run({args}, {opts})       non-UI command, returns stdout
+require("opentui").open({args}, {opts})      UI command in a floating terminal
+require("opentui").ensure({cb})              build if missing or stale
+require("opentui").bin()                     path of the binary
+
+==============================================================================
+HEALTH                                                *opentui-health*
+
+:checkhealth opentui
+
+ vim:tw=78:ts=8:ft=help:norl:

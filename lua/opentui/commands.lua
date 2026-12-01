@@ -1,8 +1,65 @@
 --- :OpenTUI <sub> [args] dispatcher and its completion.
 local M = {}
 
+local function say(title, lines, danger)
+  local chunks = vim.tbl_map(function(l)
+    return { { l } }
+  end, lines)
+  require("popup.confirm").open {
+    title = title,
+    danger = danger,
+    lines = chunks,
+    choices = { { key = "q", label = "close" } },
+    on_choice = function() end,
+  }
+end
+
 --- @type table<string, fun(args: string[], bang: boolean)>
-M.subcommands = {}
+M.subcommands = {
+  --- :OpenTUI build  (re)builds the binary now
+  build = function()
+    require("opentui.build").build()
+  end,
+  --- :OpenTUI modules  imports every bundled package in the binary and reports
+  modules = function()
+    require("opentui").ensure(function(ok)
+      if not ok then
+        return
+      end
+      require("opentui").run(require("opentui").argv("modules", { json = true }), {
+        on_done = function(out, err)
+          if not out then
+            return say("opentui modules", vim.split(err or "the binary failed", "\n"), true)
+          end
+          local results = vim.json.decode(out)
+          local bad = vim.tbl_filter(function(r)
+            return not r.ok
+          end, results)
+          if #bad == 0 then
+            return say("opentui modules", { ("all %d modules are in the binary"):format(#results) })
+          end
+          local lines = vim.tbl_map(function(r)
+            return ("%s: %s"):format(r.name, r.error or "failed")
+          end, bad)
+          say(("opentui modules: %d of %d failed"):format(#bad, #results), lines, true)
+        end,
+      })
+    end)
+  end,
+  --- :OpenTUI md <file>  view a markdown file in a float
+  md = function(args)
+    local file = args[1]
+    if not file or file == "" then
+      return vim.notify("opentui: :OpenTUI md needs a file", vim.log.levels.ERROR)
+    end
+    file = vim.fn.fnamemodify(vim.fn.expand(file), ":p")
+    if vim.fn.filereadable(file) == 0 then
+      return vim.notify("opentui: cannot read " .. file, vim.log.levels.ERROR)
+    end
+    local opentui = require "opentui"
+    opentui.open(opentui.argv("md view", { file = file }), { title = vim.fn.fnamemodify(file, ":t") })
+  end,
+}
 
 --- @param fargs string[]
 --- @param bang boolean
@@ -25,6 +82,9 @@ end
 function M.complete(arglead, cmdline, _)
   local words = vim.split(cmdline, "%s+")
   if #words > 2 then
+    if words[2] == "md" then
+      return vim.fn.getcompletion(arglead, "file")
+    end
     return {}
   end
   local names = vim.tbl_keys(M.subcommands)

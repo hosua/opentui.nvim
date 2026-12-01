@@ -90,3 +90,44 @@ export function publishLegend(items: readonly LegendItem[], env: Record<string, 
     return false;
   }
 }
+
+const ICONS: Record<string, string> = { enter: "⏎", space: "␣", "S-enter": "⇧⏎", up: "↑", down: "↓", left: "←", right: "→" };
+
+/** Key text for a float's footer: icons for Enter, Space and the arrows, never `<CR>` or `<Space>`. */
+export function footerKey(key: string): string {
+  return key
+    .split(" ")
+    .map((k) => ICONS[k] ?? k)
+    .join(" ");
+}
+
+/** The items a float's footer shows for a legend: the same keys, written with icons. */
+export const footerItems = (items: readonly LegendItem[]): LegendItem[] => items.map(([k, d]) => [footerKey(k), d]);
+
+/** Display cells the float's footer needs: ` key desc  key desc ` (popup.nvim's footer). */
+export function footerWidth(items: readonly LegendItem[]): number {
+  if (items.length === 0) return 0;
+  const cells = items.reduce((n, [k, d]) => n + Bun.stringWidth(k) + 1 + Bun.stringWidth(d), 0);
+  return cells + 2 * (items.length - 1) + 2;
+}
+
+/**
+ * The entries of `items` that fit a float `cols` cells wide, in their original order, with keys
+ * written as icons. The footer line sits between the border corners with a cell of padding on
+ * each side, so the budget is `cols - 4`. Entries named in `dropOrder` (by key text before icons)
+ * go first, in that order; the rest go from the end backwards. The last entry (quit, cancel,
+ * close) is never dropped. Pure.
+ */
+export function footerFit(items: readonly LegendItem[], cols: number, dropOrder: readonly string[] = []): LegendItem[] {
+  const budget = Math.max(0, cols - 4);
+  const keep = items.length - 1;
+  const order = dropOrder.flatMap((k) => items.map((it, i) => (it[0] === k && i !== keep ? i : -1)).filter((i) => i >= 0));
+  for (let i = keep - 1; i >= 0; i--) if (!order.includes(i)) order.push(i);
+  const shown = new Set(items.map((_, i) => i));
+  const list = () => footerItems(items.filter((_, i) => shown.has(i)));
+  for (const i of order) {
+    if (footerWidth(list()) <= budget) break;
+    shown.delete(i);
+  }
+  return list();
+}

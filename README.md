@@ -1,19 +1,22 @@
 # opentui.nvim
 
-The one shared [OpenTUI](https://opentui.com) base for every OpenTUI-based Neovim plugin. A plugin does not bundle its own copy of the framework: it ships a small app file, and this plugin supplies the runtime, the colors, the key handling and the windows.
+The one shared [OpenTUI](https://opentui.com) base for every OpenTUI-based Neovim plugin. A plugin does not bundle its own copy of the framework. It ships a small app file. This plugin supplies the runtime, the colors, the key handling and the windows.
 
-- **`bin/opentui-nvim`**: a compiled [Bun](https://bun.sh) binary with OpenTUI (core, react, solid, keymap, qrcode, ssh, three), `mdream`, a markdown viewer and an HTML to markdown converter inside.
-- **`opentui-nvim` (TypeScript library)**: palette, vim-like navigation, key legend, settings store and React components, importable by plugin apps.
+- **`bin/opentui-nvim`**: a Bun-compiled binary. It embeds every OpenTUI package (core, react, solid, keymap, qrcode, ssh, three, tree-sitter) and `mdream`. It loads each plugin's TUI with `run`.
+- **`opentui-nvim` (TypeScript library)**: shared colors, palette, vim-like navigation, key legend, settings and UI components. Plugin apps import it.
 - **`require("opentui")` (Lua)**: builds the binary, runs it, and opens its UIs in a `popup.nvim` float.
+
+Users today: `keymap-helper.nvim` and `shellcheck-md.nvim`.
 
 ## Install
 
-Private repo: lazy.nvim loads the local checkout, and only clones from GitHub (which needs `gh auth setup-git`) when the checkout is missing. Needs Neovim >= 0.11, [bun](https://bun.sh) to build the binary, and `popup.nvim` at commit `e078ff7` or later (older copies lack `popup.legend.footer`; `:checkhealth opentui` and `:OpenTUI md` say so instead of crashing).
+This is a private repo. lazy.nvim loads the local checkout. It clones from GitHub (which needs `gh auth setup-git`) only when the checkout is missing.
+
+- Neovim 0.11 or later.
+- [bun](https://bun.sh), to build the binary.
+- `popup.nvim` at commit `e078ff7` or later. Older copies lack `popup.legend.footer`. `:checkhealth opentui` and `:OpenTUI md` say so instead of crashing.
 
 ```lua
--- lua/configs/lazy.lua
-dev = { path = "~/dev", fallback = true },
-
 -- lua/plugins/opentui.lua
 return {
   {
@@ -21,21 +24,70 @@ return {
     dev = true,
     cmd = { "OpenTUI" },
     build = "make build",
-    dependencies = { "hosua/popup.nvim", "nvim-lua/plenary.nvim" },
+    dependencies = {
+      { "hosua/popup.nvim", dev = true, lazy = true },
+      "nvim-lua/plenary.nvim",
+    },
     opts = {},
   },
 }
 ```
 
-The binary is built on install and update (`build = "make build"`). If it is missing or older than `ts/`, the first `open()` rebuilds it and says why.
+- `dev = true` makes lazy.nvim use the checkout. The `dev` path rules are in `lua/configs/lazy.lua`.
+- `build = "make build"` builds the binary on install and update.
+- If the binary is missing or older than `ts/`, the first `open()` rebuilds it and says why.
 
-## Commands
+## Usage
 
 | Command | What it does |
 |---|---|
 | `:OpenTUI build` | Build `bin/opentui-nvim` now. |
-| `:OpenTUI modules` | Import every bundled package inside the binary and report. |
+| `:OpenTUI modules` | Import every bundled package and report ok or fail. |
 | `:OpenTUI md {file}` | View a markdown file in a float. |
+
+### `:OpenTUI md`
+
+Run `:OpenTUI md doc.md` and press Enter. The float holds the viewer. The bottom border shows the key legend.
+
+![:OpenTUI md](docs/media/md.png)
+
+![:OpenTUI md, end to end](docs/media/md.gif)
+
+Search with `/`, then `n` and `N` for the next and previous match.
+
+![Search in :OpenTUI md](docs/media/md-search.png)
+
+## CLI reference
+
+```text
+opentui-nvim run <entry> [-- args...]    load a plugin app (.ts/.tsx) at runtime
+opentui-nvim html2md [--url|--file|-]    HTML to markdown (mdream)
+opentui-nvim md view [--file|--url|-]    vim-like markdown viewer
+opentui-nvim modules [--json]            import every bundled package, print ok/fail
+opentui-nvim version                     print the version
+```
+
+- Exit codes: `0` ok, `1` runtime failure, `2` bad usage.
+- `--help` works on every command and subcommand.
+
+### html2md
+
+- `--url URL`, `--file FILE` or `-` (stdin, the default).
+- `--select SEL` (repeatable), `--main`, `--clean`, `--origin URL`.
+- `--redirects MODE`, for `--url` only:
+  - `same-origin` (default): follow redirects on the same host only, for example `http` to `https`.
+  - `any`: follow all redirects.
+  - `none`: follow no redirects.
+- A failed fetch prints `opentui-nvim: could not fetch <url>: <reason>` and exits `1`. This covers a non-2xx status, a network error, and a redirect to another host.
+
+### md view
+
+- Input: `--file FILE`, `--url URL` or `-`.
+- Options: `--title T`, `--cache DIR`, `--refresh`, `--no-legend`, `--truecolor` / `--no-truecolor`. `--redirects`, `--select` and `--main` work as above.
+- Keys: `j k` move, `gg G` first and last, `^d ^u` half page, `^f ^b` page, `/` search, `n N` next and previous match, `q` or `Esc` quit. Counts work (`5j`, `12G`).
+- Nothing else is bound. No arrows, PageUp, PageDown, Home or End. The border legend lists exactly these keys, and a test fails if they drift.
+
+![md view in a terminal](docs/media/md-view.png)
 
 ## Lua API
 
@@ -44,7 +96,7 @@ local opentui = require "opentui"
 
 opentui.bin()                          -- path of the binary
 opentui.ensure(function(ok) end)       -- build if missing or stale, then call back
-opentui.argv("md view", { file = f })  -- pure: { "md", "view", "--file=<f>" }
+opentui.argv("md view", { file = f })  -- { "md", "view", "--file=<f>" }
 local md, err = opentui.run(opentui.argv("html2md", { file = "page.html", main = true }))
 opentui.open(opentui.argv("md view", { file = f, title = "Notes" }), {
   title = "Notes",
@@ -52,55 +104,28 @@ opentui.open(opentui.argv("md view", { file = f, title = "Notes" }), {
 })
 ```
 
-| Function | Notes |
+| Function | What it does |
 |---|---|
 | `setup(opts)` | Optional. See Configuration. |
-| `argv(subcmd, flags)` | Pure. A string/number flag becomes `--name=value`, `true` becomes `--name`, `false`/`nil` is dropped, a list repeats the flag. `flags._` are positionals after the subcommand, `flags["--"]` is the list the app receives after `--`. |
-| `run(args, opts)` | Non-UI commands. Blocks and returns `stdout, nil` or `nil, err`; with `opts.on_done(stdout, err)` it returns at once. `opts.stdin`, `opts.timeout` (ms). |
-| `open(args, opts)` | UI commands in a floating terminal. Builds first if needed. `opts.title`, `opts.legend` (entries `{ key, desc }` for the border), `opts.on_exit(code)`. `md` gets its legend in the border and `--no-legend` inside. |
+| `argv(subcmd, flags)` | Pure. Builds the argument list. A string or number flag becomes `--name=value`. `true` becomes `--name`. `false` and `nil` are dropped. A list repeats the flag. `flags._` are positionals after the subcommand. `flags["--"]` is passed to the app after `--`. |
+| `run(args, opts)` | Non-UI commands. Blocks and returns `stdout, nil` or `nil, err`. `opts.stdin` and `opts.timeout` (ms, default 30000) are optional. With `opts.on_done(stdout, err)` it returns at once. |
+| `open(args, opts)` | UI commands in a floating terminal. Builds first if needed. Options: `title`, `legend` (a list of `{ "key", "desc" }` pairs for the border), `env`, `width`, `height`, `on_exit(code)`. `md` gets its legend in the border and runs with `--no-legend`. |
 | `ensure(cb)`, `bin()` | See above. |
 
-The float follows the window template: centered title in the top border, one-line key legend in the bottom border (never clipped), theme-linked groups only.
+The float follows the window template:
 
-## The binary
+- The title is centered in the top border.
+- A one-line key legend sits in the bottom border and is never clipped.
+- Colors are theme-linked groups only.
 
-```text
-opentui-nvim run <entry> [-- args...]    load a plugin app (.ts/.tsx) at runtime
-opentui-nvim html2md [--url|--file|-]    HTML to markdown (mdream)
-opentui-nvim md view [--file|--url|-]    vim-like markdown viewer
-opentui-nvim modules [--json]            import every bundled package, print ok/fail
-opentui-nvim version
-```
+### Legend that follows the app's mode
 
-Exit codes: `0` ok, `1` runtime failure, `2` bad usage. `--help` works on every command.
+An app's keys can change per mode. `open()` sets `$OPENTUI_NVIM_LEGEND` to a temp file. The app appends one JSON line per change:
 
-`md view` keys: `j k`, `gg G`, `^d ^u`, `^f ^b`, `/` `n` `N`, `q`/`Esc`, and counts (`5j`, `12G`). Nothing else is bound (no arrows, PageUp/PageDown, Home/End); the border legend lists exactly these, and `ts/test/legend_sync.test.ts` fails when they drift. URLs are fetched, converted with mdream and cached in `--cache DIR`.
+- a list of `[key, desc]` pairs, or
+- `{ "legend": [[key, desc], ...] }`.
 
-`--url` (html2md and md view) fails with exit `1` and one line, `opentui-nvim: could not fetch <url>: <reason>`, for a non-2xx status, a network error, or a redirect to another host, so a caller can tell a missing page by exit code. `--redirects=same-origin` (default) follows redirects on the same host only, `any` follows all, `none` follows none.
-
-### Writing a plugin app for `run`
-
-The entry is an ordinary `.tsx` file. Its top level starts the app, like a `bun run` script, and `process.argv.slice(2)` is the list after `--`. An entry may instead `export function main(args)`; a returned number is the exit code. It needs no `node_modules`: these specifiers come from the binary.
-
-- `@opentui/core`, `@opentui/core/testing`, `@opentui/react`, `react`, `react/jsx-runtime`
-- `@opentui/keymap` (and `/extras`, `/addons`, `/html`, `/opentui`, `/react`, `/solid`, ...), `@opentui/qrcode`, `@opentui/ssh`, `@opentui/three`, `three`, `three/webgpu`, `three/tsl`, `bun-webgpu`
-- `mdream` (WASM build), `solid-js`, `solid-js/store`
-- `opentui-nvim` and one subpath per module: `opentui-nvim/ui`, `/colors`, `/palette`, `/nav`, `/legend`, `/rows`, `/keys`, `/options`, `/settings`, `/truecolor`, `/fuzzy`, `/history`, `/layout`
-
-```tsx
-import { createCliRenderer } from "@opentui/core";
-import { createRoot } from "@opentui/react";
-import { NAV, useListNav, Legend } from "opentui-nvim";
-
-function App() { /* ... */ }
-createRoot(await createCliRenderer({ exitOnCtrlC: false })).render(<App />);
-```
-
-Solid apps must be precompiled (see `DECISIONS.md`).
-
-### A legend that follows the app's mode
-
-The window template wants every key the app handles in the float's bottom border, and an app's keys change per mode. `open()` sets `$OPENTUI_NVIM_LEGEND` to a temp file; the app appends one JSON line per change (a list of `[key, desc]` pairs, or `{"legend": [...]}`) and the float's footer follows within about 150 ms (the window widens to fit it). From TypeScript:
+The float's footer follows within about 150 ms. The window widens to fit it. The last valid line wins.
 
 ```tsx
 import { publishLegend, usePublishLegend } from "opentui-nvim";
@@ -108,42 +133,7 @@ publishLegend([["j/k", "move"], ["esc", "back"]]);   // any time
 usePublishLegend(modeLegend);                          // or a hook that re-publishes on change
 ```
 
-Outside an nvim float the call does nothing. An app that publishes needs no legend of its own inside the window.
-
-### Developing a plugin
-
-Runtime comes from the binary; typecheck and unit tests run against the library source in this checkout. Do these four things in the plugin's TS directory (say `tui/`):
-
-1. `package.json` `devDependencies`, pinned to the versions in `ts/package.json`: `@opentui/core`, `@opentui/react`, `react`, `@types/react`, `@types/bun`, `typescript`. Run `bun install`.
-2. `tsconfig.json`: `{ "extends": "../../opentui.nvim/ts/tsconfig.plugin.json", "include": ["src", "test"] }` (adjust the relative path). It maps `opentui-nvim` and every `opentui-nvim/<module>` (`.ts` and `.tsx`) to `ts/src/lib`.
-3. `bunfig.toml` (this one makes component tests work):
-
-   ```toml
-   [test]
-   preload = ["../../opentui.nvim/ts/preload.ts"]
-   ```
-
-   Without it, a test that renders a component using `usePublishLegend`, `useListNav` or any hook from `opentui-nvim/ui` fails with "resolveDispatcher() is null": the library files would load their own copy of React and `@opentui/react` from this checkout's `node_modules` next to yours. `preload.ts` rewrites the imports of the library's own files (`react`, `@opentui/react`, ...) to the copy your plugin resolves, so there is one of each, as there is in the binary. Run `bun test` from the plugin's TS directory (or set `OPENTUI_NVIM_PLUGIN_ROOT`). If your tests also run scripts with `bun run`, add the same line under a top-level `preload = [...]`.
-4. Render with `@opentui/react/test-utils` (`testRender`) and wrap in `act`, as in `ts/test/fixtures/plugin/widget.plugin-test.tsx`, a component test using `usePublishLegend` and `useListNav` that `ts/test/plugin_react.test.ts` runs in a throwaway plugin directory outside this checkout (and shows failing without step 3).
-
-The plugin's `Makefile` can `include scripts/tui-test.mk`.
-
-## Library (`opentui-nvim`)
-
-| Module | Exports |
-|---|---|
-| `colors` | One named variable per hex (`slate900`, `blue400`, ...). The only place hex literals live. |
-| `palette` | `C`, `CATEGORY_COLORS`, `modeColor`, `levelColor`, built from `colors`. |
-| `truecolor` | `detectTruecolor`, `resolveTruecolor`, `settingsPath(app, env)`, `nearest256`, `paint`. |
-| `settings` | `loadSettings(app, schema)`, `saveSettings(app, obj)`: validated JSON in the nvim state dir. |
-| `options` | `OptionRow`, `TRUECOLOR_ROW`, `cycle`. |
-| `keys` | `keyName(event)`: OpenTUI key event to `j`, `C-d`, `return`, `S-tab`. |
-| `nav` | `initNav`, `navKey`: the vim list state machine (`j k gg G`, counts, `^d ^u ^f ^b`, `/ n N`). |
-| `legend` | `LegendItem`, `NAV`, `PICKER`, `INPUT`, `YES_NO`, `OPTIONS`, `ANY_KEY`, `cellWidth`, `grid`. |
-| `rows` | `Seg`, `Row`, `clip`, `fit`, `pad`, `width`, `rowText`, `paneHeader`, `legendRows`. |
-| `layout` | `Size`, `clamp`, `scrollTop`, `tooSmall`. |
-| `fuzzy`, `history` | `score`, `rank`; generic undo/redo (`start`, `commit`, `undo`, `redo`). |
-| `ui` | `Line`, `Rows`, `PaneHeader`, `Legend`, `Popup`, `TooSmall`, `useListNav`. |
+Outside an nvim float these calls do nothing. An app that publishes needs no legend of its own inside the window.
 
 ## Configuration
 
@@ -161,9 +151,85 @@ require("opentui").setup {
 }
 ```
 
+`setup()` is optional. Unknown keys produce a warning.
+
+## Writing a plugin app for `run`
+
+- The entry is an ordinary `.tsx` file. Its top level starts the app. `process.argv.slice(2)` is the list after `--`.
+- An entry may instead `export function main(args)`. A returned number is the exit code.
+- No `node_modules` is needed. These specifiers come from the binary:
+  - `@opentui/core`, `@opentui/react`, `react` and `@opentui/keymap` (with its subpaths), `@opentui/qrcode`, `@opentui/ssh`, `@opentui/three`, `three`, `mdream`, `solid-js`.
+  - `opentui-nvim` and one subpath per module, such as `opentui-nvim/ui`.
+
+```tsx
+import { createCliRenderer } from "@opentui/core";
+import { createRoot } from "@opentui/react";
+import { NAV, useListNav, Legend } from "opentui-nvim";
+
+function App() { /* ... */ }
+createRoot(await createCliRenderer({ exitOnCtrlC: false })).render(<App />);
+```
+
+## Shared library (`opentui-nvim`)
+
+Each module is also a subpath, for example `opentui-nvim/ui`.
+
+| Module | Exports |
+|---|---|
+| `colors` | One named variable per hex (`slate900`, `blue400`, ...). The only place hex literals live. |
+| `palette` | `C`, `CATEGORY_COLORS`, `modeColor`, `levelColor`, built from `colors`. |
+| `truecolor` | `detectTruecolor`, `resolveTruecolor`, `settingsPath`, `nearest256`, `paint`. |
+| `settings` | `loadSettings(app, schema)`, `saveSettings(app, obj)`: validated JSON in the nvim state dir. |
+| `options` | `OptionRow`, `TRUECOLOR_ROW`, `cycle`. |
+| `keys` | `keyName(event)`: an OpenTUI key event to `j`, `C-d`, `return`, `S-tab`. |
+| `nav` | `initNav`, `navKey`: the vim list state machine (`j k gg G`, counts, `^d ^u ^f ^b`, `/ n N`). |
+| `legend` | `LegendItem`, `NAV`, `PICKER`, `INPUT`, `YES_NO`, `OPTIONS`, `ANY_KEY`, `cellWidth`, `grid`, `publishLegend`. |
+| `rows` | `Seg`, `Row`, `clip`, `fit`, `pad`, `width`, `rowText`, `paneHeader`, `legendRows`. |
+| `layout` | `Size`, `clamp`, `scrollTop`, `tooSmall`. |
+| `fuzzy`, `history` | `score`, `rank`; generic undo and redo (`start`, `commit`, `undo`, `redo`). |
+| `ui` | `Line`, `Rows`, `PaneHeader`, `Legend`, `Popup`, `TooSmall`, `useListNav`, `usePublishLegend`. |
+
+## Developing a plugin
+
+The runtime comes from the binary. Typecheck and unit tests run against the library source in this checkout. In the plugin's TypeScript directory (for example `tui/`):
+
+1. In `package.json`, pin these `devDependencies` to the versions in `ts/package.json`: `@opentui/core`, `@opentui/react`, `react`, `@types/react`, `@types/bun`, `typescript`. Run `bun install`.
+2. Write `tsconfig.json`:
+
+   ```json
+   { "extends": "../../opentui.nvim/ts/tsconfig.plugin.json", "include": ["src", "test"] }
+   ```
+
+   Adjust the relative path. It maps `opentui-nvim` and every `opentui-nvim/<module>` to `ts/src/lib`.
+3. Write `bunfig.toml`. Component tests need it:
+
+   ```toml
+   [test]
+   preload = ["../../opentui.nvim/ts/preload.ts"]
+   ```
+
+   Without it, a test that renders a component using `usePublishLegend`, `useListNav` or any hook from `opentui-nvim/ui` fails with `resolveDispatcher() is null`. The library would load its own copy of React from this checkout. `preload.ts` points the library's imports of `react` and `@opentui/react` at the copy your plugin resolves. You then have one copy of each, as in the binary. Run `bun test` from the plugin's TS directory. If tests also run scripts with `bun run`, add the same line under a top-level `preload = [...]`.
+4. Render with `@opentui/react/test-utils` (`testRender`) inside `act`. See `ts/test/fixtures/plugin/widget.plugin-test.tsx`.
+
+The plugin's `Makefile` can `include scripts/tui-test.mk`.
+
 ## Health
 
-`:checkhealth opentui` checks popup.nvim, plenary, bun, the binary (and whether it is stale), its version and that every module imports.
+`:checkhealth opentui` checks:
+
+- popup.nvim (with `legend.footer`) and plenary.nvim,
+- bun,
+- the binary, and whether it is older than its sources,
+- the `version` output,
+- that every bundled module imports.
+
+## Limits
+
+- Solid apps must be precompiled. The React installer is the only one, so the Solid JSX transform is not installed.
+- The binary is about 135 MB. The OpenTUI native library, tree-sitter assets and `three` are inside it.
+- Only glibc is tested. Build with `OPENTUI_NVIM_LIBC=musl` for musl; that path is not tested.
+- `md view` search scrolls to the matching block. It does not highlight the match inside the block.
+- A same-host redirect to a soft-404 page looks like a real page.
 
 ## Development
 
@@ -175,4 +241,7 @@ make smoke        # tmux: :OpenTUI md in a real nvim
 make check        # stylua --check
 ```
 
-`scripts/tmux-capture.sh` runs any command in a private tmux, presses keys and prints the screen. `scripts/tui-test.mk` is the shared `tui-test` target for plugins.
+- `scripts/tmux-capture.sh` runs a command in a private tmux, presses keys and prints the screen.
+- `scripts/tui-test.mk` is the shared `tui-test` target for plugins.
+- Design decisions are in `DECISIONS.md`.
+- Media is recorded by `docs/tapes/capture.sh`. The captures are listed in `docs/media/CAPTURES.md`.

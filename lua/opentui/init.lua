@@ -78,7 +78,8 @@ end
 --- Open a UI command in a floating terminal (building the binary first if needed).
 --- Commands that carry their own legend in the window border (md) get `--no-legend`.
 --- @param args string[] from argv()
---- @param opts { title: string|nil, legend: table[]|nil, width: number|nil, height: number|nil, on_exit: fun(code: integer)|nil }|nil
+--- The app may replace the footer legend while it runs: see opentui.legend_feed ($OPENTUI_NVIM_LEGEND).
+--- @param opts { title: string|nil, env: table<string,string>|nil, legend: table[]|nil, width: number|nil, height: number|nil, on_exit: fun(code: integer)|nil }|nil
 function M.open(args, opts)
   opts = opts or {}
   require("opentui.build").ensure(function(ok)
@@ -95,6 +96,7 @@ function M.open(args, opts)
       args = cmd,
       title = opts.title or ("opentui " .. (args[1] or "")),
       legend = legend,
+      env = opts.env,
       width = opts.width,
       height = opts.height,
       on_exit = function(code)

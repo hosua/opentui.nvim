@@ -3,9 +3,9 @@
 // Plugins import them from "opentui-nvim/ui"; the binary supplies the single copy.
 import { useKeyboard } from "@opentui/react";
 import type { ReactNode } from "react";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { keyName } from "./keys.ts";
-import type { LegendItem } from "./legend.ts";
+import { type LegendItem, publishLegend } from "./legend.ts";
 import { initNav, type Nav, type NavAction, type NavCtx, navKey } from "./nav.ts";
 import { C } from "./palette.ts";
 import { legendRows, paneHeader as paneHeaderRow, type Row } from "./rows.ts";
@@ -122,4 +122,13 @@ export function useListNav(ctx: NavCtx, onAction?: (a: NavAction, nav: Nav) => v
     if (r.action) onAction?.(r.action, r.nav);
   });
   return { nav, set };
+}
+
+/** Keep the nvim float's footer legend in step with `items` (call with the current mode's keys). */
+export function usePublishLegend(items: readonly LegendItem[]): void {
+  const key = JSON.stringify(items);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` is the content of `items`
+  useEffect(() => {
+    publishLegend(items);
+  }, [key]);
 }

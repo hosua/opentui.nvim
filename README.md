@@ -98,6 +98,18 @@ createRoot(await createCliRenderer({ exitOnCtrlC: false })).render(<App />);
 
 Solid apps must be precompiled (see `DECISIONS.md`).
 
+### A legend that follows the app's mode
+
+The window template wants every key the app handles in the float's bottom border, and an app's keys change per mode. `open()` sets `$OPENTUI_NVIM_LEGEND` to a temp file; the app appends one JSON line per change (a list of `[key, desc]` pairs, or `{"legend": [...]}`) and the float's footer follows within about 150 ms (the window widens to fit it). From TypeScript:
+
+```tsx
+import { publishLegend, usePublishLegend } from "opentui-nvim";
+publishLegend([["j/k", "move"], ["esc", "back"]]);   // any time
+usePublishLegend(modeLegend);                          // or a hook that re-publishes on change
+```
+
+Outside an nvim float the call does nothing. An app that publishes needs no legend of its own inside the window.
+
 ### Developing a plugin app
 
 Runtime comes from the binary; typecheck and unit tests run against the library source:

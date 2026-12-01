@@ -14,7 +14,7 @@
     "noUncheckedIndexedAccess": true,
     "paths": {
       "opentui-nvim": ["./src/lib/index.ts"],
-      "opentui-nvim/*": ["./src/lib/*.ts"]
+      "opentui-nvim/*": ["./src/lib/*.ts", "./src/lib/*.tsx"]
     }
   },
   "include": ["src", "test"]

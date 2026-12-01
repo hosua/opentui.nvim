@@ -38,4 +38,31 @@ describe("term", function()
     eq(nil, f)
     ok(seen and seen:find "too old", tostring(seen))
   end)
+
+  it("job_env is nil when there is nothing to set (jobstart rejects an empty env with E475)", function()
+    eq(nil, term.job_env(nil, false, nil))
+    eq(nil, term.job_env({}, false, nil))
+  end)
+
+  it("job_env sets COLORTERM only with termguicolors, the legend file when given, and lets callers override", function()
+    eq({ COLORTERM = "truecolor" }, term.job_env(nil, true, nil))
+    eq({ OPENTUI_NVIM_LEGEND = "/tmp/l" }, term.job_env(nil, false, "/tmp/l"))
+    eq({ COLORTERM = "24bit", A = "1" }, term.job_env({ COLORTERM = "24bit", A = "1" }, true, nil))
+  end)
+
+  it("jobstart accepts what job_env returns when termguicolors is off", function()
+    local env = term.job_env(nil, false, nil)
+    local out = {}
+    local id = vim.fn.jobstart({ "true" }, {
+      env = env,
+      on_exit = function(_, code)
+        out.code = code
+      end,
+    })
+    ok(id > 0, "jobstart failed: " .. tostring(id))
+    vim.wait(3000, function()
+      return out.code ~= nil
+    end)
+    eq(0, out.code)
+  end)
 end)

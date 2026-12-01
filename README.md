@@ -110,16 +110,23 @@ usePublishLegend(modeLegend);                          // or a hook that re-publ
 
 Outside an nvim float the call does nothing. An app that publishes needs no legend of its own inside the window.
 
-### Developing a plugin app
+### Developing a plugin
 
-Runtime comes from the binary; typecheck and unit tests run against the library source:
+Runtime comes from the binary; typecheck and unit tests run against the library source in this checkout. Do these four things in the plugin's TS directory (say `tui/`):
 
-```jsonc
-// <plugin>/tui/tsconfig.json
-{ "extends": "../../opentui.nvim/ts/tsconfig.plugin.json", "include": ["src", "test"] }
-```
+1. `package.json` `devDependencies`, pinned to the versions in `ts/package.json`: `@opentui/core`, `@opentui/react`, `react`, `@types/react`, `@types/bun`, `typescript`. Run `bun install`.
+2. `tsconfig.json`: `{ "extends": "../../opentui.nvim/ts/tsconfig.plugin.json", "include": ["src", "test"] }` (adjust the relative path). It maps `opentui-nvim` and every `opentui-nvim/<module>` (`.ts` and `.tsx`) to `ts/src/lib`.
+3. `bunfig.toml` (this one makes component tests work):
 
-Pin the same versions as `ts/package.json` in the plugin's `devDependencies` (`@opentui/core`, `@opentui/react`, `react`, `@types/*`, `typescript`). `bun test` and `tsc` then resolve `opentui-nvim` to `ts/src/lib`. The plugin's `Makefile` can `include scripts/tui-test.mk`.
+   ```toml
+   [test]
+   preload = ["../../opentui.nvim/ts/preload.ts"]
+   ```
+
+   Without it, a test that renders a component using `usePublishLegend`, `useListNav` or any hook from `opentui-nvim/ui` fails with "resolveDispatcher() is null": the library files would load their own copy of React and `@opentui/react` from this checkout's `node_modules` next to yours. `preload.ts` rewrites the imports of the library's own files (`react`, `@opentui/react`, ...) to the copy your plugin resolves, so there is one of each, as there is in the binary. Run `bun test` from the plugin's TS directory (or set `OPENTUI_NVIM_PLUGIN_ROOT`). If your tests also run scripts with `bun run`, add the same line under a top-level `preload = [...]`.
+4. Render with `@opentui/react/test-utils` (`testRender`) and wrap in `act`, as in `ts/test/fixtures/plugin/widget.plugin-test.tsx`, a component test using `usePublishLegend` and `useListNav` that `ts/test/plugin_react.test.ts` runs in a throwaway plugin directory outside this checkout (and shows failing without step 3).
+
+The plugin's `Makefile` can `include scripts/tui-test.mk`.
 
 ## Library (`opentui-nvim`)
 

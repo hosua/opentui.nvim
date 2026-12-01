@@ -49,6 +49,29 @@ function M.legend_for(args)
   return M.LEGENDS[args[1] or ""]
 end
 
+--- Footer chunks for `entries` that fit in `width` cells (the window's inner width). Entries are
+--- dropped from the end until the line fits, except the last one (the quit/close key), which is
+--- always kept. popup.hints.chunks does the dropping and the highlighting. Pure given popup.nvim.
+--- @param entries table[] { key, desc } pairs
+--- @param width integer
+--- @return table[] chunks { text, hl }
+--- @return integer used display cells of the chunks
+function M.trim(entries, width)
+  if #entries == 0 then
+    return nil, 0
+  end
+  local hints = {}
+  for i, e in ipairs(entries) do
+    hints[i] = { e[1], e[2], keep = i == #entries or nil }
+  end
+  local chunks = require("popup.hints").chunks(hints, width, { key_hl = "PopupKey", action_hl = "PopupFooter" })
+  local used = 0
+  for _, c in ipairs(chunks) do
+    used = used + vim.fn.strdisplaywidth(c[1])
+  end
+  return chunks, used
+end
+
 --- Environment for the job, or nil when there is nothing to set (jobstart rejects `env = {}`
 --- with E475). Pure.
 --- @param extra table<string,string>|nil
@@ -81,22 +104,25 @@ function M.open(opts)
   local geometry = require "popup.geometry"
   local legend = require "popup.legend"
   local cfg = require("opentui.config").get()
-  local chunks, legend_w
-  if opts.legend then
-    chunks, legend_w = legend.footer(opts.legend)
-  end
+  local entries = opts.legend
+  local title = " " .. opts.title .. " "
+  --- Window rectangle for the current legend: wide enough for the whole legend when the screen
+  --- allows, never wider than the screen.
   local function rect()
     local r = geometry.fractional(geometry.env(), opts.width or cfg.float.width, opts.height or cfg.float.height)
-    -- The window is at least as wide as its legend, so the border never clips it.
-    if legend_w and r.width < legend_w + 2 then
-      r.width = math.min(legend_w + 2, vim.o.columns - 2)
-      r.col = math.max(0, math.floor((vim.o.columns - r.width - 2) / 2))
+    if entries then
+      local _, legend_w = legend.footer(entries)
+      if r.width < legend_w + 2 then
+        r.width = math.min(legend_w + 2, vim.o.columns - 2)
+        r.col = math.max(0, math.floor((vim.o.columns - r.width - 2) / 2))
+      end
     end
     return r
   end
-  local title = " " .. opts.title .. " "
+  local r0 = rect()
+  local chunks = entries and M.trim(entries, r0.width) or nil
   local f = float.open {
-    rect = rect(),
+    rect = r0,
     title = title,
     footer = chunks,
     footer_pos = "center",
@@ -104,14 +130,19 @@ function M.open(opts)
     zindex = 60,
     wo = { winfixbuf = true },
   }
-  local legend_file = vim.fn.tempname()
-  local feed = require "opentui.legend_feed"
-  local stop_feed = feed.watch(legend_file, function(entries)
+  --- Re-lay-out the window and its footer for the current legend and screen size.
+  local function refresh()
     if not float.is_open(f) then
       return
     end
-    chunks, legend_w = legend.footer(entries)
-    float.configure(f, rect(), title, chunks, { footer_pos = "center" })
+    local r = rect()
+    float.configure(f, r, title, entries and M.trim(entries, r.width) or nil, { footer_pos = "center" })
+  end
+  local legend_file = vim.fn.tempname()
+  local feed = require "opentui.legend_feed"
+  local stop_feed = feed.watch(legend_file, function(published)
+    entries = published
+    refresh()
   end)
   local job_opts = {
     env = M.job_env(opts.env, vim.o.termguicolors, legend_file),
@@ -128,9 +159,7 @@ function M.open(opts)
     end,
   }
   vim.fn.jobstart(vim.list_extend({ require("opentui.build").bin() }, opts.args), job_opts)
-  float.on_resize(f, function()
-    float.configure(f, rect(), title, chunks, { footer_pos = "center" })
-  end)
+  float.on_resize(f, refresh)
   vim.cmd "startinsert"
   return f
 end

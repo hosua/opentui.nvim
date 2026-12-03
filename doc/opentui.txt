@@ -19,6 +19,17 @@ COMMANDS                                              *opentui-commands*
 :OpenTUI md {file}
         View a markdown file in a float. j k, gg G, ^d ^u, / n N, q.
 
+                                                      *:OpenTUI-demo*
+:OpenTUI demo [popup]
+        A list window declared from Lua (see |opentui-ui-list|): an intro,
+        a collapsed section, keymap-style rows, meaning colours, marks,
+        search and two extra keys. Selections, actions and marks are
+        reported through vim.notify. With "popup" the same spec opens
+        through popup.list_menu.
+
+:OpenTUI theme dump
+        Print the colour tokens windows are drawn with, as JSON.
+
 ==============================================================================
 LUA API                                               *opentui-api*
 
@@ -29,8 +40,41 @@ require("opentui").ensure({cb})              build if missing or stale
 require("opentui").bin()                     path of the binary
 
 ==============================================================================
+WINDOWS FROM LUA                                      *opentui-ui*
+
+                                                      *opentui-ui-list*
+require("opentui.ui").list({spec})                    returns a handle
+
+        Sections of rows. The plugin owns data and actions; the OpenTUI host
+        draws. Spec fields:
+        - id (required), title, intro (list of lines)
+        - sections: { id, title, collapsed, rows } where rows is a list or
+          "loading"; row: { id, label, hint, hl, mode, lhs, marked,
+          disabled, data }. Row ids are required and unique.
+        - columns "auto" | 1 | 2; multi; search
+        - keys: { key, desc, action, priority, danger }
+        - on_select(row, ctx), on_action(action, ctx), on_close(reason)
+        - width, height, renderer "auto" | "opentui" | "popup"
+        ctx is { row, section, marked, query, handle }. `data` never leaves
+        Lua. A bad spec raises with the field path.
+
+        Handle: update({patch}), set_rows({section_id}, {rows}),
+        set_title({text}), mark({ids}), close([{reason}]), is_open(),
+        focus().
+
+        One window per id: opening it again refocuses (same spec) or
+        replaces it (different spec, on_close("replaced") for the old one).
+        Without the binary, or with renderer = "popup", the same spec opens
+        through popup.list_menu.
+
+==============================================================================
 HEALTH                                                *opentui-health*
 
 :checkhealth opentui
+
+        Reports Neovim, popup.nvim, plenary, bun, the binary and its
+        modules, then the active renderer (opentui or popup, and why) and
+        every colour the contrast guard had to adjust (the option
+        ui.min_contrast).
 
  vim:tw=78:ts=8:ft=help:norl:

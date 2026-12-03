@@ -91,13 +91,30 @@ export function publishLegend(items: readonly LegendItem[], env: Record<string, 
   }
 }
 
-const ICONS: Record<string, string> = { enter: "⏎", space: "␣", "S-enter": "⇧⏎", up: "↑", down: "↓", left: "←", right: "→" };
+const ICONS: Record<string, string> = {
+  enter: "⏎",
+  space: "␣",
+  tab: "⇥",
+  backspace: "⌫",
+  "S-enter": "⇧⏎",
+  "S-down": "⇧↓",
+  "S-up": "⇧↑",
+  up: "↑",
+  down: "↓",
+  left: "←",
+  right: "→",
+};
 
 /** Key text for a float's footer: icons for Enter, Space and the arrows, never `<CR>` or `<Space>`. */
 export function footerKey(key: string): string {
   return key
     .split(" ")
-    .map((k) => ICONS[k] ?? k)
+    .map((word) =>
+      word
+        .split("/")
+        .map((k) => ICONS[k] ?? k)
+        .join("/"),
+    )
     .join(" ");
 }
 
@@ -111,18 +128,35 @@ export function footerWidth(items: readonly LegendItem[]): number {
   return cells + 2 * (items.length - 1) + 2;
 }
 
+/** A legend entry with the priority a window gives it: higher drops first, 0 never drops. */
+export interface PriorityItem {
+  key: string;
+  desc: string;
+  priority?: number;
+}
+
+// TODO(owner): decide which keys disappear first when the window is narrow
+/** Keys in the order they leave a legend that does not fit, first to go first. Never `q`/priority 0. */
+export function legendDropOrder(items: readonly PriorityItem[]): string[] {
+  return items
+    .map((it, i) => ({ key: it.key, p: it.priority ?? 1, i }))
+    .filter((x) => x.p > 0 && x.key !== "q")
+    .sort((a, b) => b.p - a.p || b.i - a.i)
+    .map((x) => x.key);
+}
+
 /**
  * The entries of `items` that fit a float `cols` cells wide, in their original order, with keys
  * written as icons. The footer line sits between the border corners with a cell of padding on
  * each side, so the budget is `cols - 4`. Entries named in `dropOrder` (by key text before icons)
  * go first, in that order; the rest go from the end backwards. The last entry (quit, cancel,
- * close) is never dropped. Pure.
+ * close) and any `q` entry are never dropped. Pure.
  */
 export function footerFit(items: readonly LegendItem[], cols: number, dropOrder: readonly string[] = []): LegendItem[] {
   const budget = Math.max(0, cols - 4);
-  const keep = items.length - 1;
-  const order = dropOrder.flatMap((k) => items.map((it, i) => (it[0] === k && i !== keep ? i : -1)).filter((i) => i >= 0));
-  for (let i = keep - 1; i >= 0; i--) if (!order.includes(i)) order.push(i);
+  const keep = (i: number) => i === items.length - 1 || items[i]?.[0] === "q";
+  const order = dropOrder.flatMap((k) => items.map((it, i) => (it[0] === k && !keep(i) ? i : -1)).filter((i) => i >= 0));
+  for (let i = items.length - 1; i >= 0; i--) if (!keep(i) && !order.includes(i)) order.push(i);
   const shown = new Set(items.map((_, i) => i));
   const list = () => footerItems(items.filter((_, i) => shown.has(i)));
   for (const i of order) {

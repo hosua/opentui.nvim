@@ -46,6 +46,17 @@ M.subcommands = {
       })
     end)
   end,
+  --- :OpenTUI demo [popup]  a list window declared from Lua; `popup` forces the fallback renderer
+  demo = function(args)
+    require("opentui.demo").open(args)
+  end,
+  --- :OpenTUI theme dump  print the colour tokens windows are drawn with (JSON)
+  theme = function(args)
+    if args[1] ~= "dump" then
+      return vim.notify("opentui: usage: :OpenTUI theme dump", vim.log.levels.ERROR)
+    end
+    print(require("opentui.theme").dump())
+  end,
   --- :OpenTUI md <file>  view a markdown file in a float
   md = function(args)
     local file = args[1]
@@ -60,6 +71,9 @@ M.subcommands = {
     opentui.open(opentui.argv("md view", { file = file }), { title = vim.fn.fnamemodify(file, ":t") })
   end,
 }
+
+--- @type table<string, string[]> second words per subcommand, for completion
+M.args = { demo = { "popup" }, theme = { "dump" } }
 
 --- @param fargs string[]
 --- @param bang boolean
@@ -85,7 +99,9 @@ function M.complete(arglead, cmdline, _)
     if words[2] == "md" then
       return vim.fn.getcompletion(arglead, "file")
     end
-    return {}
+    return vim.tbl_filter(function(n)
+      return vim.startswith(n, arglead)
+    end, M.args[words[2]] or {})
   end
   local names = vim.tbl_keys(M.subcommands)
   table.sort(names)

@@ -1,0 +1,45 @@
+{
+  "kind": "list",
+  "id": "demo",
+  "title": "Demo list",
+  "intro": ["Move with j/k, fold with enter.", "Mark rows with space, search with /."],
+  "columns": "auto",
+  "multi": true,
+  "search": true,
+  "keys": [
+    { "key": "t", "desc": "tag", "action": "tag", "priority": 2 },
+    { "key": "D", "desc": "discard", "action": "discard", "priority": 3, "danger": true }
+  ],
+  "sections": [
+    {
+      "id": "targets",
+      "title": "Targets",
+      "rows": [
+        { "id": "wt", "label": "working tree", "hint": "3 files changed" },
+        { "id": "trunk", "label": "origin/main", "hint": "2 ahead, 1 behind", "hl": "warn" },
+        { "id": "other", "label": "another branch…" }
+      ]
+    },
+    {
+      "id": "keys",
+      "title": "Keymaps",
+      "rows": [
+        { "id": "k1", "mode": "n", "lhs": "<leader>gd", "label": "diff against a target", "hint": "git-gud" },
+        { "id": "k2", "mode": "n,x", "lhs": "<leader>gp", "label": "preview the hunk" },
+        { "id": "k3", "mode": "i", "lhs": "<C-s>", "label": "save", "disabled": true }
+      ]
+    },
+    {
+      "id": "meaning",
+      "title": "Meaning colours",
+      "rows": [
+        { "id": "m1", "label": "danger", "hint": "deletes, discards", "hl": "danger" },
+        { "id": "m2", "label": "warning", "hint": "conflicts", "hl": "warn" },
+        { "id": "m3", "label": "success", "hint": "staged, pushed", "hl": "ok" },
+        { "id": "m4", "label": "notice", "hint": "fetched", "hl": "info" }
+      ]
+    },
+    { "id": "old", "title": "Archived", "collapsed": true, "rows": [{ "id": "a1", "label": "old thing" }, { "id": "a2", "label": "older thing" }] },
+    { "id": "empty", "title": "Stashes", "rows": [] }
+  ]
+}

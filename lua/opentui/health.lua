@@ -1,6 +1,49 @@
 --- :checkhealth opentui
 local M = {}
 
+--- Which renderer `opentui.ui` windows use right now, and what the theme bridge had to adjust.
+local function renderer_section()
+  local h = vim.health
+  h.start "opentui: renderer"
+  local build = require "opentui.build"
+  local choice, why = require("opentui.ui").choose({ renderer = "auto" }, {
+    bin_ok = vim.fn.executable(build.bin()) == 1,
+    can_build = false,
+    popup_ok = true,
+  })
+  if choice == "opentui" then
+    h.ok "renderer: opentui (opentui.ui windows run in the OpenTUI host)"
+  else
+    h.warn(
+      "renderer: popup (opentui.ui windows fall back to popup.list_menu: no folding, marks or search)",
+      { why or "run :OpenTUI build", 'or set `renderer = "popup"` in the spec on purpose' }
+    )
+  end
+  local ok, r = pcall(require("opentui.theme").resolve)
+  if not ok then
+    return h.error("theme: " .. tostring(r))
+  end
+  h.info(
+    ("theme: %s, %d tokens"):format(
+      r.transparent and "transparent background" or "opaque background",
+      vim.tbl_count(r.tokens)
+    )
+  )
+  if #r.adjusted == 0 then
+    h.ok(
+      ("contrast: key, desc and fg reach %.1f:1 against the background"):format(
+        require("opentui.config").get().ui.min_contrast
+      )
+    )
+  end
+  for _, a in ipairs(r.adjusted) do
+    h.warn(
+      ("contrast: %s %s had %.1f:1, blended to %s (%.1f:1)"):format(a.token, a.from, a.before, a.to, a.after),
+      { "set ui.min_contrast = 0 to turn the guard off, or define the highlight group yourself" }
+    )
+  end
+end
+
 function M.check()
   local h = vim.health
   h.start "opentui"
@@ -36,6 +79,7 @@ function M.check()
   local bin = opentui.bin()
   if vim.fn.executable(bin) == 0 then
     h.error("binary missing: " .. bin, { "run :OpenTUI build (or `make build` in the plugin directory)" })
+    renderer_section()
     return
   end
   h.ok("binary " .. vim.fn.fnamemodify(bin, ":~"))
@@ -50,6 +94,7 @@ function M.check()
     h.ok(vim.trim(ver))
   else
     h.error("`version` failed: " .. (err or "?"))
+    renderer_section()
     return
   end
 
@@ -72,6 +117,7 @@ function M.check()
   if bad == 0 then
     h.ok(("all %d modules import"):format(#results))
   end
+  renderer_section()
 end
 
 return M

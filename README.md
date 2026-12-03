@@ -44,6 +44,9 @@ return {
 | `:OpenTUI build` | Build `bin/opentui-nvim` now. |
 | `:OpenTUI modules` | Import every bundled package and report ok or fail. |
 | `:OpenTUI md {file}` | View a markdown file in a float. |
+| `:OpenTUI demo` | A list window declared from Lua: sections, rows, marks, search, two extra keys. Selections and actions come back through `vim.notify`. |
+| `:OpenTUI demo popup` | The same spec through the `popup.list_menu` fallback. |
+| `:OpenTUI theme dump` | Print the colour tokens windows are drawn with (JSON). |
 
 ### `:OpenTUI md`
 
@@ -56,6 +59,66 @@ Run `:OpenTUI md doc.md` and press Enter. The float holds the viewer. The bottom
 Search with `/`, then `n` and `N` for the next and previous match.
 
 ![Search in :OpenTUI md](docs/media/md-search.png)
+
+## Declaring a window from Lua
+
+`require("opentui.ui").list(spec)` opens a window of sections and rows. The plugin owns the data and the actions and never draws. The host in the binary draws it, and the float's title and key legend are Neovim's own border text.
+
+```lua
+local h = require("opentui.ui").list({
+  id = "my.menu",                          -- one window per id: opening it again refocuses
+  title = "Pick a target",
+  intro = { "Mark two rows to diff a range." },
+  sections = {
+    { id = "t", title = "Targets", rows = {
+      { id = "wt", label = "working tree", hint = "3 files changed", data = { kind = "wt" } },
+      { id = "m", label = "origin/main", hint = "2 ahead", hl = "warn" },
+    } },
+  },
+  multi = true, search = true,
+  keys = { { key = "t", desc = "tag", action = "tag" } },
+  on_select = function(row, ctx) vim.print(row.data, ctx.marked) end,
+  on_action = function(action, ctx) vim.print(action, ctx.row.id) end,
+})
+h:set_rows("t", more_rows)                 -- the cursor stays on its row id
+```
+
+Spec fields:
+
+- `id` (required), `title`, `intro` (a list of lines, a foldable help section).
+- `sections`: each `{ id, title, collapsed, rows }`. `rows` may be the string `"loading"` until a patch brings them.
+- Row fields: `id` (required, unique), `label`, `hint`, `hl` (a token: `danger`, `warn`, `ok`, `info`, ...), `mode`, `lhs`, `marked`, `disabled`, `data`.
+  - `data` stays in Lua and is returned untouched. Functions never cross to the host.
+- `columns`: `"auto"` (two columns when the window is wide enough), `1` or `2`.
+- `keys`: `{ key, desc, action, priority, danger }`. The legend is generated from the same table that binds the keys. A higher `priority` drops first when the window is narrow. `q close` never drops. A key on a standard navigation key is an error.
+- `multi` (marks with `␣`), `search` (`/`, then `n` and `N`).
+- `on_select(row, ctx)`, `on_action(action, ctx)`, `on_close(reason)`. `ctx` is `{ row, section, marked, query, handle }`.
+- `width`, `height` (cells, or a share below 1; default fits the content), `renderer` (`"auto"`, `"opentui"` or `"popup"`).
+
+The handle:
+
+- `h:update(patch)` with `{ title, marks, sections = { [id] = { rows = ... } } }`, `h:set_rows(section_id, rows)`, `h:set_title(text)`, `h:mark(ids)`.
+- `h:close(reason)`, `h:is_open()`, `h:focus()`.
+
+A bad spec raises before anything opens, with the field path: `sections[2].rows[5].id: expected non-empty string, got nil`. A callback that throws is a notice, not a dead window.
+
+Standard keys, always bound:
+
+- `j` `k` and the arrows move. `J` `K`, `C-d` `C-u` and `⇧↓` `⇧↑` jump between headers.
+- `⏎` toggles a header or selects a row. `⇥` and `za` fold. `l` and `h` open and close. `zR` and `zM` open and close all.
+- `gg` and `G` go to the ends. `/` searches, `n` and `N` step through the matches, `Esc` clears them. `␣` marks. `q` closes.
+- The mouse selects a row and folds a header; the wheel moves the cursor.
+
+When the binary is missing and cannot be built, or `renderer = "popup"`, the same spec opens through `popup.list_menu`: the same sections, rows, order and plugin keys, without folding, marks, search or live layout. `:checkhealth opentui` says which renderer is active.
+
+The window talks to Neovim over a live msgpack-RPC channel (the `$NVIM` socket). The messages are in `ts/src/lib/protocol.schema.json`; `ts/test/fixtures/protocol_messages.json` is validated against it from both Lua and TypeScript. Colours come from theme tokens resolved from highlight groups (`:OpenTUI theme dump`), with a contrast guard (`ui.min_contrast`).
+
+Run the host without Neovim, for tests and for a quick look:
+
+```sh
+bin/opentui-nvim host --spec=spec.json --theme=tokens.json               # interactive, own border and legend
+bin/opentui-nvim host --spec=spec.json --script=keys.json --frames=out/  # no terminal: one frame per "frame" step
+```
 
 ## CLI reference
 
@@ -148,6 +211,12 @@ require("opentui").setup {
   notify = true,
   -- Size of the floating terminal, as a share of the editor (<= 1) or in cells.
   float = { width = 0.92, height = 0.92 },
+  -- Windows declared from Lua (opentui.ui).
+  ui = {
+    -- Smallest contrast ratio of text, key and description colours against the window
+    -- background; below it they are blended toward the text colour. 0 turns the guard off.
+    min_contrast = 4.5,
+  },
 }
 ```
 
@@ -183,11 +252,13 @@ Each module is also a subpath, for example `opentui-nvim/ui`.
 | `options` | `OptionRow`, `TRUECOLOR_ROW`, `cycle`. |
 | `keys` | `keyName(event)`: an OpenTUI key event to `j`, `C-d`, `return`, `S-tab`. |
 | `nav` | `initNav`, `navKey`: the vim list state machine (`j k gg G`, counts, `^d ^u ^f ^b`, `/ n N`). |
-| `legend` | `LegendItem`, `NAV`, `PICKER`, `INPUT`, `YES_NO`, `OPTIONS`, `ANY_KEY`, `cellWidth`, `grid`, `publishLegend`, `footerKey`, `footerItems`, `footerWidth`, `footerFit(items, cols, dropOrder?)` (the float footer's key legend, trimmed to the width). |
+| `legend` | `LegendItem`, `NAV`, `PICKER`, `INPUT`, `YES_NO`, `OPTIONS`, `ANY_KEY`, `cellWidth`, `grid`, `publishLegend`, `footerKey`, `footerItems`, `footerWidth`, `footerFit(items, cols, dropOrder?)` (the float footer's key legend, trimmed to the width), `legendDropOrder(items)` (which keys go first when it is too narrow). |
 | `rows` | `Seg`, `Row`, `clip`, `fit`, `pad`, `width`, `rowText`, `paneHeader`, `legendRows`. |
-| `layout` | `Size`, `clamp`, `scrollTop`, `tooSmall`. |
+| `layout` | `Size`, `clamp`, `scrollTop`, `tooSmall`, and the two-column math: `ncols`, `balance`, `GUTTER`, `MIN_DESC`. |
+| `theme` | `useTheme`, `ThemeProvider`, `makeTheme`, `loadThemeFile`, `themeFromMessage`, `DEFAULT_TOKENS`, `tokenColor`. Tokens come from Neovim; outside it the built-in dark palette. |
+| `rpc`, `protocol` | `openRpc`, `connectRpc`, `noRpc`, the `Rpc` interface; the message types, `PROTOCOL`, `envelope`. |
 | `fuzzy`, `history` | `score`, `rank`; generic undo and redo (`start`, `commit`, `undo`, `redo`). |
-| `ui` | `Line`, `Rows`, `PaneHeader`, `Legend`, `Popup`, `TooSmall`, `useListNav`, `usePublishLegend`. |
+| `ui` | `Line`, `Rows`, `PaneHeader`, `Legend`, `Popup`, `TooSmall`, `useListNav`, `usePublishLegend`, and the widgets `Window` and `SectionList`. |
 
 ## Developing a plugin
 

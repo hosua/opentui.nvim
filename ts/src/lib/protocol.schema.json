@@ -1,0 +1,222 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "opentui-nvim rpc protocol",
+  "description": "Source of truth for the messages between Lua (opentui.rpc) and the TUI (lib/rpc.ts). Both test suites validate test/fixtures/protocol_messages.json against it. Validators support: type, required, properties, additionalProperties, items, enum, const, minLength, minimum, $ref (a #/ pointer). patch paths understood by the list host: `title`, `marks` (value: row ids), `sections.<section id>.rows` (value: rows or \"loading\").",
+  "protocol": 1,
+  "directions": {
+    "tui_to_lua": ["hello", "event", "legend", "closing"],
+    "lua_to_tui": ["mount", "theme", "patch", "close"]
+  },
+  "envelope": {
+    "type": "object",
+    "required": ["v", "session", "name", "payload"],
+    "additionalProperties": false,
+    "properties": {
+      "v": {
+        "const": 1
+      },
+      "session": {
+        "type": "string",
+        "minLength": 1
+      },
+      "name": {
+        "type": "string",
+        "minLength": 1
+      },
+      "payload": {
+        "type": "object"
+      }
+    }
+  },
+  "messages": {
+    "hello": {
+      "type": "object",
+      "required": ["protocol", "binary_version", "kind", "chan"],
+      "additionalProperties": false,
+      "properties": {
+        "protocol": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "binary_version": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "minLength": 1
+        },
+        "chan": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "event": {
+      "type": "object",
+      "required": ["action"],
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "type": "string",
+          "minLength": 1
+        },
+        "row": {
+          "type": "string"
+        },
+        "section": {
+          "type": "string"
+        },
+        "marked": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "query": {
+          "type": "string"
+        },
+        "value": {}
+      }
+    },
+    "legend": {
+      "type": "object",
+      "required": ["items"],
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["key", "desc"],
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "type": "string",
+                "minLength": 1
+              },
+              "desc": {
+                "type": "string"
+              },
+              "priority": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        "drop": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "closing": {
+      "type": "object",
+      "required": ["reason"],
+      "additionalProperties": false,
+      "properties": {
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "result": {}
+      }
+    },
+    "mount": {
+      "type": "object",
+      "required": ["spec", "theme", "size", "capabilities"],
+      "additionalProperties": false,
+      "properties": {
+        "spec": {
+          "type": "object",
+          "required": ["kind", "id"],
+          "properties": {
+            "kind": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            }
+          }
+        },
+        "theme": {
+          "$ref": "#/messages/theme"
+        },
+        "size": {
+          "type": "object",
+          "required": ["width", "height"],
+          "properties": {
+            "width": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "height": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "capabilities": {
+          "type": "object",
+          "required": ["truecolor"],
+          "properties": {
+            "truecolor": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    "theme": {
+      "type": "object",
+      "required": ["tokens", "transparent", "truecolor"],
+      "additionalProperties": false,
+      "properties": {
+        "tokens": {
+          "type": "object"
+        },
+        "transparent": {
+          "type": "boolean"
+        },
+        "truecolor": {
+          "type": "boolean"
+        }
+      }
+    },
+    "patch": {
+      "type": "object",
+      "required": ["ops"],
+      "additionalProperties": false,
+      "properties": {
+        "ops": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["path"],
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "value": {}
+            }
+          }
+        }
+      }
+    },
+    "close": {
+      "type": "object",
+      "required": ["reason"],
+      "additionalProperties": false,
+      "properties": {
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

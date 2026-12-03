@@ -12,6 +12,12 @@ M.defaults = {
   notify = true,
   -- Size of the floating terminal, as a share of the editor (<= 1) or in cells.
   float = { width = 0.92, height = 0.92 },
+  -- Windows drawn from Lua specs (opentui.ui).
+  ui = {
+    -- Smallest contrast ratio of text, key and description colours against the window
+    -- background; below it they are blended toward the text colour. 0 turns the guard off.
+    min_contrast = 4.5,
+  },
 }
 
 local resolved

@@ -1,0 +1,247 @@
+local theme = require "opentui.theme"
+local color = require "opentui.color"
+
+--- A reader over a table of group -> { fg =, bg = } integers.
+local function reader(groups)
+  return function(group, attr)
+    local g = groups[group]
+    return g and g[attr] or nil
+  end
+end
+
+local DARK = {
+  PopupNormal = { fg = 0xc0caf5, bg = 0x1a1b26 },
+  PopupBorder = { fg = 0x7aa2f7 },
+  PmenuSel = { fg = 0xffffff, bg = 0x2f3549 },
+  NonText = { fg = 0x565f89 },
+  Title = { fg = 0xe0af68 },
+  Special = { fg = 0x7dcfff },
+  Comment = { fg = 0x3b4261 }, -- far too dim: base46 style
+  Constant = { fg = 0xff9e64 },
+  Search = { fg = 0x000000, bg = 0x2ac3de },
+  DiagnosticError = { fg = 0xf7768e },
+  DiagnosticWarn = { fg = 0xe0af68 },
+  DiagnosticOk = { fg = 0x9ece6a },
+  DiagnosticInfo = { fg = 0x7aa2f7 },
+}
+
+local function by_token(r, name)
+  return r.tokens[name]
+end
+
+describe("theme.compute", function()
+  it("resolves every token from the group chain", function()
+    local r = theme.compute(reader(DARK), { background = "dark", min_contrast = 4.5 })
+    eq("#1a1b26", by_token(r, "bg"))
+    eq("#c0caf5", by_token(r, "fg"))
+    eq("#7aa2f7", by_token(r, "border"))
+    eq("#2f3549", by_token(r, "select_bg"))
+    eq("#ffffff", by_token(r, "select_fg"))
+    eq("#565f89", by_token(r, "dim"))
+    eq("#e0af68", by_token(r, "title"))
+    eq("#e0af68", by_token(r, "section"))
+    eq("#ff9e64", by_token(r, "mode"))
+    eq("#2ac3de", by_token(r, "match"))
+    eq("#f7768e", by_token(r, "danger"))
+    eq("#e0af68", by_token(r, "warn"))
+    eq("#9ece6a", by_token(r, "ok"))
+    eq("#7aa2f7", by_token(r, "info"))
+    eq("#7dcfff", by_token(r, "bullet"))
+    eq(false, r.transparent)
+    for _, name in ipairs {
+      "bg",
+      "fg",
+      "border",
+      "select_bg",
+      "select_fg",
+      "title",
+      "section",
+      "key",
+      "desc",
+      "label",
+      "mode",
+      "bullet",
+      "danger",
+      "warn",
+      "ok",
+      "info",
+    } do
+      ok(r.tokens[name], "missing token " .. name)
+    end
+  end)
+
+  it("earlier groups in a chain win (a plugin-defined group over the fallback)", function()
+    local g = vim.deepcopy(DARK)
+    g.OpenTUIMode = { fg = 0x010203 }
+    g.PopupBorder = { fg = 0x0a0b0c }
+    local r = theme.compute(reader(g), { background = "dark", min_contrast = 4.5 })
+    eq("#010203", r.tokens.mode)
+    eq("#0a0b0c", r.tokens.border)
+  end)
+
+  it("the contrast guard blends a too-dim desc toward the text colour and reports it", function()
+    local r = theme.compute(reader(DARK), { background = "dark", min_contrast = 4.5 })
+    ok(color.contrast(r.tokens.desc, r.tokens.bg) >= 4.5, r.tokens.desc)
+    ok(r.tokens.desc ~= "#3b4261")
+    eq(1, #r.adjusted)
+    eq("desc", r.adjusted[1].token)
+    eq("#3b4261", r.adjusted[1].from)
+    ok(r.adjusted[1].before < 4.5 and r.adjusted[1].after >= 4.5)
+  end)
+
+  it("guards key and fg too", function()
+    local g = vim.deepcopy(DARK)
+    g.Special = { fg = 0x22232e } -- key, and bullet
+    g.PopupNormal = { fg = 0x2a2b36, bg = 0x1a1b26 }
+    local r = theme.compute(reader(g), { background = "dark", min_contrast = 4.5 })
+    ok(color.contrast(r.tokens.key, r.tokens.bg) >= 4.5, "key")
+    ok(color.contrast(r.tokens.fg, r.tokens.bg) >= 4.5, "fg")
+  end)
+
+  it("a group the user defined themselves is never adjusted", function()
+    local r = theme.compute(reader(DARK), {
+      background = "dark",
+      min_contrast = 4.5,
+      is_explicit = function(group)
+        return group == "PopupFooter"
+      end,
+    })
+    eq("#3b4261", r.tokens.desc)
+    eq(0, #r.adjusted)
+  end)
+
+  it("min_contrast = 0 turns the guard off", function()
+    local r = theme.compute(reader(DARK), { background = "dark", min_contrast = 0 })
+    eq("#3b4261", r.tokens.desc)
+  end)
+
+  it("transparent: bg is NONE, so no bg is sent; contrast is judged against Normal's background", function()
+    local g = vim.deepcopy(DARK)
+    g.PopupNormal = { fg = 0xc0caf5 }
+    g.Normal = { fg = 0xc0caf5 } -- Normal bg NONE too
+    local r = theme.compute(reader(g), { background = "dark", min_contrast = 4.5 })
+    eq(true, r.transparent)
+    eq(nil, r.tokens.bg)
+    -- against black, the dim grey must still be readable
+    ok(color.contrast(r.tokens.desc, "#000000") >= 4.5, r.tokens.desc)
+    -- select_bg is still a real colour
+    eq("#2f3549", r.tokens.select_bg)
+  end)
+
+  it("bg falls back to NormalFloat, then Normal; only when none has one is the window transparent", function()
+    local g = vim.deepcopy(DARK)
+    g.PopupNormal = { fg = 0xc0caf5 }
+    g.Normal = { fg = 0xc0caf5, bg = 0xffffff }
+    local r = theme.compute(reader(g), { background = "light", min_contrast = 4.5 })
+    eq(false, r.transparent)
+    eq("#ffffff", r.tokens.bg)
+    ok(color.contrast(r.tokens.desc, "#ffffff") >= 4.5)
+  end)
+
+  it("transparent on a light background is judged against white", function()
+    local g = vim.deepcopy(DARK)
+    g.PopupNormal = { fg = 0x383a42 }
+    g.Comment = { fg = 0xdddddd }
+    local r = theme.compute(reader(g), { background = "light", min_contrast = 4.5 })
+    eq(true, r.transparent)
+    ok(color.contrast(r.tokens.desc, "#ffffff") >= 4.5, r.tokens.desc)
+  end)
+
+  it("a light theme is guarded against its light page", function()
+    local g = vim.deepcopy(DARK)
+    g.PopupNormal = { fg = 0x383a42, bg = 0xfafafa }
+    g.Comment = { fg = 0xc8c8c8 }
+    local r = theme.compute(reader(g), { background = "light", min_contrast = 4.5 })
+    ok(color.contrast(r.tokens.desc, "#fafafa") >= 4.5)
+  end)
+
+  it("select_bg falls back to a blend of the page and the text when the theme has none", function()
+    local g = vim.deepcopy(DARK)
+    g.PmenuSel = { fg = 0xffffff }
+    local r = theme.compute(reader(g), { background = "dark", min_contrast = 4.5 })
+    ok(r.tokens.select_bg ~= nil and r.tokens.select_bg ~= r.tokens.bg)
+  end)
+end)
+
+describe("theme.resolve against real highlight groups", function()
+  local saved = {}
+  local function set(name, val)
+    saved[name] = saved[name] or vim.api.nvim_get_hl(0, { name = name })
+    vim.api.nvim_set_hl(0, name, val)
+  end
+  local function restore()
+    for name, val in pairs(saved) do
+      vim.api.nvim_set_hl(0, name, val)
+    end
+    saved = {}
+  end
+
+  it("reads nvim_get_hl with link = false: a link chain resolves to the final colours", function()
+    set("NormalFloat", { fg = 0xc0caf5, bg = 0x1a1b26 })
+    set("PopupNormal", { link = "NormalFloat" })
+    set("DiagnosticError", { fg = 0xf7768e })
+    local r = theme.resolve()
+    restore()
+    eq("#1a1b26", r.tokens.bg)
+    eq("#f7768e", r.tokens.danger)
+    eq(false, r.transparent)
+    eq(vim.o.termguicolors, r.truecolor)
+  end)
+
+  it("a transparent Normal (bg NONE) gives transparent = true and no bg token", function()
+    set("Normal", { fg = 0xc0caf5 })
+    set("NormalFloat", { fg = 0xc0caf5 })
+    set("PopupNormal", { link = "NormalFloat" })
+    local m = theme.message()
+    restore()
+    eq(true, m.transparent)
+    eq(nil, m.tokens.bg)
+  end)
+
+  it("message() is what `theme dump` prints", function()
+    local m = theme.message()
+    eq(m, vim.json.decode(theme.dump()))
+  end)
+
+  it("defines the OpenTUI groups as default links", function()
+    theme.define_groups()
+    eq("Constant", vim.api.nvim_get_hl(0, { name = "OpenTUIMode" }).link)
+    vim.api.nvim_set_hl(0, "OpenTUIMode", { fg = 0x123456 })
+    theme.define_groups()
+    eq(0x123456, vim.api.nvim_get_hl(0, { name = "OpenTUIMode" }).fg, "a user's own definition wins")
+    vim.api.nvim_set_hl(0, "OpenTUIMode", { link = "Constant" })
+  end)
+end)
+
+describe("theme.subscribe", function()
+  it("fires on ColorScheme, User Base46Reload and OptionSet background; unsubscribing removes the autocmds", function()
+    local n = 0
+    local off = theme.subscribe(function()
+      n = n + 1
+    end)
+    ok(#vim.api.nvim_get_autocmds { group = "OpenTUITheme" } >= 3)
+    vim.api.nvim_exec_autocmds("ColorScheme", {})
+    eq(1, n)
+    vim.api.nvim_exec_autocmds("User", { pattern = "Base46Reload" })
+    eq(2, n)
+    local bg = vim.o.background
+    vim.o.background = bg == "dark" and "light" or "dark"
+    vim.o.background = bg
+    ok(n >= 3, "OptionSet background")
+    off()
+    eq(0, theme.subscriber_count())
+    ok(not pcall(vim.api.nvim_get_autocmds, { group = "OpenTUITheme" }), "the group is gone")
+    local before = n
+    vim.api.nvim_exec_autocmds("ColorScheme", {})
+    eq(before, n)
+  end)
+
+  it("the group stays while any window listens", function()
+    local a = theme.subscribe(function() end)
+    local b = theme.subscribe(function() end)
+    a()
+    ok(#vim.api.nvim_get_autocmds { group = "OpenTUITheme" } >= 3)
+    b()
+    eq(0, theme.subscriber_count())
+  end)
+end)

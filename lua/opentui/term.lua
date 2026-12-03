@@ -49,14 +49,17 @@ function M.legend_for(args)
   return M.LEGENDS[args[1] or ""]
 end
 
---- Footer chunks for `entries` that fit in `width` cells (the window's inner width). Entries are
---- dropped from the end until the line fits, except the last one (the quit/close key), which is
---- always kept. popup.hints.chunks does the dropping and the highlighting. Pure given popup.nvim.
+--- Footer chunks for `entries` that fit in `width` cells (the window's inner width). Without
+--- `drop`, entries go from the end until the line fits, except the last one (the quit/close key),
+--- which is always kept. With `drop` (key texts, first to go first: the order the TUI decided in
+--- `legendDropOrder`) those go first, in that order. popup.hints.chunks does the final fit and the
+--- highlighting. Pure given popup.nvim.
 --- @param entries table[] { key, desc } pairs
 --- @param width integer
+--- @param drop string[]|nil
 --- @return table[] chunks { text, hl }
 --- @return integer used display cells of the chunks
-function M.trim(entries, width)
+function M.trim(entries, width, drop)
   if #entries == 0 then
     return nil, 0
   end
@@ -64,7 +67,24 @@ function M.trim(entries, width)
   for i, e in ipairs(entries) do
     hints[i] = { e[1], e[2], keep = i == #entries or nil }
   end
-  local chunks = require("popup.hints").chunks(hints, width, { key_hl = "PopupKey", action_hl = "PopupFooter" })
+  local hint_mod = require "popup.hints"
+  if drop then
+    local function fits(list)
+      return vim.fn.strdisplaywidth(" " .. hint_mod.text(list) .. " ") <= width
+    end
+    for _, key in ipairs(drop) do
+      if fits(hints) then
+        break
+      end
+      for i, h in ipairs(hints) do
+        if h[1] == key and not h.keep then
+          table.remove(hints, i)
+          break
+        end
+      end
+    end
+  end
+  local chunks = hint_mod.chunks(hints, width, { key_hl = "PopupKey", action_hl = "PopupFooter" })
   local used = 0
   for _, c in ipairs(chunks) do
     used = used + vim.fn.strdisplaywidth(c[1])
@@ -92,8 +112,19 @@ function M.job_env(extra, termguicolors, legend_file)
   return next(env) ~= nil and env or nil
 end
 
---- @param opts { args: string[], title: string, legend: table[]|nil, width: number|nil, height: number|nil, env: table<string,string>|nil, on_exit: fun(code: integer)|nil }
+--- Handle for a running window: what a session needs to drive the float and the job.
+--- @class OpenTUITerm
+--- @field float PopupFloat
+--- @field job integer
+--- @field set_legend fun(items: table[], drop: string[]|nil) items are { key, desc } pairs or { key =, desc = }
+--- @field set_title fun(text: string)
+--- @field size fun(): integer, integer inner width and height of the float
+--- @field stop fun() stop the job
+--- @field close_float fun() close the float (safe to call twice)
+
+--- @param opts { args: string[], title: string, legend: table[]|nil, width: number|nil, height: number|nil, env: table<string,string>|nil, on_exit: fun(code: integer, tail: string[])|nil }
 --- @return PopupFloat|nil nil when popup.nvim is too old (the user was told why)
+--- @return OpenTUITerm|nil
 function M.open(opts)
   local ok, why = M.popup_check()
   if not ok then
@@ -106,6 +137,7 @@ function M.open(opts)
   local cfg = require("opentui.config").get()
   local entries = opts.legend
   local title = " " .. opts.title .. " "
+  local drop = nil
   --- Window rectangle for the current legend: wide enough for the whole legend when the screen
   --- allows, never wider than the screen.
   local function rect()
@@ -120,7 +152,7 @@ function M.open(opts)
     return r
   end
   local r0 = rect()
-  local chunks = entries and M.trim(entries, r0.width) or nil
+  local chunks = entries and M.trim(entries, r0.width, drop) or nil
   local f = float.open {
     rect = r0,
     title = title,
@@ -136,7 +168,7 @@ function M.open(opts)
       return
     end
     local r = rect()
-    float.configure(f, r, title, entries and M.trim(entries, r.width) or nil, { footer_pos = "center" })
+    float.configure(f, r, title, entries and M.trim(entries, r.width, drop) or nil, { footer_pos = "center" })
   end
   local legend_file = vim.fn.tempname()
   local feed = require "opentui.legend_feed"
@@ -151,17 +183,63 @@ function M.open(opts)
       vim.schedule(function()
         stop_feed()
         vim.fn.delete(legend_file)
+        -- What the process printed last, before the window and its buffer go: shown when it died.
+        local tail = {}
+        if vim.api.nvim_buf_is_valid(f.buf) then
+          for _, l in ipairs(vim.api.nvim_buf_get_lines(f.buf, 0, -1, false)) do
+            if vim.trim(l) ~= "" then
+              tail[#tail + 1] = l
+            end
+          end
+          tail = vim.list_slice(tail, math.max(1, #tail - 7))
+        end
         float.close(f)
         if opts.on_exit then
-          opts.on_exit(code)
+          opts.on_exit(code, tail)
         end
       end)
     end,
   }
-  vim.fn.jobstart(vim.list_extend({ require("opentui.build").bin() }, opts.args), job_opts)
+  local job = vim.fn.jobstart(vim.list_extend({ require("opentui.build").bin() }, opts.args), job_opts)
+  if job <= 0 then
+    float.close(f)
+    vim.notify(
+      ("opentui: could not start %s (jobstart returned %d)"):format(require("opentui.build").bin(), job),
+      vim.log.levels.ERROR
+    )
+    return nil
+  end
   float.on_resize(f, refresh)
   vim.cmd "startinsert"
-  return f
+  local ctl = {
+    float = f,
+    job = job,
+    set_legend = function(items, new_drop)
+      entries = {}
+      for i, it in ipairs(items) do
+        entries[i] = { it.key or it[1], it.desc or it[2] }
+      end
+      drop = new_drop
+      refresh()
+    end,
+    set_title = function(text)
+      title = " " .. text .. " "
+      refresh()
+    end,
+    size = function()
+      if not float.is_open(f) then
+        return 80, 24
+      end
+      return vim.api.nvim_win_get_width(f.win), vim.api.nvim_win_get_height(f.win)
+    end,
+    stop = function()
+      pcall(vim.fn.jobstop, job)
+    end,
+    close_float = function()
+      float.close(f)
+    end,
+  }
+  return f, ctl
 end
 
 return M

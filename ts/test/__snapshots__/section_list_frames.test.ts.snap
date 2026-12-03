@@ -1,0 +1,229 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`list frames normal 1`] = `
+"╭───────────────────────────────── Demo list ──────────────────────────────────╮
+│▾ How to read this window                                                     │
+│  Move with j/k, fold with enter.                                             │
+│  Mark rows with space, search with /.                                        │
+│                                                                              │
+│▾ Targets  (3)                                                                │
+│    working tree     3 files changed                                          │
+│    origin/main      2 ahead, 1 behind                                        │
+│    another branch…                                                           │
+│                                                                              │
+│▾ Keymaps  (3)                                                                │
+│    n   <leader>gd  diff against a target  git-gud                            │
+│    n,x <leader>gp  preview the hunk                                          │
+│    i   <C-s>       save                                                      │
+│                                                                              │
+│▾ Meaning colours  (4)                                                        │
+│    danger   deletes, discards                                                │
+│    warning  conflicts                                                        │
+│    success  staged, pushed                                                   │
+│    notice   fetched                                                          │
+│                                                                              │
+│▸ Archived  (2)                                                               │
+│                                                                              │
+│▾ Stashes  (0)                                                                │
+│    No items                                                                  │
+│                                                                              │
+│                                                                              │
+╰────── j/k move  J/K header  ⏎ select  ␣ mark  / search  t tag  q close ──────╯
+"
+`;
+
+exports[`list frames a section folded by the user (and the cursor on its header) 1`] = `
+"╭───────────────────────────────── Demo list ──────────────────────────────────╮
+│▾ How to read this window                                                     │
+│  Move with j/k, fold with enter.                                             │
+│  Mark rows with space, search with /.                                        │
+│                                                                              │
+│▸ Targets  (3)                                                                │
+│                                                                              │
+│▾ Keymaps  (3)                                                                │
+│    n   <leader>gd  diff against a target  git-gud                            │
+│    n,x <leader>gp  preview the hunk                                          │
+│    i   <C-s>       save                                                      │
+│                                                                              │
+│▾ Meaning colours  (4)                                                        │
+│    danger   deletes, discards                                                │
+│    warning  conflicts                                                        │
+│    success  staged, pushed                                                   │
+│    notice   fetched                                                          │
+│                                                                              │
+│▸ Archived  (2)                                                               │
+│                                                                              │
+│▾ Stashes  (0)                                                                │
+│    No items                                                                  │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰────── j/k move  J/K header  ⏎ select  ␣ mark  / search  t tag  q close ──────╯
+"
+`;
+
+exports[`list frames the empty section and a loading section 1`] = `
+"╭───────────────────────────────── Demo list ──────────────────────────────────╮
+│▾ How to read this window                                                     │
+│  Move with j/k, fold with enter.                                             │
+│  Mark rows with space, search with /.                                        │
+│                                                                              │
+│▾ Targets  (3)                          ▾ Meaning colours  (4)                │
+│    working tree     3 files changed        danger   deletes, discards        │
+│    origin/main      2 ahead, 1 behind      warning  conflicts                │
+│    another branch…                         success  staged, pushed           │
+│                                            notice   fetched                  │
+│▾ Keymaps  (…)                                                                │
+│    Loading…                            ▸ Archived  (2)                       │
+│                                                                              │
+│                                        ▾ Stashes  (0)                        │
+│                                            No items                          │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰────── j/k move  J/K header  ⏎ select  ␣ mark  / search  t tag  q close ──────╯
+"
+`;
+
+exports[`list frames narrow: one column, hints clipped with an ellipsis, never the label 1`] = `
+"╭───────────── Demo list ──────────────╮
+│▾ How to read this window             │
+│  Move with j/k, fold with enter.     │
+│  Mark rows with space, search with /.│
+│                                      │
+│▾ Targets  (3)                        │
+│    working tree     3 files changed  │
+│    origin/main      2 ahead, 1 behind│
+│    another branch…                   │
+│                                      │
+│▾ Keymaps  (3)                        │
+│    n   <leader>gd  diff against a ta…│
+│    n,x <leader>gp  preview the hunk  │
+│    i   <C-s>       save              │
+│                                      │
+│▾ Meaning colours  (4)                │
+│    danger   deletes, discards        │
+│    warning  conflicts                │
+│    success  staged, pushed           │
+│    notice   fetched                  │
+│                                      │
+│▸ Archived  (2)                       │
+│                                      │
+│▾ Stashes  (0)                        │
+│    No items                          │
+│                                      │
+│                                      │
+╰───── ⏎ select  ␣ mark  q close ──────╯
+"
+`;
+
+exports[`list frames wide: two columns, balanced, left wins ties 1`] = `
+"╭──────────────────────────────────────────────────────────────────── Demo list ─────────────────────────────────────────────────────────────────────╮
+│▾ How to read this window                                                                                                                           │
+│  Move with j/k, fold with enter.                                                                                                                   │
+│  Mark rows with space, search with /.                                                                                                              │
+│                                                                                                                                                    │
+│▾ Targets  (3)                                                             ▾ Meaning colours  (4)                                                   │
+│    working tree     3 files changed                                           danger   deletes, discards                                           │
+│    origin/main      2 ahead, 1 behind                                         warning  conflicts                                                   │
+│    another branch…                                                            success  staged, pushed                                              │
+│                                                                               notice   fetched                                                     │
+│▾ Keymaps  (3)                                                                                                                                      │
+│    n   <leader>gd  diff against a target  git-gud                         ▸ Archived  (2)                                                          │
+│    n,x <leader>gp  preview the hunk                                                                                                                │
+│    i   <C-s>       save                                                   ▾ Stashes  (0)                                                           │
+│                                                                               No items                                                             │
+│                                                                                                                                                    │
+│                                                                                                                                                    │
+│                                                                                                                                                    │
+│                                                                                                                                                    │
+│                                                                                                                                                    │
+│                                                                                                                                                    │
+│                                                                                                                                                    │
+│                                                                                                                                                    │
+╰─────────── j/k move  J/K header  ⏎ select  ␣ mark  / search  l/h open/close  ⇥/za fold  zR/zM all  gg/G ends  t tag  D discard  q close ───────────╯
+"
+`;
+
+exports[`list frames too small: a line asking for room instead of a broken layout 1`] = `
+"terminal too small: 
+20x4, need 28x6     
+                    
+                    
+"
+`;
+
+exports[`list frames marks show a green dot and the legend is the key table's 1`] = `
+"╭─────────────────────────────────────────── Demo list ────────────────────────────────────────────╮
+│▾ How to read this window                                                                         │
+│  Move with j/k, fold with enter.                                                                 │
+│  Mark rows with space, search with /.                                                            │
+│                                                                                                  │
+│▾ Targets  (3)                                    ▾ Meaning colours  (4)                          │
+│  ● working tree     3 files changed                  danger   deletes, discards                  │
+│  ● origin/main      2 ahead, 1 behind                warning  conflicts                          │
+│    another branch…                                   success  staged, pushed                     │
+│                                                      notice   fetched                            │
+│▾ Keymaps  (3)                                                                                    │
+│    n   <leader>gd  diff against a target  git-…  ▸ Archived  (2)                                 │
+│    n,x <leader>gp  preview the hunk                                                              │
+│    i   <C-s>       save                          ▾ Stashes  (0)                                  │
+│                                                      No items                                    │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+╰── j/k move  J/K header  ⏎ select  ␣ mark  / search  l/h open/close  t tag  D discard  q close ───╯
+"
+`;
+
+exports[`list frames search active: the prompt row and its legend 1`] = `
+"╭─────────────────────────────────────────── Demo list ────────────────────────────────────────────╮
+│▾ How to read this window                                                                         │
+│  Move with j/k, fold with enter.                                                                 │
+│  Mark rows with space, search with /.                                                            │
+│                                                                                                  │
+│▾ Targets  (3)                                    ▾ Meaning colours  (4)                          │
+│    working tree     3 files changed                  danger   deletes, discards                  │
+│    origin/main      2 ahead, 1 behind                warning  conflicts                          │
+│    another branch…                                   success  staged, pushed                     │
+│                                                      notice   fetched                            │
+│▾ Keymaps  (3)                                                                                    │
+│    n   <leader>gd  diff against a target  git-…  ▸ Archived  (2)                                 │
+│    n,x <leader>gp  preview the hunk                                                              │
+│    i   <C-s>       save                          ▾ Stashes  (0)                                  │
+│                                                      No items                                    │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│/di▏                                                                                              │
+╰──────────────────────────────── type query  ⏎ search  esc cancel ────────────────────────────────╯
+"
+`;

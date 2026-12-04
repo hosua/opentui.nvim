@@ -1237,19 +1237,60 @@ local function row_name(row)
   return row.id
 end
 
---- Ask before a danger key runs: a danger `ui.confirm` titled with the key, naming the row,
---- default answer No. `run()` happens only on `y`.
+--- How many marked rows a confirm names before it says "and N more".
+M.CONFIRM_NAMED = 8
+
+--- The marked rows of a window, named for a confirm: a row's name, or its id when the row is gone.
+--- @param ids string[] the marked row ids
+--- @param find fun(id: string): table|nil
+--- @return string[]
+function M.marked_names(ids, find)
+  local names = {}
+  for i, id in ipairs(ids or {}) do
+    names[i] = row_name(find(id)) or id
+  end
+  return names
+end
+
+--- The lines of a danger confirm. One row: its name. Marked rows (when the key acts on marks, which
+--- is the default): how many, each by name up to CONFIRM_NAMED, then "and N more". Pure.
+--- @param key table the danger key
+--- @param row table|nil the cursor row
+--- @param marked string[]|nil names of the marked rows
+--- @return string[]
+function M.confirm_lines(key, row, marked)
+  local risk = ("%s: this may lose work."):format(key.desc)
+  if key.marks == false or not marked or #marked == 0 then
+    return { row_name(row) or "", risk }
+  end
+  if #marked == 1 then
+    return { marked[1], risk }
+  end
+  local lines = { ("%d marked rows:"):format(#marked) }
+  for i = 1, math.min(#marked, M.CONFIRM_NAMED) do
+    lines[#lines + 1] = "• " .. marked[i]
+  end
+  if #marked > M.CONFIRM_NAMED then
+    lines[#lines + 1] = ("… and %d more"):format(#marked - M.CONFIRM_NAMED)
+  end
+  lines[#lines + 1] = risk
+  return lines
+end
+
+--- Ask before a danger key runs: a danger `ui.confirm` titled with the key, naming the row (or every
+--- marked row), default answer No. `run()` happens only on `y`.
 --- @param renderer string|nil the window's renderer, so a popup window asks in popup
 --- @param key table the danger key
 --- @param row table|nil
 --- @param run fun()
-function M.confirm_then(renderer, key, row, run)
+--- @param marked string[]|nil the names of the marked rows (`marked_names`)
+function M.confirm_then(renderer, key, row, run, marked)
   local title = key.desc:sub(1, 1):upper() .. key.desc:sub(2)
   require("opentui.ui").confirm {
     title = title,
     danger = true,
     renderer = renderer,
-    lines = { row_name(row) or "", ("%s: this may lose work."):format(key.desc) },
+    lines = M.confirm_lines(key, row, marked),
     choices = { { key = "y", label = key.desc }, { key = "n", label = "keep", default = true } },
     on_choice = function(choice)
       if choice == "y" then
@@ -1358,7 +1399,15 @@ function M.on_event(session, p)
   end
   local key = name == "on_action" and M.danger_key(body, p.action)
   if key then
-    return M.confirm_then(norm.renderer, key, ctx.row, run)
+    return M.confirm_then(
+      norm.renderer,
+      key,
+      ctx.row,
+      run,
+      M.marked_names(ctx.marked, function(id)
+        return (M.find_row(body, id))
+      end)
+    )
   end
   run()
 end

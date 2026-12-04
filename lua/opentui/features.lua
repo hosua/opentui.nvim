@@ -65,6 +65,7 @@ M.table = {
   key_priority = true,
   key_danger = true, -- the key asks first
   key_confirm = true, -- confirm = false skips it
+  key_marks = true, -- a danger key's confirm names every marked row (marks = false: only the cursor row)
   key_when = false, -- when = "<row kind>": not built
 
   -- dialogs

@@ -33,6 +33,10 @@ local app = require "opentui.app"
 
 local M = {}
 
+--- What this copy can do, as booleans (`ui.features.esc`, `.start`, `.search`, `.app`, …), so a
+--- plugin feature-detects instead of probing the validator. See opentui.features.
+M.features = require("opentui.features").features
+
 --- Starts the host in a float and returns its OpenTUITerm; tests replace it with a fake.
 --- @type fun(opts: table): table|nil
 M.launch = function(opts)

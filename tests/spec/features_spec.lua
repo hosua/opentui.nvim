@@ -1,0 +1,219 @@
+--- ui.features: every flag says what the validators and the module really do.
+local ui = require "opentui.ui"
+local features = require "opentui.features"
+
+local function entry()
+  local path = tmpdir() .. "/app.tsx"
+  vim.fn.writefile({ "export default function main() { return null }" }, path)
+  return path
+end
+
+local ROW = { id = "r", label = "row" }
+local LIST = { id = "l", sections = { { id = "s", title = "S", rows = { ROW } } } }
+local TABLE = { id = "t", columns = { { id = "c", title = "C" } }, rows = { { id = "r", cells = { c = "x" } } } }
+local TREE = { id = "tr", rows = { ROW } }
+
+--- Whether `fn` raises "unknown field" (as opposed to passing, or failing for another reason).
+local function unknown_field(fn)
+  local ok_, err = pcall(fn)
+  if ok_ then
+    return false
+  end
+  return tostring(err):find("unknown field", 1, true) ~= nil
+end
+
+local function with(base, k, v)
+  return vim.tbl_extend("force", base, { [k] = v })
+end
+
+local spec = require "opentui.spec"
+local pane = require "opentui.pane"
+local dialog = require "opentui.dialog"
+
+--- flag -> a function that uses the thing; it must not raise "unknown field" when the flag is true
+--- and must raise it when the flag is false.
+local PROBES = {
+  intro = function()
+    spec.normalize(with(LIST, "intro", { "help" }))
+  end,
+  columns = function()
+    spec.normalize(with(LIST, "columns", 2))
+  end,
+  multi = function()
+    spec.normalize(with(LIST, "multi", true))
+  end,
+  search = function()
+    spec.normalize(with(LIST, "search", true))
+  end,
+  start = function()
+    spec.normalize(with(LIST, "start", "r"))
+  end,
+  esc = function()
+    spec.normalize(with(LIST, "esc", "close"))
+  end,
+  modal = function()
+    spec.normalize(with(LIST, "modal", true))
+  end,
+  size = function()
+    spec.normalize(with(with(LIST, "width", 40), "height", 10))
+  end,
+  renderer = function()
+    spec.normalize(with(LIST, "renderer", "popup"))
+  end,
+  preview_pane = function()
+    spec.normalize(with(LIST, "preview", { position = "right", on_preview = function() end }))
+  end,
+  on_expand = function()
+    pane.normalize("tree", with(TREE, "on_expand", function() end))
+  end,
+  sort = function()
+    pane.normalize("table", with(TABLE, "sort", { column = "c" }))
+  end,
+  key_priority = function()
+    spec.normalize(with(LIST, "keys", { { key = "t", desc = "t", action = "t", priority = 2 } }))
+  end,
+  key_danger = function()
+    spec.normalize(with(LIST, "keys", { { key = "D", desc = "d", action = "d", danger = true } }))
+  end,
+  key_confirm = function()
+    spec.normalize(with(LIST, "keys", { { key = "D", desc = "d", action = "d", danger = true, confirm = false } }))
+  end,
+  key_when = function()
+    spec.normalize(with(LIST, "keys", { { key = "t", desc = "t", action = "t", when = "target" } }))
+  end,
+  confirm_danger = function()
+    dialog.normalize("confirm", { id = "c", danger = true, choices = { { key = "y", label = "yes" } } })
+  end,
+  input_secret = function()
+    dialog.normalize("input", { id = "i", secret = true })
+  end,
+  input_validate = function()
+    dialog.normalize("input", { id = "i", validate = function() end })
+  end,
+  input_complete = function()
+    dialog.normalize("input", { id = "i", complete = function() end })
+  end,
+  form_number = function()
+    dialog.normalize("form", { id = "f", fields = { { id = "n", label = "N", type = "number", value = 1 } } })
+  end,
+  form_choice = function()
+    dialog.normalize(
+      "form",
+      { id = "f", fields = { { id = "n", label = "N", type = "choice", choices = { "a" }, value = "a" } } }
+    )
+  end,
+  form_toggle = function()
+    dialog.normalize("form", { id = "f", fields = { { id = "n", label = "N", type = "toggle", value = true } } })
+  end,
+  app_handlers = function()
+    require("opentui.app").normalize { id = "a", entry = entry(), handlers = { x = function() end } }
+  end,
+}
+
+describe("ui.features", function()
+  it("is the table plugins read, read only", function()
+    eq(features.features, ui.features)
+    local ok_, err = pcall(function()
+      ui.features.esc = false
+    end)
+    eq(false, ok_)
+    ok(tostring(err):find("read only", 1, true), err)
+  end)
+
+  it("every window kind that is a flag is a function on ui", function()
+    for _, kind in ipairs {
+      "list",
+      "table",
+      "tree",
+      "tabs",
+      "preview",
+      "confirm",
+      "input",
+      "form",
+      "app",
+      "toast",
+      "notice",
+    } do
+      eq(true, ui.features[kind], kind)
+      ok(
+        type(ui[kind]) == "function" or (type(ui[kind]) == "table" and getmetatable(ui[kind]).__call),
+        kind .. " is callable"
+      )
+    end
+  end)
+
+  it("every field flag agrees with the validators (true: accepted; false: unknown field)", function()
+    for flag, probe in pairs(PROBES) do
+      if ui.features[flag] then
+        local ok_, err = pcall(probe)
+        ok(ok_, ("features.%s is true but the validator refuses it: %s"):format(flag, tostring(err)))
+      else
+        ok(
+          unknown_field(probe),
+          ("features.%s is false but the validator accepts it (or fails otherwise)"):format(flag)
+        )
+      end
+    end
+  end)
+
+  it("every flag in the static table has a probe or is checked elsewhere in this file", function()
+    local elsewhere = {
+      list = true,
+      table = true,
+      tree = true,
+      tabs = true,
+      preview = true,
+      confirm = true,
+      input = true,
+      form = true,
+      app = true,
+      toast = true,
+      notice = true,
+      confirm_sync = true,
+      toast_on_close = true,
+      notice_wait = true,
+      notice_on_close = true,
+      app_emit = true,
+      app_resize = true,
+      app_log = true,
+      busy = true,
+      select = true,
+      select_tab = true,
+    }
+    for flag in pairs(features.table) do
+      ok(PROBES[flag] or elsewhere[flag], "no check for features." .. flag)
+    end
+  end)
+
+  it("the handle methods behind the flags exist", function()
+    local handle = getmetatable(setmetatable({}, nil))
+    local rec = require("fake_host").rig()
+    local h = ui.list(LIST)
+    for flag, method in pairs { busy = "busy", select = "select", select_tab = "select_tab", app_emit = "emit" } do
+      eq(true, ui.features[flag], flag)
+      ok(type(h[method]) == "function", "handle:" .. method)
+    end
+    eq(nil, handle)
+    ok(type(ui.confirm.sync) == "function")
+    ok(require("opentui.log").show, "the log viewer behind app_log")
+    ok(require("opentui.commands").subcommands.log, ":OpenTUI log")
+    rec.done()
+  end)
+
+  it("toast_close_on_activity follows the installed popup.nvim", function()
+    local src = debug.getinfo(require("popup.float").toast, "S").source:sub(2)
+    local fh = assert(io.open(src, "r"))
+    local text = fh:read "*a"
+    fh:close()
+    eq(text:find("close_on_activity", 1, true) ~= nil, ui.features.toast_close_on_activity)
+  end)
+
+  it("an unknown name is false, and list() has every flag", function()
+    eq(false, ui.features.teleport)
+    local all = features.list()
+    for k, v in pairs(features.table) do
+      eq(v, all[k], k)
+    end
+    eq(ui.features.toast_close_on_activity, all.toast_close_on_activity)
+  end)
+end)

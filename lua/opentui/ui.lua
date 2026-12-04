@@ -11,9 +11,16 @@
 ---   }
 ---   h:set_rows("a", more_rows); h:close()
 ---
+---   ui.confirm { title = "Discard", danger = true, lines = { "…" }, choices = { { key = "y", label = "discard" }, { key = "n", label = "keep", default = true } }, on_choice = function(key) end }
+---   local key = ui.confirm.sync(spec)   -- blocks, returns the key (nil when cancelled)
+---   ui.input { title = "Name", prompt = "Branch", default = "feature/", validate = fn, complete = fn, on_submit = function(text) end }
+---   ui.form { title = "Settings", fields = { { id = "auto", label = "Autosave", type = "toggle", value = true } }, on_submit = function(values) end }
+---   ui.toast({ "saved" }, { level = "ok" }); ui.notice({ "something to read" }, { level = "warn" })
+---
 --- Spec fields and the handle are documented in README.md ("Declaring a window from Lua") and
 --- doc/opentui.txt. A bad spec raises with the field path before anything opens.
 local specs = require "opentui.spec"
+local dialog = require "opentui.dialog"
 
 local M = {}
 
@@ -39,6 +46,18 @@ end
 --- Raises on a bad patch.
 --- @param patch table
 function Handle:update(patch)
+  if (self.norm.kind or "list") ~= "list" then
+    local ops = dialog.patch_ops(self.norm, patch)
+    if patch.title and self.session and self.session.term and self.session.term.set_title then
+      self.session.term.set_title(patch.title)
+    end
+    if self.session then
+      self.session:patch(ops)
+    elseif self.fallback and self.fallback.reopen then
+      self.fallback.reopen()
+    end
+    return
+  end
   local ops = specs.patch_ops(self.norm, patch)
   if self.session then
     if patch.title and self.session.term and self.session.term.set_title then
@@ -96,6 +115,7 @@ function Handle:close(reason)
     self.closed = true
     self.cancelled = true
     self:_forget()
+    dialog.cancel(self)
     if self.norm.on_close then
       pcall(self.norm.on_close, reason or "quit")
     end
@@ -174,6 +194,7 @@ local function open_opentui(h)
     notify("cannot open the window: " .. tostring(session), vim.log.levels.ERROR)
     h.closed = true
     h:_forget()
+    dialog.cancel(h)
     return
   end
   session.api = h
@@ -190,6 +211,7 @@ local function open_popup(h)
     notify("cannot open the window. " .. why, vim.log.levels.ERROR)
     h.closed = true
     h:_forget()
+    dialog.cancel(h)
     return
   end
   local fb = require("opentui.fallback").open(h.norm, h, function()
@@ -199,19 +221,19 @@ local function open_popup(h)
   if not fb then
     h.closed = true
     h:_forget()
+    dialog.cancel(h)
     return
   end
   h.fallback = fb
 end
 
---- A window of sections and rows. See the file header and the README for the fields.
---- @param spec table
+--- Open (or refocus, or replace) the window for a normalised spec of any kind.
+--- @param norm table
 --- @return table handle
-function M.list(spec)
-  local norm = specs.normalize(spec)
+local function open_norm(norm)
   local existing = M.open_lists[norm.id]
   if existing and existing:is_open() then
-    if vim.deep_equal(specs.wire(existing.norm), specs.wire(norm)) then
+    if vim.deep_equal(M.wire(existing.norm), M.wire(norm)) then
       existing:focus()
       return existing
     end
@@ -243,6 +265,95 @@ function M.list(spec)
     open_popup(h)
   end
   return h
+end
+
+--- The wire form of a normalised spec of any kind (what `mount` carries).
+--- @param norm table
+--- @return table
+function M.wire(norm)
+  if (norm.kind or "list") == "list" then
+    return specs.wire(norm)
+  end
+  return dialog.wire(norm)
+end
+
+--- A window of sections and rows. See the file header and the README for the fields.
+--- @param spec table
+--- @return table handle
+function M.list(spec)
+  return open_norm(specs.normalize(spec))
+end
+
+--- A question with a few choices. `spec.on_choice(key)` gets the key of the choice, or nil when
+--- the dialog was cancelled. `ui.confirm.sync(spec)` blocks and returns the same.
+--- @param spec table
+--- @return table handle
+local function confirm(spec)
+  return open_norm(dialog.normalize("confirm", spec))
+end
+
+--- Block (processing events) until the confirm is answered; returns the key, nil when cancelled.
+--- @param spec table
+--- @return string|nil
+local function confirm_sync(spec)
+  if type(spec) ~= "table" then
+    error("spec: expected a table, got " .. type(spec), 2)
+  end
+  local done, result = false, nil
+  local copy = vim.tbl_extend("force", spec, {
+    on_choice = function(key)
+      done, result = true, key
+      if spec.on_choice then
+        spec.on_choice(key)
+      end
+    end,
+  })
+  local h = confirm(copy)
+  -- A window that never opened (a bad build, no popup.nvim) has already said why and answers nil.
+  if not done and not h:is_open() then
+    return nil
+  end
+  vim.wait(math.floor(2 ^ 31 - 1), function()
+    return done
+  end, 10)
+  return result
+end
+
+M.confirm = setmetatable({ sync = confirm_sync }, {
+  __call = function(_, spec)
+    return confirm(spec)
+  end,
+})
+
+--- One line of text. `spec.on_submit(text)` gets the text, or nil when cancelled.
+--- @param spec table
+--- @return table handle
+function M.input(spec)
+  return open_norm(dialog.normalize("input", spec))
+end
+
+--- A few settings. `spec.on_submit(values)` gets `{ [field id] = value }`; `spec.on_change(id, value)`
+--- hears every change.
+--- @param spec table
+--- @return table handle
+function M.form(spec)
+  return open_norm(dialog.normalize("form", spec))
+end
+
+--- A message that goes by on its own (see opentui.notify).
+--- @param lines string|string[]
+--- @param opts { level: string|nil, timeout_ms: integer|nil, position: string|nil }|nil
+--- @return { win: integer, close: fun(), is_open: fun(): boolean }
+function M.toast(lines, opts)
+  return require("opentui.notify").toast(lines, opts)
+end
+
+--- A message to read: it stays until the cursor moves, or with `wait = true` until ⏎.
+--- @param lines string|string[]
+--- @param opts { level: string|nil, title: string|nil, wait: boolean|nil }|nil
+--- @return table handle
+function M.notice(lines, opts)
+  return require("opentui.notify").notice(lines, opts)
 end
 
 return M

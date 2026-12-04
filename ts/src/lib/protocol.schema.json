@@ -7,6 +7,10 @@
     "tui_to_lua": ["hello", "event", "legend", "closing", "title", "call", "resize_request", "log"],
     "lua_to_tui": ["mount", "theme", "patch", "close", "emit", "focus"]
   },
+  "limits": {
+    "app_min_width": 28,
+    "app_min_height": 6
+  },
   "envelope": {
     "type": "object",
     "required": ["v", "session", "name", "payload"],

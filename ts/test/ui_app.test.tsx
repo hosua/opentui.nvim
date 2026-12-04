@@ -2,6 +2,7 @@
 // in for Neovim: hello and ready, args, calls (answered, refused, thrown), events, title, resize,
 // log, focus, busy, close, and the standalone chrome. The legend is checked against the key table.
 import { afterEach, describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { KeyInput } from "@opentui/core/testing";
 import { testRender } from "@opentui/react/test-utils";
@@ -11,6 +12,7 @@ import { AppHost } from "../src/host/App.tsx";
 import { type Envelope, PROTOCOL } from "../src/lib/protocol.ts";
 import { type Handler, noRpc, type Rpc } from "../src/lib/rpc.ts";
 import { loadThemeFile } from "../src/lib/theme.ts";
+import { MIN_SIZE } from "../src/lib/ui/Window.tsx";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -238,6 +240,21 @@ describe("app host (live)", () => {
       await setup.renderOnce();
     });
     expect(reasons).toEqual(["error"]);
+  });
+});
+
+describe("app window size", () => {
+  test("Lua never grants a window smaller than AppWindow can draw (schema limits = Window's MIN_SIZE)", () => {
+    const schema = JSON.parse(readFileSync(join(import.meta.dir, "../src/lib/protocol.schema.json"), "utf8"));
+    expect({ w: schema.limits.app_min_width, h: schema.limits.app_min_height }).toEqual(MIN_SIZE);
+  });
+
+  test("at the minimum the app is drawn, one row less says too small", async () => {
+    const at = await start({ size: { w: MIN_SIZE.w, h: MIN_SIZE.h } });
+    expect(await at.frame()).toContain("Hi there");
+    at.setup.renderer.destroy();
+    const below = await start({ size: { w: MIN_SIZE.w, h: MIN_SIZE.h - 1 } });
+    expect(await below.frame()).toContain("window too small");
   });
 });
 

@@ -24,7 +24,9 @@ local TOP = {
 }
 
 --- The smallest and the biggest window an app may ask for.
-M.MIN_WIDTH, M.MIN_HEIGHT = 20, 5
+--- They are Window's MIN_SIZE (28x6) in the TUI: below it AppWindow draws "window too small"
+--- instead of the app. protocol.schema.json `limits` holds the numbers and both test suites check them.
+M.MIN_WIDTH, M.MIN_HEIGHT = 28, 6
 
 local function fail(path, msg)
   error(("%s: %s"):format(path, msg), 0)

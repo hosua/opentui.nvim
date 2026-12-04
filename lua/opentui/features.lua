@@ -33,6 +33,7 @@ M.table = {
   search = true, -- `/`, `n`, `N`
   start = true, -- list: the row the cursor begins on
   esc = true, -- esc = "close"
+  select_desc = true, -- list, table, tree: the word for ⏎ in the legend; no `⏎ select` when there is no on_select
   modal = true,
   size = true, -- width and height
   renderer = true, -- "auto" | "opentui" | "popup"

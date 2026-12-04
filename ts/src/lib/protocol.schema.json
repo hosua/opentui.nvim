@@ -286,6 +286,9 @@
         "preview": {
           "$ref": "#/defs/preview"
         },
+        "select_desc": {
+          "type": "string"
+        },
         "has_on_select": {
           "type": "boolean"
         },
@@ -329,6 +332,9 @@
         },
         "preview": {
           "$ref": "#/defs/preview"
+        },
+        "select_desc": {
+          "type": "string"
         },
         "has_on_select": {
           "type": "boolean"
@@ -398,6 +404,9 @@
         },
         "preview": {
           "$ref": "#/defs/preview"
+        },
+        "select_desc": {
+          "type": "string"
         },
         "has_on_select": {
           "type": "boolean"

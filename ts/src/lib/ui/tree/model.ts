@@ -31,6 +31,10 @@ export interface TreeSpec {
   empty?: string;
   keys?: KeySpec[];
   preview?: PreviewSpec;
+  /** What ⏎ on a row does in the legend (`load`); default `select`. */
+  select_desc?: string;
+  /** False when Lua has no `on_select`: the legend does not list ⏎ on a row. */
+  has_on_select?: boolean;
 }
 
 export interface TreeState {

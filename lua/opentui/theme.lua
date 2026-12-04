@@ -47,6 +47,8 @@ M.GUARDED = {
   section = "OpenTUISection",
   mode = "OpenTUIMode",
   bullet = "PopupBullet",
+  -- the letters a search or a filter matched are drawn in this colour on the page (one_light: 2.8:1 unguarded)
+  match = "OpenTUIMatch",
   danger = "PopupError",
   warn = "PopupWarn",
   ok = "PopupOk",

@@ -4,6 +4,7 @@
 import { type MarkdownRenderable, RGBA, type ScrollBoxRenderable, SyntaxStyle } from "@opentui/core";
 import { useKeyboard, useRenderer, useTerminalDimensions } from "@opentui/react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useOptionalApp } from "./app.tsx";
 import * as c from "./colors.ts";
 import { keyName } from "./keys.ts";
 import { type LegendItem, NAV, type PriorityItem } from "./legend.ts";
@@ -11,13 +12,15 @@ import { extractLinks, type MdLink, stepLink } from "./md_links.ts";
 import { initNav, type Nav, navKey } from "./nav.ts";
 import { C } from "./palette.ts";
 import type { Row } from "./rows.ts";
+import { type Tokens, useTheme } from "./theme.ts";
 import { paint } from "./truecolor.ts";
 import { Legend, Line, TooSmall } from "./ui.tsx";
 
 export const MD_MIN = { w: 24, h: 5 };
 
 /** Highlight scopes the bundled tree-sitter grammars and the markdown engine emit. */
-export function syntaxStyle(tc: boolean, owner: unknown): SyntaxStyle {
+export function syntaxStyle(tc: boolean, owner: unknown, k?: Tokens): SyntaxStyle {
+  if (k) return themedStyle(tc, owner, k);
   const rgb = (hex: string) => RGBA.fromHex(paint(hex, tc));
   const fg = (hex: string, extra: Record<string, boolean> = {}) => ({ fg: rgb(hex), ...extra });
   return SyntaxStyle.fromStyles(
@@ -61,6 +64,50 @@ export function syntaxStyle(tc: boolean, owner: unknown): SyntaxStyle {
 }
 
 /** What a key, a link handler or a history hook can do to the page. */
+/** The same scopes drawn with the theme's tokens, so a viewer inside a Neovim float follows the colour scheme. */
+function themedStyle(tc: boolean, owner: unknown, k: Tokens): SyntaxStyle {
+  const rgb = (hex: string) => RGBA.fromHex(paint(hex, tc));
+  const fg = (hex: string, extra: Record<string, boolean> = {}) => ({ fg: rgb(hex), ...extra });
+  return SyntaxStyle.fromStyles(
+    {
+      default: fg(k.fg),
+      "markup.heading": fg(k.section, { bold: true }),
+      "markup.heading.1": fg(k.section, { bold: true, underline: true }),
+      "markup.heading.2": fg(k.section, { bold: true }),
+      "markup.heading.3": fg(k.title, { bold: true }),
+      "markup.heading.4": fg(k.title, { bold: true }),
+      "markup.heading.5": fg(k.label, { bold: true }),
+      "markup.heading.6": fg(k.label, { bold: true }),
+      "markup.bold": fg(k.fg, { bold: true }),
+      "markup.strong": fg(k.fg, { bold: true }),
+      "markup.italic": fg(k.fg, { italic: true }),
+      "markup.strikethrough": fg(k.desc),
+      "markup.link": fg(k.info, { underline: true }),
+      "markup.link.label": fg(k.info, { underline: true }),
+      "markup.link.url": fg(k.desc),
+      "markup.raw": fg(k.match),
+      "markup.list": fg(k.bullet),
+      "markup.quote": fg(k.desc, { italic: true }),
+      keyword: fg(k.mode, { bold: true }),
+      string: fg(k.ok),
+      comment: fg(k.desc, { italic: true }),
+      number: fg(k.warn),
+      boolean: fg(k.warn),
+      constant: fg(k.warn),
+      function: fg(k.info),
+      "function.method": fg(k.info),
+      type: fg(k.title),
+      variable: fg(k.fg),
+      property: fg(k.info),
+      operator: fg(k.fg),
+      punctuation: fg(k.desc),
+      tag: fg(k.danger),
+      attribute: fg(k.warn),
+    },
+    owner as never,
+  );
+}
+
 export interface MdViewApi {
   /** The first visible line of the document (what a history entry stores). */
   scrollTop(): number;
@@ -116,6 +163,8 @@ export interface MdViewProps {
   onLegend?: (items: PriorityItem[]) => void;
   /** The size to draw in. Default: the terminal. An app passes the inner size `AppWindow` gives it. */
   size?: { w: number; h: number };
+  /** Draw with the theme's tokens (the colours of the editor) instead of this viewer's own palette. Default: yes inside an app, no for `md view`. */
+  themed?: boolean;
   /** Draw the title bar. Default true; an app turns it off because the float's border has the title. */
   header?: boolean;
 }
@@ -150,7 +199,21 @@ export function MdView(p: MdViewProps) {
   const [nav, setNav] = useState<Nav>(initNav());
   const navRef = useRef(nav);
   const [, tick] = useState(0);
-  const style = useMemo(() => syntaxStyle(tc, renderer.nativeScene), [tc, renderer]);
+  const theme = useTheme();
+  const inApp = useOptionalApp() !== null;
+  const themed = p.themed ?? inApp;
+  const style = useMemo(() => syntaxStyle(tc, renderer.nativeScene, themed ? theme.tokens : undefined), [tc, renderer, themed, theme]);
+  /** Colours of the page: the theme's tokens, or the viewer's own palette. */
+  const pal = themed
+    ? {
+        page: theme.transparent ? undefined : theme.tokens.bg,
+        text: theme.tokens.fg,
+        dim: theme.tokens.desc,
+        match: theme.tokens.match,
+        warn: theme.tokens.warn,
+        bar: theme.transparent ? undefined : theme.tokens.bg,
+      }
+    : { page: C.page, text: C.text, dim: C.dim, match: C.match, warn: C.warn, bar: C.bar };
   const links = useMemo(() => (onLink ? extractLinks(content) : []), [content, onLink]);
   const [linkAt, setLinkAt] = useState(-1);
   const linkRef = useRef(-1);
@@ -278,26 +341,26 @@ export function MdView(p: MdViewProps) {
   const max = maxScroll();
   const pct = max === 0 ? "All" : `${Math.round(((box?.scrollTop ?? 0) / max) * 100)}%`;
   const bar = (r: Row) => <Line tc={tc} row={r} />;
-  const bg = C.bar;
+  const bg = pal.bar;
   const head: Row = [
-    { t: ` ${title}`, fg: C.text, bold: true, bg },
+    { t: ` ${title}`, fg: pal.text, bold: true, bg },
     { t: " ".repeat(Math.max(1, width - Bun.stringWidth(title) - pct.length - 3)), bg },
-    { t: `${pct} `, fg: C.dim, bg },
+    { t: `${pct} `, fg: pal.dim, bg },
   ];
   const cur = links[linkAt];
   let status: Row;
   if (nav.searching)
     status = [
-      { t: `/${nav.input}`, fg: C.match },
-      { t: "█", fg: C.match },
+      { t: `/${nav.input}`, fg: pal.match },
+      { t: "█", fg: pal.match },
     ];
-  else if (nav.notFound) status = [{ t: `Pattern not found: ${nav.query}`, fg: C.warn }];
-  else if (cur) status = [{ t: ` ${linkAt + 1}/${links.length}  ${cur.text}  →  ${cur.href}`, fg: C.match }];
-  else if (nav.query !== "") status = [{ t: `/${nav.query}`, fg: C.match }];
-  else status = [{ t: header ? "" : ` ${pct}`, fg: C.dim }];
+  else if (nav.notFound) status = [{ t: `Pattern not found: ${nav.query}`, fg: pal.warn }];
+  else if (cur) status = [{ t: ` ${linkAt + 1}/${links.length}  ${cur.text}  →  ${cur.href}`, fg: pal.match }];
+  else if (nav.query !== "") status = [{ t: `/${nav.query}`, fg: pal.match }];
+  else status = [{ t: header ? "" : ` ${pct}`, fg: pal.dim }];
 
   return (
-    <box flexDirection="column" width={width} height={height} backgroundColor={paint(C.page, tc)}>
+    <box flexDirection="column" width={width} height={height} backgroundColor={pal.page ? paint(pal.page, tc) : undefined}>
       {header && bar(head)}
       <scrollbox ref={sb} height={bodyH} flexShrink={0} scrollY>
         <markdown
@@ -305,7 +368,7 @@ export function MdView(p: MdViewProps) {
           content={content}
           syntaxStyle={style}
           conceal
-          fg={paint(C.text, tc)}
+          fg={paint(pal.text, tc)}
           paddingX={1}
           renderBlock={(block, ctx) => {
             raws.current.set(block.index, block.raw);

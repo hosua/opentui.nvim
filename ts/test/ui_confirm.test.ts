@@ -154,3 +154,36 @@ describe("confirm colours", () => {
     expect(calm.find((s) => s.t.includes("Discard"))?.fg).toBe(theme.tokens.title);
   });
 });
+
+describe("confirm choice keys in their real case", () => {
+  const upper: ConfirmSpec = {
+    kind: "confirm",
+    id: "c",
+    title: "Start fresh?",
+    lines: ["Load the last session?"],
+    choices: [
+      { key: "Y", label: "load it", default: true },
+      { key: "N", label: "start fresh" },
+      { key: "<Space>", label: "later" },
+    ],
+  };
+  const theme = loadThemeFile(join(import.meta.dir, "fixtures/theme_pinned.json"));
+  const text = (rows: Row[]) => rows.map((r) => r.map((s) => s.t).join(""));
+
+  test("the rows show Y and N, not y and n; <Space> stays a word", () => {
+    const rows = text(render(initState(upper), { w: 40, h: 6 }, theme).rows);
+    expect(rows.some((l) => /^\s+Y\s+load it/.test(l))).toBe(true);
+    expect(rows.some((l) => /^\s+N\s+start fresh/.test(l))).toBe(true);
+    expect(rows.some((l) => /^\s+space\s+later/.test(l))).toBe(true);
+  });
+
+  test("the legend and the keys agree: Y answers, y does not", () => {
+    expect(
+      legendOf(upper)
+        .map((i) => i.key)
+        .slice(0, 3),
+    ).toEqual(["Y", "N", "space"]);
+    expect(reduce(initState(upper), { type: "key", key: "Y" }).effects).toEqual([choice("Y")]);
+    expect(reduce(initState(upper), { type: "key", key: "y" }).effects).toEqual([]);
+  });
+});

@@ -1,0 +1,320 @@
+// The markdown viewer (`md view`, and `MdView` for plugin apps): a vim-like page. OpenTUI's Markdown component draws
+// the document (tree-sitter highlights the fenced code); the keys come from lib/nav.ts so
+// they match every other opentui-nvim app.
+import { type MarkdownRenderable, RGBA, type ScrollBoxRenderable, SyntaxStyle } from "@opentui/core";
+import { useKeyboard, useRenderer, useTerminalDimensions } from "@opentui/react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import * as c from "./colors.ts";
+import { keyName } from "./keys.ts";
+import { type LegendItem, NAV, type PriorityItem } from "./legend.ts";
+import { extractLinks, type MdLink, stepLink } from "./md_links.ts";
+import { initNav, type Nav, navKey } from "./nav.ts";
+import { C } from "./palette.ts";
+import type { Row } from "./rows.ts";
+import { paint } from "./truecolor.ts";
+import { Legend, Line, TooSmall } from "./ui.tsx";
+
+export const MD_MIN = { w: 24, h: 5 };
+
+/** Highlight scopes the bundled tree-sitter grammars and the markdown engine emit. */
+export function syntaxStyle(tc: boolean, owner: unknown): SyntaxStyle {
+  const rgb = (hex: string) => RGBA.fromHex(paint(hex, tc));
+  const fg = (hex: string, extra: Record<string, boolean> = {}) => ({ fg: rgb(hex), ...extra });
+  return SyntaxStyle.fromStyles(
+    {
+      default: fg(C.text),
+      "markup.heading": fg(c.blue400, { bold: true }),
+      "markup.heading.1": fg(c.sky400, { bold: true, underline: true }),
+      "markup.heading.2": fg(c.blue400, { bold: true }),
+      "markup.heading.3": fg(c.teal400, { bold: true }),
+      "markup.heading.4": fg(c.green400, { bold: true }),
+      "markup.heading.5": fg(c.lime400, { bold: true }),
+      "markup.heading.6": fg(c.slate400, { bold: true }),
+      "markup.bold": fg(c.slate100, { bold: true }),
+      "markup.strong": fg(c.slate100, { bold: true }),
+      "markup.italic": fg(c.slate200, { italic: true }),
+      "markup.strikethrough": fg(c.slate500),
+      "markup.link": fg(c.cyan400, { underline: true }),
+      "markup.link.label": fg(c.cyan400, { underline: true }),
+      "markup.link.url": fg(c.slate500),
+      "markup.raw": fg(c.amber400),
+      "markup.list": fg(c.orange400),
+      "markup.quote": fg(c.slate400, { italic: true }),
+      keyword: fg(c.purple400, { bold: true }),
+      string: fg(c.green400),
+      comment: fg(c.slate500, { italic: true }),
+      number: fg(c.orange400),
+      boolean: fg(c.orange400),
+      constant: fg(c.orange400),
+      function: fg(c.blue400),
+      "function.method": fg(c.blue400),
+      type: fg(c.teal400),
+      variable: fg(c.slate100),
+      property: fg(c.sky400),
+      operator: fg(c.pink400),
+      punctuation: fg(c.slate400),
+      tag: fg(c.red400),
+      attribute: fg(c.amber400),
+    },
+    owner as never,
+  );
+}
+
+/** What a key, a link handler or a history hook can do to the page. */
+export interface MdViewApi {
+  /** The first visible line of the document (what a history entry stores). */
+  scrollTop(): number;
+  /** Scroll so line `n` of the document is the first visible one. */
+  scrollTo(n: number): void;
+  /** Every link of the page, in reading order. */
+  links: readonly MdLink[];
+  /** The link the cursor is on (Tab and S-Tab move it), if any. */
+  link(): MdLink | undefined;
+  /** Close the viewer (calls `onQuit`). */
+  quit(): void;
+}
+
+/** A key a plugin adds. It is bound and listed in the legend from this one table. */
+export interface MdKey {
+  /** A key name as `keyName` produces it: `s`, `C-o`, `return`. A plugin key wins over the viewer's own. */
+  key: string;
+  desc: string;
+  run: (api: MdViewApi) => void;
+  /** Higher drops first when the legend is narrow. Default 1. */
+  priority?: number;
+  /** Bound but not listed. Aliases only: every key that does something is in the legend. */
+  hidden?: boolean;
+}
+
+/** Back and forward through the pages the app has shown. `H` goes back and `L` forward; each is bound and listed only while it can. */
+export interface MdHistory {
+  canBack: boolean;
+  canForward: boolean;
+  onBack: (api: MdViewApi) => void;
+  onForward: (api: MdViewApi) => void;
+}
+
+export interface MdViewProps {
+  content: string;
+  title: string;
+  /** Show the in-window legend. The nvim float already carries one in its border. */
+  legend: boolean;
+  truecolor: boolean;
+  onQuit: () => void;
+  /**
+   * Turns the page's links into something to follow: `Tab` and `S-Tab` move to the next and
+   * previous link (the page scrolls to it and the status line shows its target) and `⏎` calls this.
+   * Without it the viewer has no link keys.
+   */
+  onLink?: (link: MdLink, api: MdViewApi) => void;
+  /** Extra keys, bound and listed with the viewer's own. */
+  keys?: readonly MdKey[];
+  history?: MdHistory;
+  /** The line to scroll to when the page appears (a history entry's saved position). */
+  initialScroll?: number;
+  /** Called with the legend of the current mode whenever it changes (an app hands it to `AppWindow`). */
+  onLegend?: (items: PriorityItem[]) => void;
+  /** The size to draw in. Default: the terminal. An app passes the inner size `AppWindow` gives it. */
+  size?: { w: number; h: number };
+  /** Draw the title bar. Default true; an app turns it off because the float's border has the title. */
+  header?: boolean;
+}
+
+/** What `n` and `/` can find: the markdown source of each block, with where it sits. */
+interface Hit {
+  offset: number;
+}
+
+const smartCase = (q: string) => (q === q.toLowerCase() ? (s: string) => s.toLowerCase().includes(q) : (s: string) => s.includes(q));
+
+/** The legend of the viewer: its own keys, then the link and history keys that are live, then the plugin's. */
+export function mdLegend(o: { links: boolean; history?: MdHistory; keys?: readonly MdKey[] }): PriorityItem[] {
+  const out: PriorityItem[] = NAV.slice(0, -1).map(([key, desc], i) => ({ key, desc, priority: i + 2 }));
+  if (o.links) out.push({ key: "tab/S-tab", desc: "link", priority: 1 }, { key: "enter", desc: "follow", priority: 1 });
+  if (o.history?.canBack) out.push({ key: "H", desc: "back", priority: 1 });
+  if (o.history?.canForward) out.push({ key: "L", desc: "forward", priority: 1 });
+  for (const k of o.keys ?? []) if (!k.hidden) out.push({ key: k.key, desc: k.desc, priority: k.priority ?? 1 });
+  out.push({ key: "q/Esc", desc: "quit", priority: 0 });
+  return out;
+}
+
+export function MdView(p: MdViewProps) {
+  const { content, title, legend, truecolor: tc, onQuit, onLink, keys, history, header = true } = p;
+  const term = useTerminalDimensions();
+  const width = p.size?.w ?? term.width;
+  const height = p.size?.h ?? term.height;
+  const renderer = useRenderer();
+  const sb = useRef<ScrollBoxRenderable>(null);
+  const md = useRef<MarkdownRenderable>(null);
+  const raws = useRef(new Map<number, string>());
+  const [nav, setNav] = useState<Nav>(initNav());
+  const navRef = useRef(nav);
+  const [, tick] = useState(0);
+  const style = useMemo(() => syntaxStyle(tc, renderer.nativeScene), [tc, renderer]);
+  const links = useMemo(() => (onLink ? extractLinks(content) : []), [content, onLink]);
+  const [linkAt, setLinkAt] = useState(-1);
+  const linkRef = useRef(-1);
+  linkRef.current = linkAt;
+
+  // A new page starts with no link chosen and, when asked, at its saved position.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new page resets
+  useEffect(() => {
+    setLinkAt(-1);
+    raws.current = new Map();
+    setNav(initNav());
+    navRef.current = initNav();
+    const at = p.initialScroll;
+    if (at && at > 0) {
+      const t = setTimeout(() => sb.current?.scrollTo(at), 30);
+      return () => clearTimeout(t);
+    }
+  }, [content]);
+
+  const items = useMemo(() => mdLegend({ links: links.length > 0, history, keys }), [links.length, history, keys]);
+  const legendKey = JSON.stringify(items);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: legendKey is the content of items
+  useEffect(() => {
+    p.onLegend?.(items);
+  }, [legendKey]);
+
+  const legendItems: LegendItem[] = items.map((i) => [i.key, i.desc]);
+  const legendH = legend ? Math.max(1, Math.ceil(legendItems.length / Math.max(1, Math.floor(width / 18)))) : 0;
+  const bodyH = Math.max(1, height - (header ? 2 : 1) - legendH);
+
+  /** Scroll offsets (from the document top) of every block whose source matches. */
+  const offsets = (q: string): number[] => {
+    const m = md.current;
+    if (!m || q === "") return [];
+    const has = smartCase(q);
+    const out: Hit[] = [];
+    m.blocks.forEach((b, i) => {
+      const raw = raws.current.get(i);
+      if (raw !== undefined && has(raw) && b.renderable) out.push({ offset: b.renderable.y - m.y });
+    });
+    return [...new Set(out.map((h) => h.offset))].sort((a, b) => a - b);
+  };
+
+  const maxScroll = () => {
+    const box = sb.current;
+    return box ? Math.max(0, box.scrollHeight - box.viewport.height) : 0;
+  };
+
+  /** The scroll offset of the block a link sits in: the n-th link is searched for from the block of the one before. */
+  const offsetOf = (idx: number): number | undefined => {
+    const m = md.current;
+    const link = links[idx];
+    if (!m || !link) return undefined;
+    const needles = [`](${link.href}`, `](<${link.href}`, `<${link.href}>`];
+    const hasLink = (raw: string | undefined) => raw !== undefined && needles.some((n) => raw.includes(n));
+    // Links in one block share it: the n-th link of a block is the n-th one before it, so count back.
+    const before = links.slice(0, idx).filter((l) => l.href === link.href && l.text === link.text).length;
+    let seen = 0;
+    for (let i = 0; i < m.blocks.length; i++) {
+      const raw = raws.current.get(i);
+      if (!hasLink(raw)) continue;
+      if (seen++ < before) continue;
+      const r = m.blocks[i]?.renderable;
+      return r ? r.y - m.y : undefined;
+    }
+    return undefined;
+  };
+
+  const api: MdViewApi = {
+    scrollTop: () => sb.current?.scrollTop ?? 0,
+    scrollTo: (n) => sb.current?.scrollTo(Math.max(0, Math.min(n, maxScroll()))),
+    links,
+    link: () => links[linkRef.current],
+    quit: onQuit,
+  };
+
+  useKeyboard((e) => {
+    const key = keyName(e);
+    const box = sb.current;
+    if (!key || !box) return;
+    const idle = !navRef.current.searching && navRef.current.pending === "" && navRef.current.count === "";
+    if (idle) {
+      const mine = keys?.find((k) => k.key === key);
+      if (mine) {
+        mine.run(api);
+        tick((n) => n + 1);
+        return;
+      }
+      if (links.length > 0 && (key === "tab" || key === "S-tab")) {
+        const next = stepLink(links.length, linkRef.current, key === "tab" ? 1 : -1);
+        linkRef.current = next;
+        setLinkAt(next);
+        const off = offsetOf(next);
+        if (off !== undefined) box.scrollTo(Math.max(0, Math.min(off, maxScroll())));
+        return;
+      }
+      const cur = links[linkRef.current];
+      if (onLink && key === "return" && cur) return onLink(cur, api);
+      if (key === "H" && history?.canBack) return history.onBack(api);
+      if (key === "L" && history?.canForward) return history.onForward(api);
+    }
+    const total = maxScroll() + 1;
+    const here = { ...navRef.current, cursor: Math.min(box.scrollTop, total - 1) };
+    const r = navKey(here, key, {
+      total,
+      page: box.viewport.height,
+      matches: (q) => offsets(q).map((o) => Math.min(o, total - 1)),
+    });
+    navRef.current = r.nav;
+    setNav(r.nav);
+    if (r.action === "quit") return onQuit();
+    if (r.nav.cursor !== here.cursor) box.scrollTo(r.nav.cursor);
+    tick((n) => n + 1);
+  });
+
+  // The scroll position drives the percentage; poll it cheaply on each frame request.
+  useEffect(() => {
+    const t = setInterval(() => tick((n) => n + 1), 200);
+    return () => clearInterval(t);
+  }, []);
+
+  if (width < MD_MIN.w || height < MD_MIN.h) return <TooSmall size={{ w: width, h: height }} min={MD_MIN} tc={tc} />;
+
+  const box = sb.current;
+  const max = maxScroll();
+  const pct = max === 0 ? "All" : `${Math.round(((box?.scrollTop ?? 0) / max) * 100)}%`;
+  const bar = (r: Row) => <Line tc={tc} row={r} />;
+  const bg = C.bar;
+  const head: Row = [
+    { t: ` ${title}`, fg: C.text, bold: true, bg },
+    { t: " ".repeat(Math.max(1, width - Bun.stringWidth(title) - pct.length - 3)), bg },
+    { t: `${pct} `, fg: C.dim, bg },
+  ];
+  const cur = links[linkAt];
+  let status: Row;
+  if (nav.searching)
+    status = [
+      { t: `/${nav.input}`, fg: C.match },
+      { t: "█", fg: C.match },
+    ];
+  else if (nav.notFound) status = [{ t: `Pattern not found: ${nav.query}`, fg: C.warn }];
+  else if (cur) status = [{ t: ` ${linkAt + 1}/${links.length}  ${cur.text}  →  ${cur.href}`, fg: C.match }];
+  else if (nav.query !== "") status = [{ t: `/${nav.query}`, fg: C.match }];
+  else status = [{ t: header ? "" : ` ${pct}`, fg: C.dim }];
+
+  return (
+    <box flexDirection="column" width={width} height={height} backgroundColor={paint(C.page, tc)}>
+      {header && bar(head)}
+      <scrollbox ref={sb} height={bodyH} flexShrink={0} scrollY>
+        <markdown
+          ref={md}
+          content={content}
+          syntaxStyle={style}
+          conceal
+          fg={paint(C.text, tc)}
+          paddingX={1}
+          renderBlock={(block, ctx) => {
+            raws.current.set(block.index, block.raw);
+            return ctx.defaultRender();
+          }}
+        />
+      </scrollbox>
+      {bar(status)}
+      {legend && <Legend items={legendItems} width={width} minRows={legendH} tc={tc} />}
+    </box>
+  );
+}

@@ -443,7 +443,60 @@ local function confirm(spec)
   return open_norm(dialog.normalize("confirm", spec))
 end
 
---- Block (processing events) until the confirm is answered; returns the key, nil when cancelled.
+--- How a key that Neovim reports by name reaches a terminal job.
+local TERM_KEYS = {
+  ["<Up>"] = "\27[A",
+  ["<Down>"] = "\27[B",
+  ["<Right>"] = "\27[C",
+  ["<Left>"] = "\27[D",
+  ["<S-Up>"] = "\27[1;2A",
+  ["<S-Down>"] = "\27[1;2B",
+  ["<Home>"] = "\27[H",
+  ["<End>"] = "\27[F",
+  ["<PageUp>"] = "\27[5~",
+  ["<PageDown>"] = "\27[6~",
+  ["<Del>"] = "\27[3~",
+  ["<BS>"] = "\127",
+  ["<S-Tab>"] = "\27[Z",
+}
+
+--- One round of the wait: show what changed on screen, then hand the keys the user typed to the
+--- window. Inside a mapping or `:lua` Neovim's own loop does neither (it only runs again once the
+--- call returns), so a blocking caller has to. A window in the terminal gets the bytes sent to its
+--- job; the popup fallback gets them as typed keys.
+--- @param h table the confirm's handle
+local function pump(h)
+  -- No UI (headless): there is no screen to redraw and no keyboard to read; reading one crashed
+  -- Neovim 0.12 (getcharstr with nothing attached).
+  if #vim.api.nvim_list_uis() == 0 then
+    return
+  end
+  vim.cmd "redraw"
+  while true do
+    local ok, c = pcall(vim.fn.getcharstr, 0)
+    if not ok or c == nil or c == "" then
+      return
+    end
+    local session = h.session
+    if session and session.term and session.term.float and vim.api.nvim_buf_is_valid(session.term.float.buf) then
+      local bytes = c
+      if c:byte(1) == 0x80 then
+        -- a key Neovim names (arrows, F-keys, mouse): the ones a terminal knows, nothing else
+        bytes = TERM_KEYS[vim.fn.keytrans(c)]
+      end
+      local chan = vim.bo[session.term.float.buf].channel
+      if bytes and chan and chan > 0 then
+        pcall(vim.api.nvim_chan_send, chan, bytes)
+      end
+    elseif h.fallback then
+      pcall(vim.api.nvim_feedkeys, c, "tx", false)
+    end
+  end
+end
+
+--- Block until the confirm is answered; returns the key, nil when cancelled. The window is drawn
+--- and answers keys while this waits, also when it is called from a mapping or `:lua` (where the
+--- screen is otherwise only redrawn after the call returns). `C-c` cancels.
 --- @param spec table
 --- @return string|nil
 local function confirm_sync(spec)
@@ -459,14 +512,34 @@ local function confirm_sync(spec)
       end
     end,
   })
+  local mode = vim.fn.mode()
   local h = confirm(copy)
   -- A window that never opened (a bad build, no popup.nvim) has already said why and answers nil.
   if not done and not h:is_open() then
     return nil
   end
-  vim.wait(math.floor(2 ^ 31 - 1), function()
-    return done
-  end, 10)
+  while not done do
+    local finished, why = vim.wait(25, function()
+      return done
+    end, 5)
+    if finished then
+      break
+    end
+    if why == -2 then
+      -- C-c: cancel the dialog, which answers nil through on_choice
+      h:close()
+      vim.wait(1000, function()
+        return done
+      end, 5)
+      done = true
+      break
+    end
+    pump(h)
+  end
+  -- term.open asked for insert mode; the caller was in `mode` and the window is gone.
+  if not mode:find "^[itR]" then
+    vim.cmd "stopinsert"
+  end
   return result
 end
 

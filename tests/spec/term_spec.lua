@@ -120,10 +120,12 @@ describe("term", function()
       ok(text((term.trim({ { "q", "quit" } }, 3))):find("q quit", 1, true))
     end)
 
-    it("uses the same highlight groups as the untrimmed footer", function()
-      local trimmed = term.trim(md, 60)
-      local full = require("popup.legend").footer(md)
-      eq(full[1][2], trimmed[1][2])
+    it("draws keys and descriptions with their guarded groups at any width", function()
+      for _, w in ipairs { 60, 200 } do
+        local chunks = term.trim(md, w)
+        eq("OpenTUILegendKey", chunks[2][2])
+        eq("OpenTUILegendDesc", chunks[3][2])
+      end
     end)
   end)
 end)

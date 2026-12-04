@@ -18,6 +18,7 @@ function M.rig()
     grace = session_mod.CLOSE_GRACE,
     notify = vim.notify,
     choose = ui.choose,
+    has_ui = ui.has_ui,
   }
   ui.launch = function(opts)
     rec.launched = rec.launched + 1
@@ -64,6 +65,11 @@ function M.rig()
   vim.notify = function(msg, level)
     rec.notices[#rec.notices + 1] = { msg = msg, level = level }
   end
+  -- A fake host stands for a UI: confirm.sync waits for the scripted answer instead of answering
+  -- the default at once (that is the headless behaviour, tested in confirm_sync_headless_spec).
+  ui.has_ui = function()
+    return true
+  end
   -- Run the real renderer choice on a machine without the binary too.
   ui.choose = function()
     return "opentui"
@@ -73,6 +79,7 @@ function M.rig()
     ui.launch, rpc.transport, session_mod.check_chan = saved.launch, saved.transport, saved.check
     session_mod.on_mismatch, session_mod.CLOSE_GRACE, vim.notify, ui.choose =
       saved.mismatch, saved.grace, saved.notify, saved.choose
+    ui.has_ui = saved.has_ui
     ui.open_lists = {}
   end
   --- A message from the binary, through the real dispatch.

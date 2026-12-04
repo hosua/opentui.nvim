@@ -447,6 +447,13 @@ local function confirm(spec)
   return open_norm(dialog.normalize("confirm", spec))
 end
 
+--- Whether anyone can see and answer a window: a UI is attached. Tests replace it with one that
+--- says yes so `confirm.sync` waits for a scripted answer in headless Neovim.
+--- @type fun(): boolean
+M.has_ui = function()
+  return #vim.api.nvim_list_uis() > 0
+end
+
 --- How a key that Neovim reports by name reaches a terminal job.
 local TERM_KEYS = {
   ["<Up>"] = "\27[A",
@@ -481,26 +488,32 @@ local function pump(h)
     if not ok or c == nil or c == "" then
       return
     end
-    local session = h.session
-    if session and session.term and session.term.float and vim.api.nvim_buf_is_valid(session.term.float.buf) then
-      local bytes = c
-      if c:byte(1) == 0x80 then
-        -- a key Neovim names (arrows, F-keys, mouse): the ones a terminal knows, nothing else
-        bytes = TERM_KEYS[vim.fn.keytrans(c)]
+    -- C-c does nothing in these windows (house rule): not forwarded, and the wait goes on.
+    if c ~= "\3" then
+      local session = h.session
+      if session and session.term and session.term.float and vim.api.nvim_buf_is_valid(session.term.float.buf) then
+        local bytes = c
+        if c:byte(1) == 0x80 then
+          -- a key Neovim names (arrows, F-keys, mouse): the ones a terminal knows, nothing else
+          bytes = TERM_KEYS[vim.fn.keytrans(c)]
+        end
+        local chan = vim.bo[session.term.float.buf].channel
+        if bytes and chan and chan > 0 then
+          pcall(vim.api.nvim_chan_send, chan, bytes)
+        end
+      elseif h.fallback then
+        pcall(vim.api.nvim_feedkeys, c, "tx", false)
       end
-      local chan = vim.bo[session.term.float.buf].channel
-      if bytes and chan and chan > 0 then
-        pcall(vim.api.nvim_chan_send, chan, bytes)
-      end
-    elseif h.fallback then
-      pcall(vim.api.nvim_feedkeys, c, "tx", false)
     end
   end
 end
 
 --- Block until the confirm is answered; returns the key, nil when cancelled. The window is drawn
 --- and answers keys while this waits, also when it is called from a mapping or `:lua` (where the
---- screen is otherwise only redrawn after the call returns). `C-c` cancels.
+--- screen is otherwise only redrawn after the call returns). `C-c` does nothing, as everywhere in
+--- these windows: `q` and `Esc` cancel. With no UI attached (headless, a script, CI) nobody can
+--- answer, so it does not wait and opens nothing: the answer is the key of the choice marked
+--- `default` (nil when none is), also passed to `on_choice`.
 --- @param spec table
 --- @return string|nil
 local function confirm_sync(spec)
@@ -516,6 +529,17 @@ local function confirm_sync(spec)
       end
     end,
   })
+  if not M.has_ui() then
+    local norm = dialog.normalize("confirm", copy)
+    local key
+    for _, c in ipairs(norm.choices) do
+      if c.default then
+        key = c.key
+      end
+    end
+    copy.on_choice(key)
+    return key
+  end
   local mode = vim.fn.mode()
   local h = confirm(copy)
   -- A window that never opened (a bad build, no popup.nvim) has already said why and answers nil.
@@ -523,21 +547,13 @@ local function confirm_sync(spec)
     return nil
   end
   while not done do
-    local finished, why = vim.wait(25, function()
+    local finished = vim.wait(25, function()
       return done
     end, 5)
     if finished then
       break
     end
-    if why == -2 then
-      -- C-c: cancel the dialog, which answers nil through on_choice
-      h:close()
-      vim.wait(1000, function()
-        return done
-      end, 5)
-      done = true
-      break
-    end
+    -- why == -2 is a C-c: vim.wait has consumed it, and C-c does nothing here, so wait on.
     pump(h)
   end
   -- term.open asked for insert mode; the caller was in `mode` and the window is gone.

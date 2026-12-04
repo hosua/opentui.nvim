@@ -189,6 +189,7 @@ describe("ui.features", function()
       notice_on_close = true,
       app_emit = true,
       app_resize = true,
+      app_danger_title = true,
       app_log = true,
       busy = true,
       select = true,

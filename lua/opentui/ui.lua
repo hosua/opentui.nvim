@@ -73,8 +73,8 @@ end
 function Handle:_apply(ops, patch)
   local kind = self.norm.kind or "list"
   if self.session then
-    if patch and patch.title and self.session.term and self.session.term.set_title then
-      self.session.term.set_title(patch.title)
+    if patch and (patch.title or patch.danger ~= nil) and self.session.term and self.session.term.set_title then
+      self.session.term.set_title(patch.title, patch.danger)
     end
     if kind == "list" and patch and patch.marks then
       self.session.marked = vim.deepcopy(patch.marks)
@@ -108,9 +108,24 @@ function Handle:set_rows(a, b, c)
   self:update(pane.rows_patch(self.norm, a, b, c))
 end
 
---- @param text string
-function Handle:set_title(text)
-  self:update { title = text }
+--- Retitle the window. `h:set_title("Delete?", { danger = true })` draws the title in the danger colour
+--- until the next call without `danger`; `h:set_title { danger = true }` changes only the colour.
+--- @param text string|{ text: string|nil, danger: boolean|nil }
+--- @param opts { danger: boolean|nil }|nil
+function Handle:set_title(text, opts)
+  local patch = {}
+  if type(text) == "table" then
+    opts = text
+    text = opts.text
+  end
+  patch.title = text
+  if opts and opts.danger ~= nil then
+    patch.danger = opts.danger
+  elseif text ~= nil and (self.norm.kind or "list") == "app" then
+    -- a plain retitle ends the warning, as the app's own `setTitle(text)` does
+    patch.danger = false
+  end
+  self:update(patch)
 end
 
 --- @param ids string[]

@@ -53,6 +53,8 @@ export interface ClosingPayload {
 /** `title`: an app changes the float's title. */
 export interface TitlePayload {
   text: string;
+  /** Draw the title in the danger colour (a destructive screen); absent = the normal title. */
+  danger?: boolean;
 }
 /** `call`: an app calls one of the handlers its `ui.app` declared. A request; Lua answers `CallResult`. */
 export interface CallPayload {

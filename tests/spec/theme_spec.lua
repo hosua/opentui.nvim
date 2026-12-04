@@ -210,6 +210,30 @@ describe("diff tokens and the title guard", function()
     ok(#r.adjusted >= 2)
   end)
 
+  it("a theme that sets Added itself is not 'a user override': the diff colours are still guarded", function()
+    local g = vim.deepcopy(DARK)
+    g.Added, g.Removed = { fg = 0x24283b }, { fg = 0x1f2335 }
+    local r = theme.compute(reader(g), {
+      background = "dark",
+      min_contrast = 4.5,
+      is_explicit = function()
+        return true
+      end,
+    })
+    ok(color.contrast(r.tokens.add, r.tokens.bg) >= 4.5, r.tokens.add)
+    ok(color.contrast(r.tokens.remove, r.tokens.bg) >= 4.5, r.tokens.remove)
+    -- while a colour such as PopupOk, set on purpose, is still left alone
+    eq(0x9ece6a, tonumber(r.tokens.ok:sub(2), 16))
+  end)
+
+  it("the danger dialog title is guarded against its border row too", function()
+    local g = vim.deepcopy(DARK)
+    g.DiagnosticError = { fg = 0x2a2e45 }
+    g.PopupFooter = { bg = 0x1a1b26 }
+    local d = compute(g).legend.OpenTUITitleDanger
+    ok(d and d.fg and color.contrast(d.fg, "#1a1b26") >= 4.5, vim.inspect(d))
+  end)
+
   it("the window title is guarded against its border row, as the legend is", function()
     local g = vim.deepcopy(DARK)
     g.Title = { fg = 0x2a2e45 }

@@ -96,7 +96,17 @@ local function explicit(group)
   return ok and type(h) == "table" and h.link == nil and h.fg ~= nil
 end
 
-local legend_groups = { key = "OpenTUILegendKey", desc = "OpenTUILegendDesc", title = "OpenTUITitle" }
+local legend_groups = {
+  key = "OpenTUILegendKey",
+  desc = "OpenTUILegendDesc",
+  title = "OpenTUITitle",
+  -- the title of a danger dialog: PopupError, guarded against the border row it sits on
+  danger = "OpenTUITitleDanger",
+}
+
+--- Diff tokens are read from groups every theme sets (Added, DiffText, ...), so a theme setting them is
+--- not a user overriding opentui: they are guarded like any other colour.
+M.THEME_OWNED = { add = true, remove = true, change = true, hunk = true }
 
 -- Stable default links keep user overrides intact without guessing who set a
 -- concrete foreground. Only the private targets are rewritten on theme changes.
@@ -169,7 +179,7 @@ function M.compute(read, o)
   for token, name in pairs(legend_groups) do
     local source = M.GUARDED[token]
     -- the title sits on the top border row, which may have its own background
-    local on = token == "title" and title_bg and color.from_int(title_bg) or footer
+    local on = (token == "title" or token == "danger") and title_bg and color.from_int(title_bg) or footer
     local fg, changed = color.guard(tokens[token], on, text, o.min_contrast)
     legend[name] = changed and not (o.is_explicit and o.is_explicit(source)) and { fg = fg } or { link = source }
   end
@@ -177,7 +187,7 @@ function M.compute(read, o)
   local adjusted = {}
   for token, group in pairs(M.GUARDED) do
     local before = tokens[token]
-    local skip = o.is_explicit and o.is_explicit(group)
+    local skip = o.is_explicit and not M.THEME_OWNED[token] and o.is_explicit(group)
     if not skip then
       local on = M.GUARDED_ON[token] and tokens[M.GUARDED_ON[token]] or page
       local after, changed = color.guard(before, on, text, o.min_contrast)

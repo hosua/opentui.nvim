@@ -16,3 +16,6 @@
 - Not recorded: the narrow window that drops the pane, `C-f`/`C-b` scrolling, the `/` search in a table or tab; covered by `tests/live/ui_panes_keys.sh` and the frame snapshots.
 - `app`: `:OpenTUI demo app` (`docs/tapes/app.tape`, `docs/media/app*.png|gif`): a `ui.app` with a Lua handler round trip (`c`), a refused handler (`x`), retitle (`t`), resize (`r`), log (`l`) and `:OpenTUI log`; `app-light` the same on one_light (`docs/tapes/app-light.tape`). The state dir is `/tmp/opentui-demo/state` so the log holds only this run.
 - Not recorded for `app`: the `focus` message (a dialog on top; `tests/live/ui_app.sh`), a handler that throws or a crashed app (`tests/live/ui_app_adversarial.sh`), `ui.confirm.sync` from a mapping (`tests/live/confirm_sync_owner.sh`).
+- `wave-e-pages`: follow a link into an MdView page (`H back`), expand an embedded Tree, and show the SectionList app. See the `wave-e-page`, `wave-e-app-tree`, and `wave-e-app-list` stills.
+- `wave-e-filter`: `/green` narrows the inventory to two of three pigments. A danger confirm names the two marks. See the `wave-e-filter` and `wave-e-confirm` stills.
+- `wave-e-panes`: a tree table with intro, cell colours, Markdown and styled previews; a tab added to an open window. See `wave-e-markdown`, `wave-e-styled`, and `wave-e-added-tab`.

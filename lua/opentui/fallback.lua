@@ -24,7 +24,7 @@ function M.menu_spec(norm, ctx_of, on_close)
         items[j] = vim.tbl_extend("force", r, { mark = r.marked, level = r.hl and LEVEL[r.hl] or nil })
       end
     end
-    groups[i] = { title = s.title, items = items, hide_count = s.rows == "loading" }
+    groups[i] = { title = s.title, items = items, hide_count = s.rows == "loading" or s.hide_count }
   end
   local keys = {}
   for i, k in ipairs(norm.keys) do

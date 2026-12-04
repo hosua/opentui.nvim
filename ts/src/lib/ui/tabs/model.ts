@@ -60,6 +60,28 @@ export function legendOf(st: TabsState): PriorityItem[] {
 
 type R = { state: TabsState; effects: Effect[] };
 
+/** Put a tab in at `index` (1-based; default last). Its body starts fresh at the size the others have. */
+function addTab(st: TabsState, tab: TabSpec, index?: number): TabsState {
+  if (tabOf(st, tab.id)) return st;
+  const tabs = [...st.spec.tabs];
+  const at = index === undefined ? tabs.length : Math.max(0, Math.min(tabs.length, index - 1));
+  tabs.splice(at, 0, tab);
+  return { ...st, spec: { ...st.spec, tabs }, kids: { ...st.kids, [tab.id]: kindOfTab(tab).init(tab.spec as never, bodySize(st.size)) } };
+}
+
+/** Take a tab out. The active one hands over to its right neighbour, else its left (no `tab` event: the plugin did this itself, as with `h:select_tab`). */
+function removeTab(st: TabsState, id: string): TabsState {
+  const at = indexOf(st, id);
+  if (at < 0 || st.spec.tabs.length <= 1) return st;
+  const tabs = st.spec.tabs.filter((t) => t.id !== id);
+  const kids = { ...st.kids };
+  delete kids[id];
+  const gone: TabsState = { ...st, spec: { ...st.spec, tabs }, kids };
+  if (st.active !== id) return gone;
+  const to = tabs[at] ?? tabs[at - 1];
+  return to ? { ...gone, active: to.id } : gone;
+}
+
 function select(st: TabsState, id: string): R {
   if (id === st.active || !tabOf(st, id)) return { state: st, effects: [] };
   const next = { ...st, active: id };
@@ -91,6 +113,12 @@ export function reduce(st: TabsState, a: Action): R {
       if (m) byTab.set(m[1] as string, [...(byTab.get(m[1] as string) ?? []), { path: m[2] as string, value: op.value }]);
       else if (op.path === "title" && typeof op.value === "string") cur = { ...cur, spec: { ...cur.spec, title: op.value } };
       else if (op.path === "active" && typeof op.value === "string") cur = select(cur, op.value).state;
+      else if (op.path === "tab_add" && op.value && typeof op.value === "object") {
+        const v = op.value as { tab?: TabSpec; index?: number };
+        if (v.tab) cur = addTab(cur, v.tab, v.index);
+      } else if (op.path === "tab_remove" && typeof op.value === "string") {
+        cur = removeTab(cur, op.value);
+      }
     }
     const effects: Effect[] = [];
     for (const [id, ops] of byTab) {

@@ -3,7 +3,7 @@
 // nav.ts for what vim users expect (counts, j k gg G, the / prompt, n N) plus the section keys.
 import { score } from "../../fuzzy.ts";
 import { initNav, type Nav, navKey } from "../../nav.ts";
-import { bindings, type KeySpec } from "./keytable.ts";
+import { bindings, freed, type KeySpec } from "./keytable.ts";
 
 export interface RowSpec {
   id: string;
@@ -28,6 +28,8 @@ export interface SectionSpec {
   /** Shown after the count: `▾ Title (N)  ·  subtitle`. */
   subtitle?: string;
   collapsed?: boolean;
+  /** The header has no `(N)`: the count of rows says nothing here (a section of one thing). */
+  hide_count?: boolean;
   /** "loading" shows the loading line until a patch brings the rows. */
   rows: RowSpec[] | "loading";
   /** Titled runs of `rows`. Each title is a cursor stop (⏎ folds the section) and a J/K stop. */
@@ -64,6 +66,8 @@ export interface ListSpec {
   search?: boolean;
   /** `filter`: `/` narrows the list as you type (query line, match count); absent: `/` jumps to matches. */
   search_mode?: "filter";
+  /** The core's own keys handed to the plugin: `p` (preview toggle), `g` (the `gg` prefix). */
+  free_keys?: string[];
   /** `"close"`: Esc closes the window (a transient picker); the default is q only. */
   esc?: "close";
   /** The row the cursor starts on (its section is opened when it was collapsed). */
@@ -130,6 +134,7 @@ export interface Sect {
   id: string;
   title: string;
   subtitle?: string;
+  hideCount?: boolean;
   intro: boolean;
   rows: RowSpec[] | "loading";
   /** The intro's lines as written (plain or styled). */
@@ -159,7 +164,16 @@ export function sectionsOf(spec: ListSpec): Sect[] {
   if (spec.intro && spec.intro.length > 0)
     out.push({ id: INTRO_ID, title: spec.intro_title ?? INTRO_TITLE, intro: true, rows: [], lines: spec.intro });
   for (const s of spec.sections)
-    out.push({ id: s.id, title: s.title, subtitle: s.subtitle, intro: false, rows: s.rows, lines: [], groups: groupsOf(s) });
+    out.push({
+      id: s.id,
+      title: s.title,
+      subtitle: s.subtitle,
+      hideCount: s.hide_count,
+      intro: false,
+      rows: s.rows,
+      lines: [],
+      groups: groupsOf(s),
+    });
   return out;
 }
 
@@ -414,7 +428,7 @@ function key(st: ListState, k: string): { st: ListState; effects: Effect[] } {
   if (k === "up") return applyNav(st, "k");
   if (k === "C-f" || k === "C-b") return none; // nav.ts pages; this window lists no such key
   if ((k === "/" || k === "n" || k === "N") && !st.spec.search) return none;
-  if (st.nav.pending === "g" || NAV_KEYS.has(k)) return applyNav(st, k);
+  if (st.nav.pending === "g" || (NAV_KEYS.has(k) && !(k === "g" && freed(st.spec, "g")))) return applyNav(st, k);
   if (/^[0-9]$/.test(k)) return applyNav(st, k);
   const act = lookup(k);
   return act ? run(st, act, k) : none;

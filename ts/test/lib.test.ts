@@ -106,7 +106,10 @@ describe("options, history, fuzzy, layout, keys", () => {
     expect(keyName({ name: "d", sequence: "\x04", ctrl: true })).toBe("C-d");
     expect(keyName({ name: "G", sequence: "G", shift: true })).toBe("G");
     expect(keyName({ name: "enter", sequence: "\r" })).toBe("return");
-    expect(keyName({ name: "x", sequence: "x", meta: true })).toBeNull();
+    expect(keyName({ name: "x", sequence: "x", meta: true })).toBe("A-x");
+    expect(keyName({ name: "x", sequence: "X", meta: true, shift: true })).toBe("A-X");
+    expect(keyName({ name: "enter", sequence: "\x1b\r", meta: true })).toBe("A-return");
+    expect(keyName({ name: "escape", sequence: "\x1b", meta: true })).toBeNull();
   });
 });
 

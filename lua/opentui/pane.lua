@@ -12,6 +12,9 @@ local M = {}
 
 M.KINDS = { "table", "tree", "tabs" }
 
+--- Tabs are picked with 1-9.
+M.MAX_TABS = 9
+
 --- Milliseconds before a preview or an expand that never answers shows an error.
 M.TIMEOUT_MS = 5000
 --- A preview shows at most this many lines of a file.
@@ -429,6 +432,7 @@ local FIELDS = {
     on_select = true,
     on_action = true,
     on_marks = true,
+    free_keys = true,
   },
   tree = {
     rows = true,
@@ -442,6 +446,7 @@ local FIELDS = {
     on_select = true,
     on_action = true,
     on_marks = true,
+    free_keys = true,
     on_expand = true,
   },
   tabs = { tabs = true, active = true, on_tab = true, esc = true },
@@ -455,10 +460,12 @@ local FIELDS = {
     keys = true,
     position = true,
     size = true,
+    body_first = true,
     select_desc = true,
     on_select = true,
     on_action = true,
     on_marks = true,
+    free_keys = true,
     on_preview = true,
     on_expand = true,
   },
@@ -474,6 +481,7 @@ local function normalize_keys(spec, norm, opts)
         multi = norm.multi,
         preview = norm.preview ~= nil,
         tabbed = opts.tabbed,
+        free = norm.free_keys,
       })
     end
   end
@@ -547,11 +555,14 @@ local function normalize_body(kind, spec, opts)
     on_action = u.callback(spec.on_action, "on_action"),
     on_marks = u.callback(spec.on_marks, "on_marks"),
     on_close = u.callback(spec.on_close, "on_close"),
+    free_keys = u.normalize_free_keys(spec.free_keys, "free_keys"),
   }
   check_window(spec, norm)
   if kind == "preview" then
-    norm.preview =
-      u.normalize_preview({ position = spec.position, size = spec.size, on_preview = spec.on_preview }, "spec")
+    norm.preview = u.normalize_preview(
+      { position = spec.position, size = spec.size, on_preview = spec.on_preview, body_first = spec.body_first },
+      "spec"
+    )
   else
     norm.preview = u.normalize_preview(spec.preview, "preview")
   end
@@ -613,6 +624,52 @@ local function list_marks(res)
   end
 end
 
+--- One entry of a tabs window: `{ id, title, spec }`. `seen` maps the ids taken so far to where they were
+--- first used. Raises with the field path (`path` names the entry).
+local function normalize_tab(t, path, esc, seen)
+  if type(t) ~= "table" then
+    fail(path, "expected a table, got " .. typename(t))
+  end
+  u.reject_unknown(t, TAB, path)
+  local id = u.expect_string(t.id, path .. ".id")
+  if id:find(".", 1, true) then
+    fail(path .. ".id", "a tab id cannot contain a dot (patches address a tab as tabs.<id>.…)")
+  end
+  if seen[id] then
+    fail(path .. ".id", ("duplicate tab id %q (first used at %s)"):format(id, seen[id]))
+  end
+  seen[id] = path
+  if type(t.spec) ~= "table" then
+    fail(path .. ".spec", "expected a table, got " .. typename(t.spec))
+  end
+  local kind = child_kind(t, path)
+  -- A shallow copy: callbacks stay the plugin's own functions.
+  local child_spec = vim.tbl_extend("force", {}, t.spec)
+  child_spec.kind = nil
+  -- `esc` on the tabs window is the default of every tab
+  if child_spec.esc == nil then
+    child_spec.esc = esc
+  end
+  local ok, res
+  if kind == "list" then
+    ok, res = pcall(specs.normalize, child_spec, { tabbed = true, default_id = id })
+  elseif kind == "form" then
+    -- a form tab takes the form's own fields; `esc` belongs to the window
+    child_spec.esc = nil
+    ok, res = pcall(require("opentui.dialog").normalize, "form", child_spec)
+  else
+    ok, res = pcall(normalize_body, kind, child_spec, { child = true, tabbed = true, default_id = id })
+  end
+  if not ok then
+    local msg = tostring(res):gsub("^spec%.", "")
+    error(path .. ".spec." .. msg, 0)
+  end
+  if kind == "list" then
+    list_marks(res)
+  end
+  return { id = id, title = u.expect_string(t.title, path .. ".title"), spec = res }
+end
+
 local function normalize_tabs(spec)
   u.reject_unknown(spec, vim.tbl_extend("force", COMMON, FIELDS.tabs), "spec")
   u.normalize_esc(spec.esc, "esc")
@@ -624,6 +681,7 @@ local function normalize_tabs(spec)
     renderer = spec.renderer == nil and "auto" or spec.renderer,
     on_tab = u.callback(spec.on_tab, "on_tab"),
     on_close = u.callback(spec.on_close, "on_close"),
+    esc = u.normalize_esc(spec.esc, "esc"),
     tabs = {},
   }
   check_window(spec, norm)
@@ -634,53 +692,13 @@ local function normalize_tabs(spec)
   if #spec.tabs == 0 then
     fail("tabs", "expected a non-empty list, got an empty one")
   end
-  if #spec.tabs > 9 then
-    fail("tabs", ("at most 9 tabs (they are picked with 1-9), got %d"):format(#spec.tabs))
+  if #spec.tabs > M.MAX_TABS then
+    fail("tabs", ("at most %d tabs (they are picked with 1-9), got %d"):format(M.MAX_TABS, #spec.tabs))
   end
   local seen = {}
   for i, t in ipairs(spec.tabs) do
     local path = ("tabs[%d]"):format(i)
-    if type(t) ~= "table" then
-      fail(path, "expected a table, got " .. typename(t))
-    end
-    u.reject_unknown(t, TAB, path)
-    local id = u.expect_string(t.id, path .. ".id")
-    if id:find(".", 1, true) then
-      fail(path .. ".id", "a tab id cannot contain a dot (patches address a tab as tabs.<id>.…)")
-    end
-    if seen[id] then
-      fail(path .. ".id", ("duplicate tab id %q (first used at %s)"):format(id, seen[id]))
-    end
-    seen[id] = path
-    if type(t.spec) ~= "table" then
-      fail(path .. ".spec", "expected a table, got " .. typename(t.spec))
-    end
-    local kind = child_kind(t, path)
-    -- A shallow copy: callbacks stay the plugin's own functions.
-    local child_spec = vim.tbl_extend("force", {}, t.spec)
-    child_spec.kind = nil
-    -- `esc` on the tabs window is the default of every tab
-    if child_spec.esc == nil then
-      child_spec.esc = spec.esc
-    end
-    local ok, res
-    if kind == "list" then
-      ok, res = pcall(specs.normalize, child_spec, { tabbed = true, default_id = id })
-    elseif kind == "form" then
-      -- a form tab takes the form's own fields; `esc` belongs to the window
-      child_spec.esc = nil
-      ok, res = pcall(require("opentui.dialog").normalize, "form", child_spec)
-    else
-      ok, res = pcall(normalize_body, kind, child_spec, { child = true, tabbed = true, default_id = id })
-    end
-    if not ok then
-      local msg = tostring(res):gsub("^spec%.", "")
-      error(path .. ".spec." .. msg, 0)
-    end
-    if kind == "list" then
-      list_marks(res)
-    end
-    norm.tabs[i] = { id = id, title = u.expect_string(t.title, path .. ".title"), spec = res }
+    norm.tabs[i] = normalize_tab(t, path, spec.esc, seen)
   end
   if spec.active ~= nil then
     u.expect_string(spec.active, "active")
@@ -748,6 +766,7 @@ function M.wire_body(norm)
     esc = norm.esc,
     empty = norm.empty,
     select_desc = norm.select_desc,
+    free_keys = norm.free_keys,
     keys = wire_keys(norm),
     preview = specs.wire_preview(norm.preview),
     has_on_select = norm.on_select ~= nil,
@@ -957,6 +976,83 @@ local BODY_PATCH = { title = true, rows = true, sort = true, marks = true, curso
 local LIST_PATCH = { title = true, sections = true, marks = true, cursor = true }
 local FORM_PATCH = { title = true, values = true }
 
+local TAB_OPTS = { index = true, select = true }
+
+--- Take a tab out of a tabs window (the local copy) and say so to the TUI. The active tab goes to its
+--- right neighbour, else its left; the last tab stays.
+--- @return table op
+function M.remove_tab_op(norm, id)
+  u.expect_string(id, "patch.remove_tab")
+  local at
+  for i, t in ipairs(norm.tabs) do
+    if t.id == id then
+      at = i
+    end
+  end
+  if not at then
+    fail("patch.remove_tab", ("no tab with id %q"):format(id))
+  end
+  if #norm.tabs == 1 then
+    fail("patch.remove_tab", ("%q is the only tab: a tabs window keeps at least one"):format(id))
+  end
+  table.remove(norm.tabs, at)
+  if norm.active == id then
+    norm.active = (norm.tabs[at] or norm.tabs[at - 1]).id
+  end
+  return { path = "tab_remove", value = id }
+end
+
+--- Put a tab into a tabs window: `{ id, title, spec, index = n (default: last), select = true }`.
+--- @return table[] ops
+function M.add_tab_ops(norm, t)
+  local path = "patch.add_tab"
+  if type(t) ~= "table" then
+    fail(path, "expected a table, got " .. typename(t))
+  end
+  if #norm.tabs >= M.MAX_TABS then
+    fail(path, ("at most %d tabs (they are picked with 1-9)"):format(M.MAX_TABS))
+  end
+  local entry = {}
+  for k, v in pairs(t) do
+    if not TAB_OPTS[k] then
+      entry[k] = v
+    end
+  end
+  for k in pairs(t) do
+    if not TAB_OPTS[k] and not TAB[k] then
+      fail(path .. "." .. tostring(k), "unknown field")
+    end
+  end
+  local seen = {}
+  for i, x in ipairs(norm.tabs) do
+    seen[x.id] = ("tabs[%d]"):format(i)
+  end
+  local tab = normalize_tab(entry, path, norm.esc, seen)
+  local index = #norm.tabs + 1
+  if t.index ~= nil then
+    if type(t.index) ~= "number" or t.index % 1 ~= 0 or t.index < 1 or t.index > #norm.tabs + 1 then
+      fail(
+        path .. ".index",
+        ("expected a whole number from 1 to %d, got %s"):format(#norm.tabs + 1, vim.inspect(t.index))
+      )
+    end
+    index = t.index
+  end
+  local select = u.optional_bool(t.select, path .. ".select")
+  table.insert(norm.tabs, index, tab)
+  local ops = {
+    {
+      path = "tab_add",
+      value = { tab = { id = tab.id, title = tab.title, spec = M.wire_body(tab.spec) }, index = index },
+    },
+  }
+  if select then
+    norm.active = tab.id
+    ops[#ops + 1] = { path = "active", value = tab.id }
+  end
+  return ops
+end
+
 --- Ops for `handle:update(patch)` of a table, tree or tabs window, applied to the local copy.
 --- Table and tree: `{ title, rows, sort, marks, cursor }`. Tabs: `{ title, active, tabs = { [id] = <body patch> } }`.
 --- @param norm table
@@ -970,8 +1066,16 @@ function M.patch_ops(norm, patch)
     u.reject_unknown(patch, BODY_PATCH, "patch")
     return body_ops(norm, patch, "patch")
   end
-  u.reject_unknown(patch, { title = true, active = true, tabs = true }, "patch")
+  u.reject_unknown(patch, { title = true, active = true, tabs = true, add_tab = true, remove_tab = true }, "patch")
   local ops = {}
+  if patch.remove_tab ~= nil then
+    ops[#ops + 1] = M.remove_tab_op(norm, patch.remove_tab)
+  end
+  if patch.add_tab ~= nil then
+    for _, op in ipairs(M.add_tab_ops(norm, patch.add_tab)) do
+      ops[#ops + 1] = op
+    end
+  end
   if patch.title ~= nil then
     norm.title = u.expect_string(patch.title, "patch.title", { empty = true })
     ops[#ops + 1] = { path = "title", value = norm.title }
@@ -1096,9 +1200,52 @@ function M.read_file(path)
   return out, vim.filetype.match { filename = p:absolute() }
 end
 
+--- Styled preview lines: a list of lines, each a string or a list of pieces `{ "text", "warn" }` (or
+--- `{ t = "text", hl = "warn" }`); `hl` is one of the row colour names (`specs.ROW_HL`).
+--- @return table[]|nil segs one list of `{ t, hl }` per line
+--- @return string|nil why
+function M.normalize_styled(v)
+  if type(v) ~= "table" or (next(v) ~= nil and not vim.islist(v)) then
+    return nil, "expected a list of lines"
+  end
+  local out = {}
+  for i, line in ipairs(v) do
+    if type(line) == "string" then
+      out[i] = { { t = line } }
+    elseif type(line) == "table" and vim.islist(line) then
+      local segs = {}
+      for j, piece in ipairs(line) do
+        local text, hl = piece, nil
+        if type(piece) == "table" then
+          text, hl = piece.t or piece.text or piece[1], piece.hl or piece[2]
+        end
+        if type(text) ~= "string" then
+          return nil, ("line %d piece %d: expected text"):format(i, j)
+        end
+        if hl ~= nil and not vim.tbl_contains(specs.ROW_HL, hl) then
+          return nil,
+            ("line %d piece %d: unknown token %q (use one of %s)"):format(
+              i,
+              j,
+              tostring(hl),
+              table.concat(specs.ROW_HL, ", ")
+            )
+        end
+        segs[j] = { t = text, hl = hl }
+      end
+      out[i] = segs
+    else
+      return nil, ("line %d: expected a string or a list of pieces"):format(i)
+    end
+  end
+  return out
+end
+
 --- What a preview callback gave, as the content the TUI shows for `row`.
 --- Accepts: a string or a list of lines; `{ lines, title, lang }`; `{ file, title, lang }`;
---- `{ diff = string|lines, title }`; `nil, "message"` for an error; `false` for nothing to show.
+--- `{ diff = string|lines, title }`; `{ markdown = string|lines, title }` (headings, emphasis, code, links, lists
+--- coloured); `{ styled = { line|{ { "text", "warn" }, … }, … }, title }`; `nil, "message"` for an error; `false`
+--- for nothing to show.
 --- @param row string
 --- @param value any
 --- @param err any
@@ -1129,6 +1276,30 @@ function M.content(row, value, err)
       return { row = row, kind = "error", message = "diff: expected text or a list of lines" }
     end
     return { row = row, kind = #lines > 0 and "diff" or "empty", lines = lines, title = title, message = "No changes" }
+  elseif value.markdown ~= nil then
+    local lines = type(value.markdown) == "string" and split_lines(value.markdown) or value.markdown
+    if not is_text_lines(lines) then
+      return { row = row, kind = "error", message = "markdown: expected text or a list of lines" }
+    end
+    return {
+      row = row,
+      kind = #lines > 0 and "markdown" or "empty",
+      lines = lines,
+      title = title,
+      message = "Nothing to show",
+    }
+  elseif value.styled ~= nil then
+    local segs, why = M.normalize_styled(value.styled)
+    if not segs then
+      return { row = row, kind = "error", message = "styled: " .. why }
+    end
+    return {
+      row = row,
+      kind = #segs > 0 and "styled" or "empty",
+      segs = segs,
+      title = title,
+      message = "Nothing to show",
+    }
   elseif value.file ~= nil then
     if type(value.file) ~= "string" then
       return { row = row, kind = "error", message = "file: expected a path" }
@@ -1168,9 +1339,11 @@ end
 --- @return table
 function M.wire_content(c)
   local out = { row = c.row, kind = c.kind, title = c.title }
-  if c.kind == "lines" or c.kind == "diff" or c.kind == "code" then
+  if c.kind == "lines" or c.kind == "diff" or c.kind == "code" or c.kind == "markdown" then
     out.lines = c.lines
     out.lang = c.lang
+  elseif c.kind == "styled" then
+    out.segs = c.segs
   else
     out.message = c.message
   end

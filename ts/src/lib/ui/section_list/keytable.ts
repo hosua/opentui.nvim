@@ -1,7 +1,7 @@
 // The one key table of a SectionList: it binds the keys (model.ts looks them up here) and it
 // is the legend (the window publishes exactly these entries). Nothing is bound that is not
 // listed, and nothing is listed that is not bound: test/section_list.test.ts checks both.
-import { fromNvimKey } from "../../keys.ts";
+import { fromNvimKey, keyLabel } from "../../keys.ts";
 import type { PriorityItem } from "../../legend.ts";
 
 export interface KeySpec {
@@ -37,6 +37,9 @@ export const RESERVED = [
   "<Up>",
 ];
 
+/** Did the spec hand the core's own key `k` (`p`, `g`) to the plugin? */
+export const freed = (spec: { free_keys?: readonly string[] }, k: string): boolean => spec.free_keys?.includes(k) === true;
+
 export interface Bind {
   /** Legend key text before icons: `j/k`, `enter`, `tab/za`. */
   label: string;
@@ -62,11 +65,7 @@ export const quitBind = (withEsc: boolean): Bind =>
     ? { label: "q/Esc", desc: "close", priority: 0, keys: { q: "nav", escape: "esc-close" } }
     : { label: "q", desc: "close", priority: 0, keys: { q: "nav" } };
 
-const labelOf = (nvimKey: string): string => {
-  const name = fromNvimKey(nvimKey) ?? nvimKey;
-  if (name.startsWith("C-")) return `<${name}>`;
-  return name === "return" ? "enter" : name === "escape" ? "esc" : name;
-};
+const labelOf = keyLabel;
 
 /** What the keys do right now. `hasQuery` adds the keys that only matter after a search. */
 export function bindings(
@@ -75,6 +74,7 @@ export function bindings(
     search?: boolean;
     /** `filter`: `/` narrows the list; there is no n/N and the words say filter. */
     search_mode?: "filter";
+    free_keys?: string[];
     esc?: "close";
     keys?: KeySpec[];
     /** What ⏎ on a row does, in the legend (`load`); default `select`. */
@@ -115,7 +115,11 @@ export function bindings(
   binds.push({ label: "l/h", desc: "open/close", priority: 4, keys: { l: "open", h: "close" } });
   binds.push({ label: "tab/za", desc: "fold", priority: 4, keys: { tab: "fold", za: "fold" } });
   binds.push({ label: "zR/zM", desc: "all", priority: 5, keys: { zR: "open-all", zM: "close-all" } });
-  binds.push({ label: "gg/G", desc: "ends", priority: 5, keys: { g: "nav", G: "nav" } });
+  binds.push(
+    freed(spec, "g")
+      ? { label: "G", desc: "last", priority: 5, keys: { G: "nav" } }
+      : { label: "gg/G", desc: "ends", priority: 5, keys: { g: "nav", G: "nav" } },
+  );
   for (const k of spec.keys ?? []) {
     const name = fromNvimKey(k.key);
     if (name)

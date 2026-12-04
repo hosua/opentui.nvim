@@ -2,7 +2,7 @@
 // (`expand` asks Lua, a `children` patch answers), the cursor on a node id, marks and search.
 // No React, no I/O.
 import { initNav, type Nav } from "../../nav.ts";
-import { eventOf, flatBinds, flatNav, keepCursor, liveMarks, NAV_KEYS, userEvent } from "../flat.ts";
+import { eventOf, flatBinds, flatNav, isNavKey, keepCursor, liveMarks, userEvent } from "../flat.ts";
 import type { PreviewSpec } from "../preview/model.ts";
 import type { Bind, KeySpec } from "../section_list/keytable.ts";
 import type { Effect } from "../section_list/model.ts";
@@ -26,6 +26,7 @@ export interface TreeSpec {
   title?: string;
   rows: TreeNode[] | "loading";
   multi?: boolean;
+  free_keys?: string[];
   search?: boolean;
   esc?: "close";
   empty?: string;
@@ -292,7 +293,7 @@ function key(st: TreeState, k: string): R {
   if (k === "down") return applyNav(st, "j");
   if (k === "up") return applyNav(st, "k");
   if ((k === "/" || k === "n" || k === "N") && !st.spec.search) return none;
-  if (st.nav.pending === "g" || NAV_KEYS.has(k) || /^[0-9]$/.test(k)) return applyNav(st, k);
+  if (st.nav.pending === "g" || isNavKey(st.spec, k) || /^[0-9]$/.test(k)) return applyNav(st, k);
   const act = b.keys[k];
   return act ? run(st, act) : none;
 }

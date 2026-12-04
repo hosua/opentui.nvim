@@ -271,6 +271,12 @@
         "multi": {
           "type": "boolean"
         },
+        "free_keys": {
+          "type": "array",
+          "items": {
+            "enum": ["p", "g"]
+          }
+        },
         "search": {
           "type": "boolean"
         },
@@ -312,6 +318,9 @@
               },
               "subtitle": {
                 "type": "string"
+              },
+              "hide_count": {
+                "type": "boolean"
               },
               "groups": {
                 "type": "array",
@@ -409,6 +418,12 @@
         "multi": {
           "type": "boolean"
         },
+        "free_keys": {
+          "type": "array",
+          "items": {
+            "enum": ["p", "g"]
+          }
+        },
         "search": {
           "type": "boolean"
         },
@@ -483,6 +498,12 @@
         },
         "multi": {
           "type": "boolean"
+        },
+        "free_keys": {
+          "type": "array",
+          "items": {
+            "enum": ["p", "g"]
+          }
         },
         "search": {
           "type": "boolean"
@@ -908,6 +929,9 @@
         },
         "has_on_preview": {
           "type": "boolean"
+        },
+        "body_first": {
+          "type": "boolean"
         }
       }
     },
@@ -920,7 +944,7 @@
           "minLength": 1
         },
         "kind": {
-          "enum": ["lines", "diff", "code", "error", "empty", "loading"]
+          "enum": ["lines", "diff", "code", "markdown", "styled", "error", "empty", "loading"]
         },
         "lines": {
           "type": "array",
@@ -930,6 +954,25 @@
         },
         "lang": {
           "type": "string"
+        },
+        "segs": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["t"],
+              "properties": {
+                "t": {
+                  "type": "string"
+                },
+                "hl": {
+                  "type": "string"
+                }
+              }
+            }
+          }
         },
         "message": {
           "type": "string"

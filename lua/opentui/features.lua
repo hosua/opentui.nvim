@@ -108,6 +108,14 @@ M.table = {
   busy = true, -- h:busy / h:idle
   select = true, -- h:select(id)
   select_tab = true,
+  tabs_dynamic = true, -- h:add_tab(tab), h:remove_tab(id) on an open tabs window
+  focus_reenter = true, -- h:focus() puts the cursor back into the terminal window even right after a notice
+  keys_alt = true, -- keys written <A-x> (or <M-x>)
+  free_keys = true, -- a spec's free_keys = { "p", "g" } hands those keys to the plugin
+  preview_body_first = true, -- preview = { body_first = true }: the pane gives way before the body loses width
+  preview_markdown = true, -- on_preview's cb takes { markdown = text }
+  preview_styled = true, -- on_preview's cb takes { styled = { { { "text", "warn" }, … }, … } }
+  hide_count = true, -- section.hide_count: the header has no (N)
 }
 
 --- Does the installed popup.nvim's `float.toast` take `close_on_activity`? (popup.nvim b28266f.)

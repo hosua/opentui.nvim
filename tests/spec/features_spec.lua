@@ -84,6 +84,18 @@ local PROBES = {
   select_desc = function()
     spec.normalize(with(LIST, "select_desc", "load"))
   end,
+  hide_count = function()
+    spec.normalize(with(LIST, "sections", { { id = "s", title = "S", hide_count = true, rows = { ROW } } }))
+  end,
+  free_keys = function()
+    spec.normalize(with(LIST, "free_keys", { "g" }))
+  end,
+  keys_alt = function()
+    spec.normalize(with(LIST, "keys", { { key = "<A-x>", desc = "x", action = "x" } }))
+  end,
+  preview_body_first = function()
+    spec.normalize(with(LIST, "preview", { position = "right", on_preview = function() end, body_first = true }))
+  end,
   table_cell_hl = function()
     pane.normalize("table", with(TABLE, "rows", { { id = "r", cells = { c = "x" }, cell_hl = { c = "warn" } } }))
   end,
@@ -248,6 +260,10 @@ describe("ui.features", function()
       app_resize = true,
       app_danger_title = true,
       app_log = true,
+      tabs_dynamic = true, -- tests/spec/wave_e_spec.lua
+      focus_reenter = true, -- tests/spec/wave_e_spec.lua
+      preview_markdown = true, -- tests/spec/wave_e_spec.lua (pane.content)
+      preview_styled = true,
       table_reverse = true, -- ts/test/ui_table_tree.test.ts
       empty_patch = true, -- ts/test/ui_table_tree.test.ts and the patch ops in tests/spec/pane_spec.lua
       marks_read = true, -- the handle methods below
@@ -273,6 +289,7 @@ describe("ui.features", function()
       select_tab = "select_tab",
       app_emit = "emit",
       marks_read = "marks",
+      tabs_dynamic = "add_tab",
     } do
       eq(true, ui.features[flag], flag)
       ok(type(h[method]) == "function", "handle:" .. method)

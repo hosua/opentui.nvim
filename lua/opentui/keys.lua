@@ -57,6 +57,15 @@ function M.to_tui(key)
   if ctrl then
     return "C-" .. ctrl:lower()
   end
+  -- Alt: `<A-x>` or `<M-x>`, a letter keeps its case (`<A-X>` is Alt+Shift+x); `<A-CR>`, `<A-Tab>` …
+  local alt = inner:match "^[AaMm]%-(.+)$"
+  if alt then
+    if vim.fn.strchars(alt) == 1 then
+      return alt > " " and "A-" .. alt or nil
+    end
+    local named = NAMES[alt:lower()]
+    return named and named ~= "escape" and "A-" .. named or nil
+  end
   return NAMES[inner:lower()]
 end
 
@@ -86,16 +95,20 @@ function M.icon(key)
   if name and ICONS[name] then
     return ICONS[name]
   end
-  if name and name:match "^C%-" then
+  if name and (name:match "^C%-" or name:match "^A%-") then
     return ("<%s>"):format(name)
   end
   return key
 end
 
+--- The core's own keys a spec may hand to the plugin with `free_keys`: `p` (the preview toggle) and
+--- `g` (the `gg` prefix; `G` stays).
+M.FREEABLE = { "p", "g" }
+
 --- Keys a table owns, a tree owns, and the extra ones the preview pane and the tab strip take.
 M.RESERVED_BY_KIND = {
   list = M.RESERVED,
-  table = { "j", "k", "g", "G", "/", "n", "N", "q", "s", "<CR>", "<Esc>", "<C-d>", "<C-u>", "<Down>", "<Up>" },
+  table = { "j", "k", "g", "G", "/", "n", "N", "q", "s", "S", "<CR>", "<Esc>", "<C-d>", "<C-u>", "<Down>", "<Up>" },
   tree = {
     "j",
     "k",
@@ -147,6 +160,12 @@ end
 function M.is_reserved_in(key, o)
   local norm = M.to_tui(key)
   local kind = o.kind or "list"
+  -- a key the spec handed over (`free_keys`) is the plugin's
+  for _, f in ipairs(o.free or {}) do
+    if norm == f then
+      return false
+    end
+  end
   if matches(M.RESERVED_BY_KIND[kind] or M.RESERVED, key, norm) then
     return true
   end

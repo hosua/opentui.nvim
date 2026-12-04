@@ -133,10 +133,34 @@ export async function runApp(argv: string[]): Promise<number> {
     if (rpc.live) await rpc.request("closing", { reason }, 1000).catch(() => {});
     renderer.destroy();
   };
+  // An app that throws (while rendering, in a key handler, in a timer or a promise nobody caught)
+  // must not leave a window that cannot be closed: say why, tell Lua, and exit non-zero so the
+  // window is torn down with on_close("error") and the last lines are shown as a notice. The
+  // renderer has its own listeners that only print to its console; these end the process.
+  let crashed = false;
+  const crash = async (e: unknown) => {
+    if (crashed) return;
+    crashed = true;
+    const err = e instanceof Error ? e : new Error(String(e));
+    if (rpc.live) await rpc.request("closing", { reason: "error" }, 500).catch(() => {});
+    try {
+      renderer.destroy();
+    } catch {
+      /* already gone */
+    }
+    // The renderer leaves the alternate screen asynchronously; text written before that is lost.
+    await new Promise((r) => setTimeout(r, 80));
+    const trace = (err.stack ?? "").split("\n").slice(1, 5).join("\n");
+    process.stderr.write(`opentui-nvim app: the app crashed\n${trace ? `${trace}\n` : ""}error: ${err.message}\n`);
+    process.exit(1);
+  };
+  process.on("uncaughtException", (e) => void crash(e));
+  process.on("unhandledRejection", (e) => void crash(e));
   createRoot(renderer).render(
     <AppHost
       rpc={rpc}
       main={main}
+      onCrash={(e) => void crash(e)}
       args={rpc.live ? undefined : (args ?? {})}
       title={values.title}
       theme={theme ?? { ...DEFAULT_THEME, truecolor: tc }}
@@ -144,6 +168,8 @@ export async function runApp(argv: string[]): Promise<number> {
     />,
   );
   await done;
+  // A crash destroys the renderer too; its own process.exit(1) must win over this normal return.
+  if (crashed) await new Promise<void>(() => {});
   rpc.close();
   return 0;
 }

@@ -3,7 +3,7 @@
 // and turns the other messages into what the app sees: `emit` into events, `focus` into
 // `useApp().focused`, `patch` of `busy` into `useApp().busy`, `theme` into new tokens.
 import { useTerminalDimensions } from "@opentui/react";
-import { createElement, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { Component, createElement, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { type AppContextValue, type AppMain, AppProvider, makeBus, useRpcHelpers } from "../lib/app.tsx";
 import { type PatchPayload, PROTOCOL } from "../lib/protocol.ts";
 import type { Rpc } from "../lib/rpc.ts";
@@ -20,6 +20,12 @@ export interface AppHostProps {
   theme?: Theme;
   /** The window ends: reason is what `closing` carries. */
   onExit: (reason: string) => void;
+  /**
+   * The app threw while rendering. The window shows the error; the host should then end the process
+   * with a non-zero code so Lua tears the window down (`runApp` does). Without it the window ends
+   * with reason "error".
+   */
+  onCrash?: (error: Error) => void;
   /** Overrides the terminal size (tests pin it). */
   size?: { w: number; h: number };
 }
@@ -27,6 +33,26 @@ export interface AppHostProps {
 /** Calls the app's function as part of a render, so its hooks belong to this component. */
 function Body({ main, args }: { main: AppMain; args: Record<string, unknown> }): ReactNode {
   return main(args);
+}
+
+/** Catches what the app's own components throw while rendering and shows it. */
+class Boundary extends Component<{ onError: (e: Error) => void; fg: string; children?: ReactNode }, { error: Error | null }> {
+  state = { error: null as Error | null };
+  static getDerivedStateFromError(error: unknown) {
+    return { error: error instanceof Error ? error : new Error(String(error)) };
+  }
+  componentDidCatch(error: unknown) {
+    this.props.onError(error instanceof Error ? error : new Error(String(error)));
+  }
+  render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <box flexDirection="column">
+        <text fg={this.props.fg}>{"app crashed:"}</text>
+        <text fg={this.props.fg}>{this.state.error.message}</text>
+      </box>
+    );
+  }
 }
 
 export function AppHost(p: AppHostProps) {
@@ -43,6 +69,9 @@ export function AppHost(p: AppHostProps) {
   const bus = useMemo(() => makeBus(), []);
   const exit = useRef(p.onExit);
   exit.current = p.onExit;
+  const crash = useRef(p.onCrash);
+  crash.current = p.onCrash;
+  const onError = useRef((e: Error) => (crash.current ? crash.current(e) : exit.current("error"))).current;
   const close = useRef((reason?: string) => exit.current(reason ?? "quit")).current;
 
   useEffect(() => {
@@ -90,7 +119,9 @@ export function AppHost(p: AppHostProps) {
   if (!args) return <box />;
   return (
     <ThemeProvider theme={theme}>
-      <AppProvider value={ctx}>{createElement(Body, { main: p.main, args })}</AppProvider>
+      <Boundary onError={onError} fg={theme.tokens.danger}>
+        <AppProvider value={ctx}>{createElement(Body, { main: p.main, args })}</AppProvider>
+      </Boundary>
     </ThemeProvider>
   );
 }

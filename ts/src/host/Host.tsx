@@ -18,7 +18,7 @@ import type { InputSpec } from "../lib/ui/input/model.ts";
 import type { ListSpec } from "../lib/ui/section_list/model.ts";
 import { SectionList } from "../lib/ui/section_list/SectionList.tsx";
 import type { DialogApi } from "../lib/ui/useDialog.ts";
-import { Window } from "../lib/ui/Window.tsx";
+import { DIALOG_MIN_SIZE, Window } from "../lib/ui/Window.tsx";
 import { VERSION } from "../version.ts";
 
 /** What a mount can carry: the kinds of window the host knows. */
@@ -106,6 +106,7 @@ export function HostApp(p: HostProps) {
       size={size}
       rpc={rpc}
       legend={legend}
+      min={spec.kind === "list" ? undefined : DIALOG_MIN_SIZE}
       danger={spec.kind === "confirm" && spec.danger === true}
     >
       {body}

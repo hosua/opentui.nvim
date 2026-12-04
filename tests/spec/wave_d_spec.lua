@@ -405,3 +405,124 @@ describe("list_layout.estimate matches the old keymap renderer", function()
     eq({ 26, 5 }, { specs.estimate(plain) })
   end)
 end)
+
+describe("a form as the body of a tab", function()
+  local fake = require "fake_host"
+
+  local function tabs_spec(log)
+    return {
+      id = "t.tabs",
+      tabs = {
+        { id = "s", title = "Sessions", spec = { sections = { { id = "x", title = "X", rows = { ROW } } } } },
+        {
+          id = "set",
+          title = "Settings",
+          spec = {
+            fields = {
+              { id = "auto", label = "Autoload", type = "toggle", value = false },
+              { id = "mode", label = "Mode", type = "choice", choices = { "ask", "last" }, value = "ask" },
+              { id = "every", label = "Every", type = "number", value = 5, min = 1, max = 60 },
+            },
+            on_change = function(id, value, ctx)
+              log[#log + 1] = ("change %s=%s in %s"):format(id, tostring(value), ctx.tab)
+            end,
+            on_submit = function(values, ctx)
+              log[#log + 1] = ("submit %s/%s/%d in %s"):format(
+                tostring(values.auto),
+                values.mode,
+                values.every,
+                ctx.tab
+              )
+            end,
+          },
+        },
+      },
+    }
+  end
+
+  it("is told from its fields, normalised and sent in the tab's wire form", function()
+    local n = pane.normalize("tabs", tabs_spec {})
+    eq("form", n.tabs[2].spec.kind)
+    local w = pane.wire(n)
+    eq("form", w.tabs[2].spec.kind)
+    eq(3, #w.tabs[2].spec.fields)
+    eq(true, w.tabs[2].spec.has_on_change)
+    valid("tabs", w)
+  end)
+
+  it("a bad field raises with the tab's path", function()
+    local s = tabs_spec {}
+    s.tabs[2].spec.fields[1].type = "slider"
+    local n, err = pane.check("tabs", s)
+    eq(nil, n)
+    ok(err:find("tabs[2].spec.fields[1].type", 1, true) == 1, err)
+    local s2 = tabs_spec {}
+    s2.tabs[2].spec.rows = {}
+    local _, err2 = pane.check("tabs", s2)
+    ok(err2:find("tabs[2].spec", 1, true) == 1 and err2:find("unknown field", 1, true), err2)
+  end)
+
+  it("change and submit events run the tab's callbacks with the tab id", function()
+    local rec = fake.rig()
+    local log = {}
+    ui.tabs(tabs_spec(log))
+    local id = rec.opts.env.OPENTUI_NVIM_SESSION
+    rec.peer(id, "hello", { protocol = 1, binary_version = "0.1.0", kind = "host", chan = 5 })
+    rec.peer(id, "event", { action = "ready" })
+    rec.peer(id, "event", { action = "change", row = "auto", value = true, tab = "set", marked = {}, query = "" })
+    rec.peer(id, "event", { action = "change", row = "mode", value = "last", tab = "set", marked = {}, query = "" })
+    rec.peer(
+      id,
+      "event",
+      { action = "submit", value = { auto = true, mode = "last", every = 9 }, tab = "set", marked = {}, query = "" }
+    )
+    eq({ "change auto=true in set", "change mode=last in set", "submit true/last/9 in set" }, log)
+    rec.done()
+  end)
+
+  it("a value of the wrong type is refused and the callback does not run", function()
+    local rec = fake.rig()
+    local log = {}
+    ui.tabs(tabs_spec(log))
+    local id = rec.opts.env.OPENTUI_NVIM_SESSION
+    rec.peer(id, "hello", { protocol = 1, binary_version = "0.1.0", kind = "host", chan = 5 })
+    rec.peer(id, "event", { action = "ready" })
+    rec.peer(id, "event", { action = "change", row = "auto", value = "yes", tab = "set", marked = {}, query = "" })
+    eq({}, log)
+    rec.done()
+  end)
+
+  it("h:update sets values on the tab, and the patch goes out under tabs.<id>.values", function()
+    local rec = fake.rig()
+    local h = ui.tabs(tabs_spec {})
+    local id = rec.opts.env.OPENTUI_NVIM_SESSION
+    rec.peer(id, "hello", { protocol = 1, binary_version = "0.1.0", kind = "host", chan = 5 })
+    rec.peer(id, "event", { action = "ready" })
+    h:update { tabs = { set = { values = { auto = true } } } }
+    local found
+    for _, s in ipairs(rec.sent) do
+      if s.env.name == "patch" then
+        for _, o in ipairs(s.env.payload.ops) do
+          if o.path == "tabs.set.values" then
+            found = o.value
+          end
+        end
+      end
+    end
+    eq({ auto = true }, found)
+    local ok_, err = pcall(h.update, h, { tabs = { set = { rows = {} } } })
+    eq(false, ok_)
+    ok(tostring(err):find("unknown field", 1, true), err)
+    rec.done()
+  end)
+
+  it("the window is as wide as the form needs", function()
+    local n = pane.normalize("tabs", tabs_spec {})
+    local w = pane.estimate(n)
+    ok(w >= 40, tostring(w))
+  end)
+
+  it("the flag is on", function()
+    eq(true, ui.features.form_tab)
+  end)
+end)

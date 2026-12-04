@@ -92,7 +92,8 @@ export async function runHost(args: string[]): Promise<number> {
   const { HostApp } = await import("./Host.tsx");
   const tc = resolveTruecolor({ saved: loadSettings("opentui-nvim").truecolor, detected: detectTruecolor(process.env) });
   const base = theme ?? { ...DEFAULT_THEME, truecolor: tc };
-  const renderer = await createCliRenderer({ exitOnCtrlC: true, useMouse: true });
+  // Ctrl+C is not in any host legend, so it does nothing (07: unlisted keys do nothing). q/Esc close.
+  const renderer = await createCliRenderer({ exitOnCtrlC: false, useMouse: true });
   const code = 0;
   const done = new Promise<void>((resolve) => renderer.once("destroy", () => resolve()));
   const exit = async (reason: string) => {

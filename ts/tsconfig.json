@@ -17,5 +17,5 @@
       "opentui-nvim/*": ["./src/lib/*.ts", "./src/lib/*.tsx"]
     }
   },
-  "include": ["src", "test"]
+  "include": ["src", "test", "examples"]
 }

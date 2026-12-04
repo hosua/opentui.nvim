@@ -43,6 +43,7 @@ export const MODULES: Record<string, Loader> = {
   mdream: () => import("./mdream.ts"),
   // The shared library: one specifier plus one per module.
   "opentui-nvim": () => import("./lib/index.ts"),
+  "opentui-nvim/app": () => import("./lib/app.tsx"),
   "opentui-nvim/colors": () => import("./lib/colors.ts"),
   "opentui-nvim/fuzzy": () => import("./lib/fuzzy.ts"),
   "opentui-nvim/history": () => import("./lib/history.ts"),

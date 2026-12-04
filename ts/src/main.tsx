@@ -14,6 +14,7 @@ Usage: opentui-nvim <command> [options]
 
 Commands:
   run <entry> [-- args...]   load a plugin app (.ts/.tsx) at runtime
+  app <entry> [options]      run a plugin app as a Neovim window (ui.app)
   html2md [--url|--file|-]   convert HTML to markdown with mdream
   md view [--file|--url|-]   full-screen vim-like markdown viewer
   host [--spec=...]          generic window host for Lua specs (see host --help)
@@ -222,6 +223,15 @@ async function main(argv: string[]): Promise<number> {
       }
       if (head.length !== 1) throw new Usage(head.length === 0 ? "run needs an entry file" : `unexpected argument: ${head[1]}`);
       return await runEntry(head[0] as string, tail);
+    }
+    case "app": {
+      const { runApp, AppUsage } = await import("./host/app_cmd.tsx");
+      try {
+        return await runApp(rest);
+      } catch (e) {
+        if (e instanceof AppUsage) throw new Usage(e.message);
+        throw e;
+      }
     }
     case "html2md":
       return await cmdHtml2md(rest);

@@ -63,17 +63,14 @@ describe("ui.app", function()
     local id = rec.opts.env.OPENTUI_NVIM_SESSION
     eq({ ok = true }, rec.peer(id, "hello", HELLO))
     local m = rec.last "mount"
-    eq(
-      {
-        kind = "app",
-        id = "fake.app",
-        title = "Fake app",
-        entry = s.entry,
-        args = { target = "HEAD", n = 2 },
-        handlers = { "boom", "greet" },
-      },
-      m.payload.spec
-    )
+    eq({
+      kind = "app",
+      id = "fake.app",
+      title = "Fake app",
+      entry = s.entry,
+      args = { target = "HEAD", n = 2 },
+      handlers = { "boom", "greet" },
+    }, m.payload.spec)
     eq({}, schema_lib.validate_message(schema, m))
     ok(h:is_open())
     rec.done()

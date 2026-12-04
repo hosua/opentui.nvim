@@ -124,7 +124,7 @@ end
 --- @field stop fun() stop the job
 --- @field close_float fun() close the float (safe to call twice)
 
---- @param opts { args: string[], title: string, danger: boolean|nil, legend: table[]|nil, width: number|nil, height: number|nil, env: table<string,string>|nil, on_exit: fun(code: integer, tail: string[])|nil }
+--- @param opts { args: string[], title: string, danger: boolean|nil, legend: table[]|nil, width: number|nil, height: number|nil, explicit_width: boolean|nil, env: table<string,string>|nil, on_exit: fun(code: integer, tail: string[])|nil }
 --- @return PopupFloat|nil nil when popup.nvim is too old (the user was told why)
 --- @return OpenTUITerm|nil
 function M.open(opts)
@@ -142,11 +142,13 @@ function M.open(opts)
   local drop = nil
   -- The size the window wants: the opening size until `ctl.resize` changes it (in cells).
   local want_w, want_h = opts.width, opts.height
+  -- An explicit width (the spec's `width`) wins: the legend is trimmed to it instead of widening the window.
+  local fixed_w = opts.explicit_width == true
   --- Window rectangle for the current legend: wide enough for the whole legend when the screen
-  --- allows, never wider than the screen.
+  --- allows (auto width only), never wider than the screen.
   local function rect()
     local r = geometry.fractional(geometry.env(), want_w or cfg.float.width, want_h or cfg.float.height)
-    if entries then
+    if entries and not fixed_w then
       local _, legend_w = legend.footer(entries, legend_hl)
       if r.width < legend_w + 2 then
         r.width = math.min(legend_w + 2, vim.o.columns - 2)

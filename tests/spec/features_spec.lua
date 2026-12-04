@@ -213,6 +213,7 @@ describe("ui.features", function()
       legend_select_desc = true,
       confirm_key_case = true,
       danger_hue = true,
+      explicit_width = true, -- tests/spec/term_spec.lua
       toast_stack = true,
       notice_wait = true,
       notice_on_close = true,

@@ -330,6 +330,7 @@ function applyOps(st: TreeState, ops: { path: string; value: unknown }[]): TreeS
     else if (op.path === "marks" && Array.isArray(op.value))
       cur = { ...cur, marked: op.value.filter((v): v is string => typeof v === "string") };
     else if (op.path === "cursor" && typeof op.value === "string") goto = op.value;
+    else if (op.path === "empty") cur = { ...cur, spec: { ...cur.spec, empty: typeof op.value === "string" ? op.value : undefined } };
     else if (op.path === "rows" && (Array.isArray(op.value) || op.value === "loading"))
       cur = { ...cur, spec: { ...cur.spec, rows: op.value as TreeNode[] | "loading" } };
     else if (op.path === "children" && op.value && typeof op.value === "object") {

@@ -130,6 +130,36 @@ function Handle:set_title(text, opts)
   self:update(patch)
 end
 
+--- The ids of the rows that are marked right now, in the order they were marked: what the user marked
+--- with `␣` and what `h:mark` set (the active tab's, in a tabs window). A copy: change it freely. For
+--- the moment of a change use `on_marks(marked, ctx)`; `ctx.marked` carries the same list in every
+--- callback. The popup fallback has no marking: it answers with the rows that started marked.
+--- @return string[]
+function Handle:marks()
+  local kind = self.norm.kind or "list"
+  if kind == "app" or vim.tbl_contains(dialog.KINDS, kind) then
+    error(("marks: a%s %s has no rows"):format(kind == "app" and "n" or "", kind), 2)
+  end
+  local body = kind == "tabs" and pane.body(self.norm) or self.norm
+  if body and body.kind == "list" and self.session and kind == "list" then
+    return vim.deepcopy(self.session.marked or {})
+  end
+  if body and body.kind == "list" and not body.marked then
+    local out = {}
+    for _, s in ipairs(body.sections) do
+      if s.rows ~= "loading" then
+        for _, r in ipairs(s.rows) do
+          if r.marked then
+            out[#out + 1] = r.id
+          end
+        end
+      end
+    end
+    return out
+  end
+  return vim.deepcopy(body and body.marked or {})
+end
+
 --- @param ids string[]
 function Handle:mark(ids)
   self:update { marks = ids }

@@ -415,6 +415,9 @@
         "empty": {
           "type": "string"
         },
+        "intro": {
+          "$ref": "#/defs/intro"
+        },
         "keys": {
           "type": "array",
           "items": {
@@ -992,6 +995,46 @@
       },
       "required": ["id", "label"]
     },
+    "intro": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["segs"],
+            "properties": {
+              "segs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["t"],
+                  "properties": {
+                    "t": {
+                      "type": "string"
+                    },
+                    "hl": {
+                      "type": "string"
+                    },
+                    "sep": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              },
+              "hang": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        ]
+      }
+    },
     "tableRow": {
       "type": "object",
       "additionalProperties": false,
@@ -1017,6 +1060,18 @@
         },
         "kind": {
           "type": "string"
+        },
+        "cell_hl": {
+          "type": "object"
+        },
+        "expanded": {
+          "type": "boolean"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/defs/tableRow"
+          }
         }
       },
       "required": ["id", "cells"]

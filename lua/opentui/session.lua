@@ -190,7 +190,8 @@ function Session:on_event(p)
     self.query = p.query
   end
   if p.action == "marks" then
-    return
+    -- the user marked or unmarked a row (never `h:mark`, which the plugin did itself)
+    return self:call("on_marks", vim.deepcopy(p.marked or {}), self:context(p))
   elseif p.action == "select" then
     local ctx = self:context(p)
     self:call("on_select", ctx.row, ctx)

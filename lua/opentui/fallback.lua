@@ -462,12 +462,9 @@ local function padl(s, w)
   return (" "):rep(math.max(0, w - wid(s))) .. s
 end
 
---- A table's rows in the order the user sorted them.
---- @param body table normalised table
---- @param sort table|nil { column, dir }
---- @return table[]
-function M.sorted_rows(body, sort)
-  local rows = body.rows == "loading" and {} or vim.list_slice(body.rows)
+--- One list of sibling rows in the order the user sorted them.
+local function sort_siblings(list, sort)
+  local rows = vim.list_slice(list)
   if not sort then
     return rows
   end
@@ -496,6 +493,31 @@ function M.sorted_rows(body, sort)
     return idx[a] < idx[b]
   end)
   return rows
+end
+
+--- A table's rows in the order the user sorted them. Rows folded under a row follow it, sorted among
+--- themselves, the first cell indented (the popup cannot fold).
+--- @param body table normalised table
+--- @param sort table|nil { column, dir }
+--- @return table[]
+function M.sorted_rows(body, sort)
+  local out = {}
+  local first = body.columns and body.columns[1] and body.columns[1].id
+  local function walk(rows, depth)
+    for _, r in ipairs(sort_siblings(rows, sort)) do
+      if depth > 0 and first then
+        local cells = vim.deepcopy(r.cells)
+        cells[first] = ("  "):rep(depth) .. (cells[first] or "")
+        r = vim.tbl_extend("force", r, { cells = cells })
+      end
+      out[#out + 1] = r
+      if r.children then
+        walk(r.children, depth + 1)
+      end
+    end
+  end
+  walk(body.rows == "loading" and {} or body.rows, 0)
+  return out
 end
 
 --- The next sort `s` moves to: each sortable column ascending then descending, then none.

@@ -95,6 +95,15 @@ M.table = {
   app_tree = true, -- "opentui-nvim": Tree, the tree window body as an app component
   app_section_list = true, -- "opentui-nvim": SectionList and Widget as app components
 
+  -- tables
+  table_cell_hl = true, -- row.cell_hl = { [column id] = meaning }: one cell in its own colour
+  table_tree = true, -- row.children / row.expanded: rows that fold, siblings sorted inside their parent
+  table_reverse = true, -- `S` reverses the sort (or the plugin's own order)
+  table_intro = true, -- ui.table { intro = { lines } } above the header; patchable
+  empty_patch = true, -- h:update { empty = "text" } on a table or tree (false: the default text)
+  marks_read = true, -- h:marks(): the marked ids now
+  on_marks = true, -- on_marks(marked, ctx) when the user marks or unmarks a row
+
   -- the handle
   busy = true, -- h:busy / h:idle
   select = true, -- h:select(id)

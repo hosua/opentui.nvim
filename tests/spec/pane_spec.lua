@@ -130,6 +130,133 @@ describe("table", function()
   end)
 end)
 
+describe("table: cell colours, folding rows, intro, empty", function()
+  local function rows()
+    return {
+      {
+        id = "a",
+        cells = { pid = 1, name = "alpha" },
+        cell_hl = { name = "ok" },
+        expanded = true,
+        marked = true,
+        children = {
+          { id = "a1", cells = { name = "child" }, cell_hl = { pid = "warn" }, data = { n = 1 } },
+          { id = "a2", cells = { name = "child two" }, marked = true, children = { { id = "a21", cells = {} } } },
+        },
+      },
+      { id = "b", cells = { name = "beta" } },
+    }
+  end
+
+  it("normalises children and cell colours; the wire is valid and carries them, without data", function()
+    local norm =
+      pane.normalize("table", table_spec { rows = rows(), intro = { "two", { segs = { { "warn", "warn" } } } } })
+    eq("child", norm.rows[1].children[1].cells.name)
+    eq("", norm.rows[1].children[1].cells.pid)
+    eq({ n = 1 }, norm.rows[1].children[1].data)
+    eq({ "a", "a2" }, norm.marked)
+    local wire = pane.wire(norm)
+    valid("table", wire)
+    eq("ok", wire.rows[1].cell_hl.name)
+    eq(true, wire.rows[1].expanded)
+    eq("a21", wire.rows[1].children[2].children[1].id)
+    eq({ "two", { segs = { { t = "warn", hl = "warn" } } } }, wire.intro)
+    ok(not vim.json.encode(wire):find '"data"', "data stays in Lua")
+  end)
+
+  it("a row is found by id at any depth, and its id counts for duplicates across levels", function()
+    local norm = pane.normalize("table", table_spec { rows = rows() })
+    eq("a21", pane.find_row(norm, "a21").id)
+    eq("child two", pane.find_row(norm, "a2").cells.name)
+    local dup = rows()
+    dup[2].id = "a1"
+    local e = err_of("table", table_spec { rows = dup })
+    ok(e:find("rows[2].id: duplicate row id", 1, true), e)
+  end)
+
+  it("bad cell colours, children, expanded and intro name their path", function()
+    local function bad(mut, want)
+      local r = rows()
+      mut(r)
+      local e = err_of("table", table_spec { rows = r })
+      ok(e:find(want, 1, true), e)
+    end
+    bad(function(r)
+      r[1].cell_hl.name = "Normal"
+    end, "rows[1].cell_hl.name: unknown token")
+    bad(function(r)
+      r[1].cell_hl.nope = "ok"
+    end, "rows[1].cell_hl.nope: no such column")
+    bad(function(r)
+      r[1].cell_hl = "ok"
+    end, "rows[1].cell_hl: expected a table")
+    bad(function(r)
+      r[1].children = "x"
+    end, "rows[1].children: expected a list")
+    bad(function(r)
+      r[1].children[2].children[1].cells = 5
+    end, "rows[1].children[2].children[1].cells: expected a table")
+    bad(function(r)
+      r[1].expanded = "yes"
+    end, "rows[1].expanded: expected boolean")
+    local e = err_of("table", table_spec { rows = rows(), intro = "text" })
+    ok(e:find("intro: expected a list", 1, true), e)
+    e = err_of("table", table_spec { rows = rows(), intro = { 3 } })
+    ok(e:find("intro[1]", 1, true), e)
+  end)
+
+  it("a table nested deeper than 64 levels is refused", function()
+    local r = { id = "r0", cells = {} }
+    local cur = r
+    for i = 1, 70 do
+      local child = { id = "r" .. i, cells = {} }
+      cur.children = { child }
+      cur = child
+    end
+    local e = err_of("table", table_spec { rows = { r } })
+    ok(e:find("nested deeper than 64", 1, true), e)
+  end)
+
+  it("patch ops: empty and intro replace, false takes them away; a tree takes empty but not intro", function()
+    local norm = pane.normalize("table", table_spec { empty = "none" })
+    local ops = pane.patch_ops(norm, { empty = "No match", intro = { "a", "b" } })
+    eq({ { path = "empty", value = "No match" }, { path = "intro", value = { "a", "b" } } }, ops)
+    eq("No match", norm.empty)
+    ops = pane.patch_ops(norm, { empty = false, intro = false })
+    eq({ { path = "empty", value = vim.NIL }, { path = "intro", value = vim.NIL } }, ops)
+    eq(nil, norm.empty)
+    eq(nil, norm.intro)
+    local tree = pane.normalize("tree", tree_spec())
+    eq({ { path = "empty", value = "x" } }, pane.patch_ops(tree, { empty = "x" }))
+    local ok_, e = pcall(pane.patch_ops, tree, { intro = { "x" } })
+    ok(not ok_ and tostring(e):find("only a table has an intro", 1, true), tostring(e))
+    ok_, e = pcall(pane.patch_ops, norm, { empty = 3 })
+    ok(not ok_ and tostring(e):find("patch.empty: expected", 1, true), tostring(e))
+  end)
+
+  it("a rows patch with children drops marks of rows that are gone at any depth", function()
+    local norm = pane.normalize("table", table_spec { rows = rows() })
+    pane.patch_ops(norm, { rows = { { id = "a", cells = {}, children = { { id = "a2", cells = {} } } } } })
+    eq({ "a", "a2" }, norm.marked)
+    pane.patch_ops(norm, { rows = { { id = "a", cells = {} } } })
+    eq({ "a" }, norm.marked)
+  end)
+
+  it("the popup's sorted rows put children under their row, sorted, with the first cell indented", function()
+    local norm = pane.normalize("table", table_spec { rows = rows() })
+    local out = require("opentui.fallback").sorted_rows(norm, { column = "name", dir = "desc" })
+    eq(
+      { "b", "a", "a2", "a21", "a1" },
+      vim.tbl_map(function(r)
+        return r.id
+      end, out)
+    )
+    eq("  ", out[5].cells.pid) -- the first column is pid, empty for a child
+    eq("    ", out[4].cells.pid)
+    eq("child", out[5].cells.name)
+  end)
+end)
+
 describe("tree", function()
   it("normalises nested rows and a lazy node, and the wire is valid", function()
     local norm = pane.normalize("tree", tree_spec())

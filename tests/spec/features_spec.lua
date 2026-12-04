@@ -84,6 +84,27 @@ local PROBES = {
   select_desc = function()
     spec.normalize(with(LIST, "select_desc", "load"))
   end,
+  table_cell_hl = function()
+    pane.normalize("table", with(TABLE, "rows", { { id = "r", cells = { c = "x" }, cell_hl = { c = "warn" } } }))
+  end,
+  table_tree = function()
+    pane.normalize(
+      "table",
+      with(
+        TABLE,
+        "rows",
+        { { id = "r", cells = { c = "x" }, expanded = true, children = { { id = "k", cells = {} } } } }
+      )
+    )
+  end,
+  table_intro = function()
+    pane.normalize("table", with(TABLE, "intro", { "lines" }))
+  end,
+  on_marks = function()
+    spec.normalize(with(LIST, "on_marks", function() end))
+    pane.normalize("table", with(TABLE, "on_marks", function() end))
+    pane.normalize("tree", with(TREE, "on_marks", function() end))
+  end,
   table_fill = function()
     pane.normalize("table", with(TABLE, "columns", { { id = "c", title = "C", fill = true } }))
   end,
@@ -227,6 +248,9 @@ describe("ui.features", function()
       app_resize = true,
       app_danger_title = true,
       app_log = true,
+      table_reverse = true, -- ts/test/ui_table_tree.test.ts
+      empty_patch = true, -- ts/test/ui_table_tree.test.ts and the patch ops in tests/spec/pane_spec.lua
+      marks_read = true, -- the handle methods below
       app_mdview = true, -- "the app library exports" below
       app_tree = true,
       app_section_list = true,
@@ -243,7 +267,13 @@ describe("ui.features", function()
     local handle = getmetatable(setmetatable({}, nil))
     local rec = require("fake_host").rig()
     local h = ui.list(LIST)
-    for flag, method in pairs { busy = "busy", select = "select", select_tab = "select_tab", app_emit = "emit" } do
+    for flag, method in pairs {
+      busy = "busy",
+      select = "select",
+      select_tab = "select_tab",
+      app_emit = "emit",
+      marks_read = "marks",
+    } do
       eq(true, ui.features[flag], flag)
       ok(type(h[method]) == "function", "handle:" .. method)
     end

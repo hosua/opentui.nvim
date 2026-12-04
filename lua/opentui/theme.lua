@@ -30,7 +30,22 @@ M.SOURCES = {
 
 --- Tokens that must stay readable, with the group a user may have set themselves. A group that
 --- is not a link and has a colour was set on purpose and is never adjusted.
-M.GUARDED = { fg = "PopupNormal", key = "PopupKey", desc = "PopupFooter" }
+M.GUARDED = {
+  fg = "PopupNormal",
+  key = "PopupKey",
+  desc = "PopupFooter",
+  select_fg = "PopupSelect",
+  section = "OpenTUISection",
+  mode = "OpenTUIMode",
+  bullet = "PopupBullet",
+  danger = "PopupError",
+  warn = "PopupWarn",
+  ok = "PopupOk",
+  info = "PopupInfo",
+}
+
+--- Guarded tokens judged against another token than the page.
+M.GUARDED_ON = { select_fg = "select_bg" }
 
 --- Groups of ours that follow a theme unless it or the user says otherwise.
 M.DEFAULT_LINKS = {
@@ -140,15 +155,16 @@ function M.compute(read, o)
     local before = tokens[token]
     local skip = o.is_explicit and o.is_explicit(group)
     if not skip then
-      local after, changed = color.guard(before, page, text, o.min_contrast)
+      local on = M.GUARDED_ON[token] and tokens[M.GUARDED_ON[token]] or page
+      local after, changed = color.guard(before, on, text, o.min_contrast)
       if changed then
         tokens[token] = after
         adjusted[#adjusted + 1] = {
           token = token,
           from = before,
           to = after,
-          before = color.contrast(before, page),
-          after = color.contrast(after, page),
+          before = color.contrast(before, on),
+          after = color.contrast(after, on),
         }
       end
     end
@@ -182,7 +198,12 @@ end
 --- @return { tokens: table<string,string>, transparent: boolean, truecolor: boolean }
 function M.message()
   local r = M.resolve()
-  return { tokens = r.tokens, transparent = r.transparent, truecolor = r.truecolor }
+  return {
+    tokens = r.tokens,
+    transparent = r.transparent,
+    truecolor = r.truecolor,
+    min_contrast = require("opentui.config").get().ui.min_contrast,
+  }
 end
 
 --- JSON for `:OpenTUI theme dump`.

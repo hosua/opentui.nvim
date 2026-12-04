@@ -51,7 +51,10 @@ for theme in catppuccin ashes one_light; do
     smoke_keys j
     colors | python3 -I "$root/tests/live/cells.py" "$rgb" > "$LIVE_TMP/contrast.txt" || {
       echo "  FAIL contrast on $theme (cursor step $step):"; cat "$LIVE_TMP/contrast.txt"; rm -f "$LIVE_TMP/contrast.txt"; live_teardown; exit 1; }
+    cat "$LIVE_TMP/contrast.txt" >> "$LIVE_TMP/contrast.all"
   done
+  awk '/min contrast/ { k=$1; v=$4; if (!(k in m) || v+0 < m[k]+0) m[k]=v } END { printf "  lowest on %s:", t; for (k in m) printf " %s %s", k, m[k]; print "" }' t="$theme" "$LIVE_TMP/contrast.all"
+  rm -f "$LIVE_TMP/contrast.all"
   smoke_keys g g
 done
 rm -f "$LIVE_TMP/contrast.txt"

@@ -4,7 +4,7 @@
 import { score } from "../../fuzzy.ts";
 import { balance, GUTTER, MIN_DESC, ncols, type Size, scrollTop } from "../../layout.ts";
 import { clip, fit, pad, type Row, rowText, type Seg, width } from "../../rows.ts";
-import { type Theme, tokenColor } from "../../theme.ts";
+import { contrast, type Theme, tokenColor } from "../../theme.ts";
 import { isOpen, type ListState, type RowSpec, rowsOf, type Sect, type Stop, sectionsOf } from "./model.ts";
 
 export interface View {
@@ -23,6 +23,7 @@ interface Line {
   stop?: Stop;
 }
 
+const MEANING = ["danger", "warn", "ok", "info"];
 const same = (a: Stop | undefined, b: Stop) => a !== undefined && a.section === b.section && a.row === b.row;
 const bgOf = (t: Theme) => (t.transparent ? undefined : t.tokens.bg);
 
@@ -43,7 +44,7 @@ function rowSegs(r: RowSpec, st: ListState, t: Theme, c: ReturnType<typeof colum
   const hit = query !== "" && score(query, [r.mode, r.lhs, r.label, r.hint].filter(Boolean).join(" ")) !== null;
   const label = r.disabled ? k.dim : r.hl ? tokenColor(t, r.hl) : hit ? k.match : k.label;
   const segs: Seg[] = [{ t: "  " }];
-  if (marked) segs.push({ t: "● ", fg: k.ok });
+  if (marked) segs.push({ t: "● ", fg: k.ok, meaning: true });
   else if (!c.keyed && !st.spec.multi) segs.push({ t: "• ", fg: k.bullet });
   else segs.push({ t: "  " });
   if (c.mode > 0) segs.push({ t: `${pad(r.mode ?? "", c.mode)} `, fg: k.mode });
@@ -51,7 +52,12 @@ function rowSegs(r: RowSpec, st: ListState, t: Theme, c: ReturnType<typeof colum
   const used = segs.reduce((n, s) => n + width(s.t), 0);
   const labelRoom = Math.max(1, avail - used);
   const lab = clip(r.label, labelRoom);
-  segs.push({ t: c.anyHint && r.hint ? pad(lab, Math.min(c.label, labelRoom)) : lab, fg: label, underline: hit && !r.hl && !r.disabled });
+  segs.push({
+    t: c.anyHint && r.hint ? pad(lab, Math.min(c.label, labelRoom)) : lab,
+    fg: label,
+    underline: hit && !r.hl && !r.disabled,
+    meaning: !r.disabled && MEANING.includes(r.hl ?? ""),
+  });
   if (r.hint) {
     const room = avail - used - Math.min(c.label, labelRoom) - 2;
     if (room >= 3) segs.push({ t: `  ${clip(r.hint, room)}`, fg: k.desc });
@@ -167,15 +173,20 @@ export function render(st: ListState, size: Size, theme: Theme): View {
     const selected = same(st.cursor, line.stop ?? { section: "\u0000" }) && line.stop !== undefined;
     if (!selected)
       return fit(
-        line.row.map((s) => ({ ...s, fg: s.fg ?? k.fg })),
+        line.row.map(({ meaning: _m, ...s }) => ({ ...s, fg: s.fg ?? k.fg })),
         w,
         bg,
       );
+    // Everything on the band is select_fg on select_bg; only a meaning colour that still
+    // reads on the band keeps its hue.
     return fit(
-      line.row.map((s) => ({ ...s, fg: s.fg === k.label || s.fg === undefined ? k.select_fg : s.fg })),
+      line.row.map(({ meaning, ...s }) => ({
+        ...s,
+        fg: meaning && s.fg !== undefined && contrast(s.fg, k.select_bg) >= theme.minContrast ? s.fg : k.select_fg,
+      })),
       w,
       k.select_bg,
-    ).map((s) => ({ ...s, bg: k.select_bg }));
+    ).map((s) => ({ ...s, fg: s.fg ?? k.select_fg, bg: k.select_bg }));
   };
 
   const rightW = size.w - colW - GUTTER;

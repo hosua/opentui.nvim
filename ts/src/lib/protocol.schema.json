@@ -182,6 +182,9 @@
         },
         "truecolor": {
           "type": "boolean"
+        },
+        "min_contrast": {
+          "type": "number"
         }
       }
     },

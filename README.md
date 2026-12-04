@@ -46,6 +46,7 @@ return {
 | `:OpenTUI md {file}` | View a markdown file in a float. |
 | `:OpenTUI demo` | A list window declared from Lua: sections, rows, marks, search, two extra keys. Selections and actions come back through `vim.notify`. |
 | `:OpenTUI demo popup` | The same spec through the `popup.list_menu` fallback. |
+| `:OpenTUI demo confirm`, `input`, `form` | The dialogs below, each reporting its answer through `vim.notify`. Add `popup` for the fallback. |
 | `:OpenTUI theme dump` | Print the colour tokens windows are drawn with (JSON). |
 
 ### `:OpenTUI md`
@@ -130,6 +131,49 @@ Run the host without Neovim, for tests and for a quick look:
 bin/opentui-nvim host --spec=spec.json --theme=tokens.json               # interactive, own border and legend
 bin/opentui-nvim host --spec=spec.json --script=keys.json --frames=out/  # no terminal: one frame per "frame" step
 ```
+
+### Dialogs: confirm, input, form
+
+Three more specs, opened the same way and drawn by the same host. Each has a popup.nvim fallback.
+
+```lua
+local ui = require("opentui.ui")
+
+ui.confirm({
+  title = "Discard changes", danger = true,
+  lines = { "lua/mappings.lua", "This cannot be undone." },
+  choices = { { key = "y", label = "discard" }, { key = "n", label = "keep", default = true } },
+  on_choice = function(key) end,           -- the key, or nil when cancelled
+})
+local key = ui.confirm.sync(spec)          -- blocks, returns the key (nil when cancelled)
+
+ui.input({
+  title = "New branch", prompt = "Branch name", default = "feature/",
+  validate = function(text) if text:find("%s") then return "no spaces" end end,
+  complete = function(text) return { "feature/a", "feature/b" } end,
+  on_submit = function(text) end,          -- the text, or nil on Esc
+})
+
+ui.form({
+  title = "Settings",
+  fields = {
+    { id = "auto", label = "Autosave", type = "toggle", value = true },
+    { id = "mode", label = "Mode", type = "choice", choices = { "fast", "safe" }, value = "safe" },
+    { id = "retries", label = "Retries", type = "number", value = 3, min = 0, max = 10 },
+    { id = "name", label = "Name" },
+  },
+  on_change = function(id, value) end,
+  on_submit = function(values) end,        -- { auto = true, mode = "safe", ... }
+})
+
+ui.toast({ "saved" }, { level = "ok" })    -- no process: popup.nvim's float.toast
+ui.notice({ "read this" }, { level = "warn", wait = true })
+```
+
+- `confirm`: a choice's key answers at once, `⏎` answers the selected one, `j` `k` move, `Esc` and `q` cancel. A danger dialog is titled in the danger colour and draws the choices that are not the default as danger. The default choice starts selected.
+- `input`: `validate` puts its message under the field as you type and refuses `⏎` while it stands; `⇥` cycles the candidates of `complete`; `secret` masks the text with bullets.
+- `form`: a toggle flips and a choice cycles on `⏎` or `␣`; text and number fields edit in place (`⏎` keeps, `Esc` drops); a number out of range stays in the field with the reason. `^S` submits.
+- Fallbacks: `popup.confirm` for the confirm, `vim.ui.input` (`inputsecret` for a secret) for the input, a `popup.list_menu` of the fields for the form.
 
 ## CLI reference
 

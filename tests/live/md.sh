@@ -3,7 +3,8 @@
 # plugin put on the rtp by hand because the config does not load it yet. Needs bin/opentui-nvim.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
-S=~/.config/nvim/.claude/skills/nvim-create-and-integrate-plugin/scripts
+# NVIM_CONFIG_REPO: the nvim config checkout that has scripts/live_lib.sh (default ~/.config/nvim).
+S=${NVIM_CONFIG_REPO:-$HOME/.config/nvim}/scripts
 LIVE_ISOLATE=""
 # shellcheck source=/dev/null
 source "$S/live_lib.sh"

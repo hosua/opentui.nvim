@@ -6,7 +6,7 @@ text only: you never touch code, tests, tapes or media.
 - The repo's `AGENTS.md` and its current README.
 - `docs/media/CAPTURES.md`: the tester's list of images, what each shows, the keys pressed and the README
   section each belongs in. This is your source for every screenshot and gif you reference.
-- `~/.config/nvim/.claude/skills/nvim-create-and-integrate-plugin/references/readme-template.md`.
+- `.agents/docs/readme-template.md` in the config repo (`${NVIM_CONFIG_REPO:-~/.config/nvim}`).
 
 ## What you write
 

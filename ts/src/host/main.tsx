@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { noRpc, openRpc } from "../lib/rpc.ts";
 import { DEFAULT_THEME, loadThemeFile } from "../lib/theme.ts";
-import type { ListSpec } from "../lib/ui/section_list/model.ts";
+import type { AnySpec } from "./Host.tsx";
 
 export const HOST_HELP = `Usage: opentui-nvim host [options]
 
@@ -68,7 +68,7 @@ export async function runHost(args: string[]): Promise<number> {
         }
       })()
     : undefined;
-  const spec = values.spec ? readJson<ListSpec>(values.spec, "spec") : undefined;
+  const spec = values.spec ? readJson<AnySpec>(values.spec, "spec") : undefined;
 
   if (values.script !== undefined) {
     if (!spec) throw new HostUsage("--script needs --spec");
@@ -92,7 +92,8 @@ export async function runHost(args: string[]): Promise<number> {
   const { HostApp } = await import("./Host.tsx");
   const tc = resolveTruecolor({ saved: loadSettings("opentui-nvim").truecolor, detected: detectTruecolor(process.env) });
   const base = theme ?? { ...DEFAULT_THEME, truecolor: tc };
-  const renderer = await createCliRenderer({ exitOnCtrlC: true, useMouse: true });
+  // Ctrl+C is not in any host legend, so it does nothing (07: unlisted keys do nothing). q/Esc close.
+  const renderer = await createCliRenderer({ exitOnCtrlC: false, useMouse: true });
   const code = 0;
   const done = new Promise<void>((resolve) => renderer.once("destroy", () => resolve()));
   const exit = async (reason: string) => {

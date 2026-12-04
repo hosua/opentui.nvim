@@ -1,0 +1,134 @@
+--- `require("opentui.ui").features`: what this copy of opentui.nvim can do, as plain booleans, so a
+--- plugin can feature-detect instead of probing the validator (which raises on an unknown field):
+---
+---   local ui = require "opentui.ui"
+---   if ui.features.esc then spec.esc = "close" end
+---   if ui.features.app then ui.app { … } else fallback() end
+---
+--- A flag is true when the field or function exists and works in this copy. A flag that is false
+--- is a field the design names (03-lua-api.md) that is not built yet; setting it raises
+--- "unknown field". `tests/spec/features_spec.lua` checks every flag against the validators, so a
+--- flag cannot drift from the code.
+local M = {}
+
+--- Static flags, grouped as the docs name them.
+M.table = {
+  -- windows: `ui.<name>` exists
+  list = true,
+  table = true,
+  tree = true,
+  tabs = true,
+  preview = true,
+  confirm = true,
+  input = true,
+  form = true,
+  app = true,
+  toast = true,
+  notice = true,
+
+  -- fields of list, table, tree and tabs
+  intro = true, -- list: a foldable help section
+  columns = true, -- list: one or two columns
+  multi = true, -- list: marks with ␣
+  search = true, -- `/`, `n`, `N`
+  start = true, -- list: the row the cursor begins on
+  esc = true, -- esc = "close"
+  modal = true,
+  size = true, -- width and height
+  renderer = true, -- "auto" | "opentui" | "popup"
+  preview_pane = true, -- preview = { position, size, on_preview } on a list, table or tree
+  on_expand = true, -- tree: lazy nodes
+  sort = true, -- table: `s`
+
+  -- keys = { { key, desc, action, … } }
+  key_priority = true,
+  key_danger = true, -- the key asks first
+  key_confirm = true, -- confirm = false skips it
+  key_when = false, -- when = "<row kind>": not built
+
+  -- dialogs
+  confirm_sync = true, -- ui.confirm.sync: redraws and answers keys while it waits
+  confirm_danger = true,
+  input_secret = true,
+  input_validate = true,
+  input_complete = true,
+  form_number = true,
+  form_choice = true,
+  form_toggle = true,
+
+  -- messages
+  toast_on_close = true,
+  notice_wait = true,
+  notice_on_close = true,
+
+  -- apps
+  app_handlers = true,
+  app_emit = true, -- h:emit(name, payload)
+  app_resize = true, -- the app may ask for a size
+  app_log = true, -- the app's log lines and :OpenTUI log
+
+  -- the handle
+  busy = true, -- h:busy / h:idle
+  select = true, -- h:select(id)
+  select_tab = true,
+}
+
+--- Does the installed popup.nvim's `float.toast` take `close_on_activity`? (popup.nvim b28266f.)
+--- Looked up once, on first use, by reading the function's own source file.
+--- @return boolean
+local function toast_close_on_activity()
+  local ok, float = pcall(require, "popup.float")
+  if not ok or type(float.toast) ~= "function" then
+    return false
+  end
+  local src = debug.getinfo(float.toast, "S").source
+  if src:sub(1, 1) ~= "@" then
+    return false
+  end
+  local fh = io.open(src:sub(2), "r")
+  if not fh then
+    return false
+  end
+  local text = fh:read "*a"
+  fh:close()
+  return text:find("close_on_activity", 1, true) ~= nil
+end
+
+local lazy = { toast_close_on_activity = toast_close_on_activity }
+local cache = {}
+
+--- The table plugins read. It is a read-only proxy (`pairs` does not list it: use `list()`); the
+--- one flag that depends on what is installed next to this plugin (`toast_close_on_activity`) is
+--- looked up on first use.
+M.features = setmetatable({}, {
+  __index = function(_, name)
+    local v = M.table[name]
+    if v ~= nil then
+      return v
+    end
+    local fn = lazy[name]
+    if not fn then
+      -- an unknown name is not a feature of this copy
+      return false
+    end
+    if cache[name] == nil then
+      cache[name] = fn()
+    end
+    return cache[name]
+  end,
+  __newindex = function()
+    error("opentui.ui.features is read only", 2)
+  end,
+})
+
+--- Every flag with its value, as a plain table (for a health check or a bug report).
+--- @return table<string, boolean>
+function M.list()
+  local all = vim.deepcopy(M.table)
+  for name in pairs(lazy) do
+    all[name] = M.features[name]
+  end
+  return all
+end
+
+return M

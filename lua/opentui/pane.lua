@@ -39,7 +39,7 @@ end
 -- rows: table
 --------------------------------------------------------------------------------------------
 
-local COLUMN = { id = true, title = true, width = true, align = true, sort = true }
+local COLUMN = { id = true, title = true, width = true, align = true, sort = true, fill = true }
 local TROW = {
   id = true,
   cells = true,
@@ -76,7 +76,7 @@ local function normalize_columns(cols, path)
   if #cols == 0 then
     fail(path, "expected a non-empty list, got an empty one")
   end
-  local out, seen = {}, {}
+  local out, seen, filled = {}, {}, nil
   for i, c in ipairs(cols) do
     local p = ("%s[%d]"):format(path, i)
     if type(c) ~= "table" then
@@ -100,7 +100,17 @@ local function normalize_columns(cols, path)
       width = c.width,
       align = c.align,
       sort = u.optional_bool(c.sort, p .. ".sort"),
+      fill = u.optional_bool(c.fill, p .. ".fill"),
     }
+    if out[i].fill then
+      if filled then
+        fail(p .. ".fill", ("only one column may fill the width (columns[%d] already does)"):format(filled))
+      end
+      if c.width ~= nil then
+        fail(p .. ".fill", "a column with a fixed width cannot also fill the rest")
+      end
+      filled = i
+    end
   end
   return out
 end
@@ -1306,7 +1316,7 @@ local function estimate_body(body)
           cw = math.max(cw, wid(r.cells[c.id]))
         end
       end
-      total = total + math.min(cw, 40)
+      total = total + math.min(cw, c.fill and 120 or 40)
     end
     w = math.max(w, total + 2 * (n - 1) + 2)
     h = (body.rows == "loading" and 1 or math.max(1, #body.rows)) + 1 + 2

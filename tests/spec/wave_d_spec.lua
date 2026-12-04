@@ -59,3 +59,45 @@ describe("select_desc: what ⏎ does", function()
     eq(true, ui.features.select_desc)
   end)
 end)
+
+describe("table column fill", function()
+  local function tbl(cols)
+    return {
+      id = "t",
+      columns = cols,
+      rows = { { id = "1", cells = { a = "x", b = "y" } } },
+    }
+  end
+
+  it("is accepted, sent, and valid against the schema", function()
+    local n = pane.normalize("table", tbl { { id = "a", title = "A" }, { id = "b", title = "B", fill = true } })
+    eq(true, n.columns[2].fill)
+    local w = pane.wire(n)
+    eq(true, w.columns[2].fill)
+    valid("table", w)
+  end)
+
+  it("raises with the path when two columns fill or a fixed width fills", function()
+    local _, e1 =
+      pane.check("table", tbl { { id = "a", title = "A", fill = true }, { id = "b", title = "B", fill = true } })
+    ok(e1:find("columns[2].fill: only one column may fill", 1, true) == 1, e1)
+    local _, e2 =
+      pane.check("table", tbl { { id = "a", title = "A", fill = true, width = 10 }, { id = "b", title = "B" } })
+    ok(e2:find("columns[1].fill: a column with a fixed width", 1, true) == 1, e2)
+    local _, e3 = pane.check("table", tbl { { id = "a", title = "A", fill = "yes" }, { id = "b", title = "B" } })
+    ok(e3:find("columns[1].fill: expected boolean", 1, true) == 1, e3)
+  end)
+
+  it("the window estimate lets the fill column be wide", function()
+    local long = string.rep("x", 90)
+    local n = pane.normalize("table", {
+      id = "t",
+      columns = { { id = "a", title = "A" }, { id = "b", title = "B", fill = true } },
+      rows = { { id = "1", cells = { a = "x", b = long } } },
+    })
+    local w = pane.estimate(n)
+    ok(w > 90, tostring(w))
+    n.columns[2].fill = nil
+    ok(pane.estimate(n) < w)
+  end)
+end)

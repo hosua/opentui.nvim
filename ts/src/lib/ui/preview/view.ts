@@ -4,7 +4,7 @@
 import { clip, fit, type Row, width } from "../../rows.ts";
 import type { Theme } from "../../theme.ts";
 import { highlight } from "./highlight.ts";
-import { bodyHeight, cleanLine, type PreviewContent, type PvState } from "./model.ts";
+import { bodyHeight, cleanLine, type PreviewContent, type PvState, titleOf } from "./model.ts";
 
 const bgOf = (t: Theme) => (t.transparent ? undefined : t.tokens.bg);
 
@@ -26,7 +26,7 @@ function note(text: string, fg: string, w: number, bg: string | undefined): Row 
 /** The pane's header: what the preview is of. Only drawn for a pane beside the list. */
 export function headerRow(pv: PvState, w: number, t: Theme): Row {
   const k = t.tokens;
-  const title = pv.content?.title ?? pv.row ?? "Preview";
+  const title = titleOf(pv);
   return fit([{ t: ` ${clip(title, Math.max(1, w - 2))}`, fg: k.section, bold: true }], w, bgOf(t));
 }
 
@@ -61,7 +61,7 @@ export function paneRows(pv: PvState, pane: { size: { w: number; h: number }; po
 /** The divider row of a bottom pane: a rule with the title in it. */
 export function dividerRow(pv: PvState, w: number, t: Theme): Row {
   const k = t.tokens;
-  const title = pv.content?.title ?? pv.row ?? "Preview";
+  const title = titleOf(pv);
   const label = ` ${clip(title, Math.max(1, w - 6))} `;
   return fit(
     [

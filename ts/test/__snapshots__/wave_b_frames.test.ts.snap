@@ -170,7 +170,7 @@ exports[`tabs frames the cleanup tab: a tree with a pane below 1`] = `
 
 exports[`preview frames the cursor on a row asks for its preview after the debounce, once 1`] = `
 "╭─────────────────────────────────────────── Demo list ────────────────────────────────────────────╮
-│▾ How to read this window                            │ wt                                         │
+│▾ How to read this window                            │ working tree                               │
 │  Move with j/k, fold with enter.                    │  Loading…                                  │
 │  Mark rows with space, search with /.               │                                            │
 │                                                     │                                            │

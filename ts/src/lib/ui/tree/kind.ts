@@ -32,4 +32,5 @@ export const treeKind: Kind<TreeState> = {
   capturing: (s) => s.nav.searching,
   row: (s) => s.cursor,
   pending: () => undefined,
+  label: (s) => stops(s).find((n) => n.node.id === s.cursor)?.node.label,
 };

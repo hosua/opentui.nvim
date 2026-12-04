@@ -40,6 +40,13 @@ M.table = {
   preview_pane = true, -- preview = { position, size, on_preview } on a list, table or tree
   on_expand = true, -- tree: lazy nodes
   sort = true, -- table: `s`
+  table_fill = true, -- table: a column with fill = true takes the width the others leave
+  preview_title = true, -- the pane is titled with the row's label, not its id
+  preview_yields = true, -- the pane gives way when the list would shrink below its content (56 cells at most)
+  search_reveal = true, -- / n N jump into folded sections and open them
+  legend_select_desc = true, -- no `⏎ select` in the legend where ⏎ does nothing
+  confirm_key_case = true, -- ui.confirm rows show Y/N as written
+  danger_hue = true, -- the contrast guard keeps a danger title red; dim and disabled rows reach 4.5:1
 
   -- keys = { { key, desc, action, … } }
   key_priority = true,

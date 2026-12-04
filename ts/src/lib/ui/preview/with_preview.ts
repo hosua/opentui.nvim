@@ -20,7 +20,7 @@ export interface PvComposite<S> {
 const PREVIEW_LEGEND: PriorityItem = { key: "p", desc: "preview", priority: 3 };
 const SCROLL_LEGEND: PriorityItem = { key: "<C-f>/<C-b>", desc: "scroll preview", priority: 5 };
 
-export const shown = (pv: PvState, size: Size): boolean => pv.visible && fits(pv.spec, size);
+export const shown = (pv: PvState, size: Size): boolean => pv.visible && fits(pv.spec, size, pv.want);
 
 export function withPreview<S>(inner: Kind<S>): Kind<PvComposite<S>> {
   /** Tell the body how much room it has now (the pane may have appeared or gone). */
@@ -32,6 +32,9 @@ export function withPreview<S>(inner: Kind<S>): Kind<PvComposite<S>> {
   /** The row under the cursor changed? Then the pane wants a new preview. */
   const settle = (c: PvComposite<S>): PvComposite<S> => {
     const row = inner.row(c.s);
+    const label = inner.label?.(c.s);
+    const want = inner.natural?.(c.s);
+    if (label !== c.pv.label || want !== c.pv.want) c = { ...c, pv: { ...c.pv, label, want } };
     if (row === c.pv.row) return c;
     const pending = row !== undefined && shown(c.pv, c.size) ? row : undefined;
     return { ...c, pv: { ...c.pv, row, scroll: 0, pending } };
@@ -40,7 +43,7 @@ export function withPreview<S>(inner: Kind<S>): Kind<PvComposite<S>> {
   const toggle = (c: PvComposite<S>): PvComposite<S> => {
     const visible = !c.pv.visible;
     const row = c.pv.row;
-    const want = visible && fits(c.pv.spec, c.size) && row !== undefined && c.pv.content?.row !== row;
+    const want = visible && fits(c.pv.spec, c.size, c.pv.want) && row !== undefined && c.pv.content?.row !== row;
     return resize({ ...c, pv: { ...c.pv, visible, pending: want ? row : undefined } });
   };
 
@@ -73,9 +76,12 @@ export function withPreview<S>(inner: Kind<S>): Kind<PvComposite<S>> {
   return {
     init(spec: { preview?: PreviewSpec }, size) {
       const pv = initPv(spec.preview ?? {});
-      const s = inner.init(spec as never, layout(pv, size).inner);
+      // the body's natural width is known before its size: ask a body of the full width first
+      const first = inner.init(spec as never, size);
+      const pv0 = { ...pv, label: inner.label?.(first), want: inner.natural?.(first) };
+      const s = inner.init(spec as never, layout(pv0, size).inner);
       const row = inner.row(s);
-      const c: PvComposite<S> = { s, size, pv: { ...pv, row } };
+      const c: PvComposite<S> = { s, size, pv: { ...pv0, row } };
       return shown(c.pv, size) && row !== undefined ? { ...c, pv: { ...c.pv, pending: row } } : c;
     },
     reduce(c, a: Action): Reduced<PvComposite<S>> {
@@ -93,7 +99,7 @@ export function withPreview<S>(inner: Kind<S>): Kind<PvComposite<S>> {
       if (a.type === "key" && !inner.capturing(c.s)) {
         const key = (a as { key: string }).key;
         // `p` is in the legend only where the pane fits, so it does nothing where it does not.
-        if (key === "p" && fits(c.pv.spec, c.size)) return { state: toggle(c), effects: [] };
+        if (key === "p" && fits(c.pv.spec, c.size, c.pv.want)) return { state: toggle(c), effects: [] };
         if (key === "C-f" || key === "C-b") return { state: scrolled(c, key === "C-f" ? 1 : -1), effects: [] };
       }
       const r = inner.reduce(c.s, a);
@@ -115,7 +121,7 @@ export function withPreview<S>(inner: Kind<S>): Kind<PvComposite<S>> {
     },
     legend(c) {
       const base = inner.legend(c.s);
-      if (inner.capturing(c.s) || !fits(c.pv.spec, c.size)) return base;
+      if (inner.capturing(c.s) || !fits(c.pv.spec, c.size, c.pv.want)) return base;
       return beforeQuit(base, PREVIEW_LEGEND, ...(c.pv.visible ? [SCROLL_LEGEND] : []));
     },
     capturing: (c) => inner.capturing(c.s),

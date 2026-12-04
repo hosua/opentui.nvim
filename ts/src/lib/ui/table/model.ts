@@ -14,6 +14,8 @@ export interface ColumnSpec {
   align?: "left" | "right" | "center";
   /** False keeps the column out of the `s` cycle. */
   sort?: boolean;
+  /** Takes the width the other columns leave, however wide the window is (one column per table). */
+  fill?: boolean;
 }
 export interface TableRow {
   id: string;

@@ -248,8 +248,10 @@ end
 --- The app (or any window) changed its title.
 function Session:on_title(p)
   self.norm.title = p.text
+  -- `danger` absent means the normal title: an app that stops warning just sets a plain title
+  self.norm.danger = p.danger == true
   if self.term and self.term.set_title then
-    self.term.set_title(p.text)
+    self.term.set_title(p.text, self.norm.danger)
   end
 end
 

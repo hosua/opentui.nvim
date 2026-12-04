@@ -54,13 +54,15 @@ export interface AppContextValue {
   focused: boolean;
   /** The title shown in the float's top border. */
   title: string;
+  /** The title is drawn in the danger colour (a destructive screen). */
+  titleDanger?: boolean;
   /** The loading line Lua set with `h:busy(text)`, if any. */
   busy?: string;
   bus: AppBus;
   /** Call a handler Lua declared. Rejects with Lua's reason when it is unknown or throws. */
   call(handler: string, payload?: unknown, timeoutMs?: number): Promise<unknown>;
-  /** Change the float's title. */
-  setTitle(text: string): void;
+  /** Change the float's title; `danger` draws it in the danger colour until the next call. */
+  setTitle(text: string, opts?: { danger?: boolean }): void;
   /** Ask for another inner size; resolves to the size Lua granted (clamped to the screen). */
   resize(width: number, height: number): Promise<{ width: number; height: number }>;
   /** A line for the log file and `:OpenTUI log`. */
@@ -139,7 +141,7 @@ export interface AppWindowProps {
 export function AppWindow(p: AppWindowProps) {
   const a = useApp();
   return (
-    <Window title={a.title} theme={a.theme} size={a.size} rpc={a.rpc} legend={p.legend} min={p.min}>
+    <Window title={a.title} danger={a.titleDanger} theme={a.theme} size={a.size} rpc={a.rpc} legend={p.legend} min={p.min}>
       {(inner) => {
         if (a.busy === undefined) return p.children(inner);
         const room = { w: inner.w, h: Math.max(1, inner.h - 1) };
@@ -159,7 +161,7 @@ export function AppWindow(p: AppWindowProps) {
 }
 
 /** Stable helpers for a context built from an Rpc (used by the host). */
-export function useRpcHelpers(rpc: Rpc, setTitle: (t: string) => void, close: (r?: string) => void) {
+export function useRpcHelpers(rpc: Rpc, setTitle: (t: string, danger: boolean) => void, close: (r?: string) => void) {
   const call = useCallback(
     async (handler: string, payload?: unknown, timeoutMs?: number) => {
       const r = (await rpc.request("call", { handler, payload }, timeoutMs)) as { ok?: boolean; result?: unknown; error?: string } | null;
@@ -182,9 +184,10 @@ export function useRpcHelpers(rpc: Rpc, setTitle: (t: string) => void, close: (r
   );
   const log = useCallback((level: LogLevel, message: string) => rpc.notify("log", { level, message }), [rpc]);
   const title = useCallback(
-    (text: string) => {
-      setTitle(text);
-      rpc.notify("title", { text });
+    (text: string, opts?: { danger?: boolean }) => {
+      const danger = opts?.danger === true;
+      setTitle(text, danger);
+      rpc.notify("title", danger ? { text, danger } : { text });
     },
     [rpc, setTitle],
   );

@@ -75,6 +75,7 @@ M.table = {
   app_handlers = true,
   app_emit = true, -- h:emit(name, payload)
   app_resize = true, -- the app may ask for a size
+  app_danger_title = true, -- h:set_title(text, { danger = true }), and an app's setTitle(text, { danger })
   app_log = true, -- the app's log lines and :OpenTUI log
 
   -- the handle

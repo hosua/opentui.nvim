@@ -353,3 +353,132 @@ describe("app host (standalone)", () => {
     expect(f).toContain("not running inside Neovim");
   });
 });
+
+// ---- a dynamic danger title (wave D) ----
+import { AppWindow, useApp, useAppKeys } from "../src/lib/app.tsx";
+
+const Danger = () => {
+  const app = useApp();
+  const legend = useAppKeys([
+    { key: "d", desc: "danger", run: () => app.setTitle("Delete everything?", { danger: true }) },
+    { key: "n", desc: "normal", run: () => app.setTitle("Safe") },
+  ]);
+  return <AppWindow legend={legend}>{() => <text>body</text>}</AppWindow>;
+};
+const dangerApp = () => <Danger />;
+const Probe = () => {
+  const app = useApp();
+  return <text>{`title=${app.title} danger=${app.titleDanger ? "yes" : "no"}`}</text>;
+};
+const probeApp = () => <Probe />;
+
+describe("an app's danger title", () => {
+  /** The foreground of the first cell of `word` on the top border row of the frame. */
+  const titleFg = (setup: Awaited<ReturnType<typeof testRender>>, word: string) => {
+    const spans = setup.captureSpans();
+    const top = spans.lines[0];
+    const span = top?.spans.find((s) => s.text.includes(word));
+    return span
+      ? `#${[span.fg.r, span.fg.g, span.fg.b]
+          .map((v) =>
+            Math.round(v * 255)
+              .toString(16)
+              .padStart(2, "0"),
+          )
+          .join("")}`
+      : undefined;
+  };
+
+  test("setTitle(text, { danger }) tells Lua, and a plain setTitle clears it", async () => {
+    const f = fakeRpc();
+    const setup = await testRender(
+      <AppHost rpc={f.rpc} main={dangerApp} args={{}} title="Start" theme={theme} size={{ w: 40, h: 8 }} onExit={() => {}} />,
+      {
+        width: 40,
+        height: 8,
+      },
+    );
+    open = setup;
+    await act(async () => {
+      await setup.renderOnce();
+    });
+    await act(async () => {
+      setup.mockInput.pressKey("d");
+    });
+    expect(f.notes.filter((n) => n.name === "title").at(-1)).toEqual({
+      name: "title",
+      payload: { text: "Delete everything?", danger: true },
+    });
+    await act(async () => {
+      setup.mockInput.pressKey("n");
+    });
+    expect(f.notes.filter((n) => n.name === "title").at(-1)).toEqual({ name: "title", payload: { text: "Safe" } });
+  });
+
+  test("a patch with `danger` from Lua turns the title on and off (standalone chrome shows it)", async () => {
+    const f = fakeRpc();
+    const setup = await testRender(
+      <AppHost rpc={noRpc()} main={dangerApp} args={{}} title="Start" theme={theme} size={{ w: 40, h: 8 }} onExit={() => {}} />,
+      {
+        width: 40,
+        height: 8,
+      },
+    );
+    open = setup;
+    const settle = async () => {
+      await act(async () => {
+        await setup.renderOnce();
+      });
+      await act(async () => {
+        await setup.renderOnce();
+      });
+    };
+    await settle();
+    const calm = titleFg(setup, "Start");
+    await act(async () => {
+      setup.mockInput.pressKey("d");
+    });
+    await settle();
+    const alarm = titleFg(setup, "Delete");
+    expect(alarm).toBe(theme.tokens.danger);
+    expect(calm).not.toBe(alarm);
+    await act(async () => {
+      setup.mockInput.pressKey("n");
+    });
+    await settle();
+    expect(titleFg(setup, "Safe")).toBe(calm);
+    expect(f.notes).toEqual([]);
+  });
+
+  test("the live host applies a `danger` patch op and keeps the title", async () => {
+    const f = fakeRpc();
+    const setup = await testRender(<AppHost rpc={f.rpc} main={probeApp} theme={theme} size={{ w: 50, h: 4 }} onExit={() => {}} />, {
+      width: 50,
+      height: 4,
+    });
+    open = setup;
+    const frame = async () => {
+      await act(async () => {
+        await setup.renderOnce();
+      });
+      return setup.captureCharFrame();
+    };
+    await act(async () => {
+      f.send("mount", { spec: { kind: "app", id: "p", title: "Probe", entry: "/x.tsx", args: {} }, theme: { tokens: theme.tokens } });
+    });
+    expect(await frame()).toContain("title=Probe danger=no");
+    await act(async () => {
+      f.send("patch", {
+        ops: [
+          { path: "title", value: "Careful" },
+          { path: "danger", value: true },
+        ],
+      });
+    });
+    expect(await frame()).toContain("title=Careful danger=yes");
+    await act(async () => {
+      f.send("patch", { ops: [{ path: "danger", value: false }] });
+    });
+    expect(await frame()).toContain("title=Careful danger=no");
+  });
+});

@@ -725,6 +725,32 @@
    }
   },
   {
+   "name": "title with danger",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "title",
+    "payload": {
+     "text": "Discard 3 hunks?",
+     "danger": true
+    }
+   }
+  },
+  {
+   "name": "title danger must be a boolean",
+   "valid": false,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "title",
+    "payload": {
+     "text": "Discard",
+     "danger": "yes"
+    }
+   }
+  },
+  {
    "name": "title without text",
    "valid": false,
    "message": {

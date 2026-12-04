@@ -606,6 +606,9 @@
       "properties": {
         "text": {
           "type": "string"
+        },
+        "danger": {
+          "type": "boolean"
         }
       }
     },

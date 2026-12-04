@@ -1,7 +1,7 @@
 """Reads `tmux capture-pane -p -e` text, rebuilds the colour of every cell, and checks contrast.
 
 Usage: python3 -I cells.py <default-bg r,g,b> < capture   (prints the lowest contrast per class,
-exit 1 when a class of the float is below 4.5). Used by tests/live/ui_demo.sh.
+exit 1 when a class of the float is below 4.5). Used by tests/live/ui_demo.sh and ui_dialogs.sh.
 """
 import re, sys, json
 def lum(c):
@@ -50,7 +50,7 @@ def check(text, default_bg):
     worst = {"body": (99, None), "legend": (99, None)}
     for r in rows:
         line = "".join(c[0] for c in r)
-        legend = "\u2570" in line and "close" in line
+        legend = "\u2570" in line and ("close" in line or "cancel" in line)
         if "\u2502" not in line and not legend:
             continue
         for ch, fg, bg, _b, rev in r:

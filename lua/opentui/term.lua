@@ -123,7 +123,7 @@ end
 --- @field stop fun() stop the job
 --- @field close_float fun() close the float (safe to call twice)
 
---- @param opts { args: string[], title: string, legend: table[]|nil, width: number|nil, height: number|nil, env: table<string,string>|nil, on_exit: fun(code: integer, tail: string[])|nil }
+--- @param opts { args: string[], title: string, danger: boolean|nil, legend: table[]|nil, width: number|nil, height: number|nil, env: table<string,string>|nil, on_exit: fun(code: integer, tail: string[])|nil }
 --- @return PopupFloat|nil nil when popup.nvim is too old (the user was told why)
 --- @return OpenTUITerm|nil
 function M.open(opts)
@@ -169,6 +169,8 @@ function M.open(opts)
     filetype = "opentui",
     zindex = 60,
     wo = { winfixbuf = true },
+    -- A confirm that destroys something is titled in the danger colour, as popup.confirm does.
+    winhl = opts.danger and (require("popup.highlights").WINHL .. ",FloatTitle:PopupError") or nil,
   }
   --- Re-lay-out the window and its footer for the current legend and screen size.
   local function refresh()

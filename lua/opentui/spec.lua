@@ -491,4 +491,16 @@ function M.estimate(norm)
   return w + 2, h + 2
 end
 
+--- The validation helpers, for the specs of the other window kinds (opentui.dialog).
+M.util = {
+  fail = fail,
+  typename = typename,
+  expect_string = expect_string,
+  optional_string = optional_string,
+  optional_bool = optional_bool,
+  reject_unknown = reject_unknown,
+  expect_list = expect_list,
+  callback = callback,
+}
+
 return M

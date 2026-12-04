@@ -12,11 +12,12 @@ without asking the user, so PASS means you ran every check below and saw it
 green, not that the code looks right. You never fix feature code or unit tests yourself:
 you report the failure, where it is, and the fix you would make.
 
-`S=~/.config/nvim/scripts`
+`C=${NVIM_CONFIG_REPO:-$HOME/.config/nvim}` (set `NVIM_CONFIG_REPO` to the checkout that has the new workflow),
+`S=$C/scripts`. Documents named `.agents/docs/...` are read from `$C`.
 
 ## Shared dependencies (both agents)
 
-- Layout follows nvim-lua/nvim-lua-plugin-template (`~/.claude/rules/common/nvim-plugin-template.md`). A plugin that drifts gets a `refactor/template-layout` PR with no behaviour change.
+- Layout follows nvim-lua/nvim-lua-plugin-template (`.agents/docs/nvim-plugin-template.md`). A plugin that drifts gets a `refactor/template-layout` PR with no behaviour change.
 - Use plenary.nvim (`plenary.path`, `plenary.job`, `plenary.async`, `plenary.scandir`, `plenary.busted`) wherever it covers the job, and declare it in the lazy spec `dependencies`.
 - Every float, popup and key-legend list comes from `popup.nvim` (`~/dev/hosua/nvim/submodules/popup.nvim`). Never copy window or legend code into a plugin. Tester: FAIL a branch that does.
 - CI runs locally: `scripts/gates.sh <repo>` is the CI run, hermetic (empty `XDG_*` dirs, no user config). GitHub Actions workflows stay in `.github/workflows/` but every job has `if: vars.CI_ENABLED == 'true'`, so they skip unless that repo variable is set (`gh variable set CI_ENABLED --body true -R hosua/<repo>`). Never wait on `gh pr checks`. Keep the `if:` on every new job.

@@ -1,0 +1,156 @@
+// Confirm: the reducer (choice keys, ⏎ on the selection, moves, cancel) and its legend.
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { Row } from "../src/lib/rows.ts";
+import { contrast, loadThemeFile } from "../src/lib/theme.ts";
+import { type ConfirmSpec, initState, isDanger, legendOf, reduce } from "../src/lib/ui/confirm/model.ts";
+import { render } from "../src/lib/ui/confirm/view.ts";
+import { chrome } from "../src/lib/ui/window_view.ts";
+
+const spec = JSON.parse(readFileSync(join(import.meta.dir, "fixtures/confirm_danger.json"), "utf8")) as ConfirmSpec;
+const press = (keys: string[], from = initState(spec)) => {
+  let state = from;
+  const effects: unknown[] = [];
+  for (const key of keys) {
+    const r = reduce(state, { type: "key", key });
+    state = r.state;
+    effects.push(...r.effects);
+  }
+  return { state, effects };
+};
+const choice = (value: string) => ({ type: "event" as const, event: { action: "choice", value } });
+
+describe("confirm reducer", () => {
+  test("starts on the default choice", () => {
+    expect(initState(spec).cursor).toBe(1);
+    expect(
+      initState({
+        ...spec,
+        choices: [
+          { key: "a", label: "a" },
+          { key: "b", label: "b" },
+        ],
+      }).cursor,
+    ).toBe(0);
+  });
+
+  test("a choice's own key answers at once, whatever is selected", () => {
+    expect(press(["y"]).effects).toEqual([choice("y")]);
+    expect(press(["n"]).effects).toEqual([choice("n")]);
+  });
+
+  test("⏎ answers with the selected choice; j/k move and clamp", () => {
+    expect(press(["return"]).effects).toEqual([choice("n")]);
+    const up = press(["k", "k"]);
+    expect(up.state.cursor).toBe(0);
+    expect(up.effects).toEqual([]);
+    expect(press(["k", "return"]).effects).toEqual([choice("y")]);
+    expect(press(["j", "j", "j"]).state.cursor).toBe(1);
+  });
+
+  test("Esc and q cancel; a choice bound to q wins over cancel", () => {
+    expect(press(["escape"]).effects).toEqual([{ type: "quit" }]);
+    expect(press(["q"]).effects).toEqual([{ type: "quit" }]);
+    const withQ: ConfirmSpec = {
+      ...spec,
+      choices: [
+        { key: "q", label: "quit now" },
+        { key: "n", label: "stay", default: true },
+      ],
+    };
+    expect(press(["q"], initState(withQ)).effects).toEqual([choice("q")]);
+    expect(legendOf(withQ).at(-1)).toEqual({ key: "esc", desc: "cancel", priority: 0 });
+  });
+
+  test("other keys do nothing", () => {
+    const r = press(["x", "z", "C-d"]);
+    expect(r.effects).toEqual([]);
+    expect(r.state).toEqual(initState(spec));
+  });
+
+  test("a click moves the selection, a second click on it answers", () => {
+    const a = reduce(initState(spec), { type: "click", index: 0 });
+    expect(a.state.cursor).toBe(0);
+    expect(a.effects).toEqual([]);
+    expect(reduce(a.state, { type: "click", index: 0, select: true }).effects).toEqual([choice("y")]);
+  });
+});
+
+describe("confirm danger", () => {
+  test("in a danger dialog the choices that are not the default are danger", () => {
+    expect(spec.choices.map((c) => isDanger(spec, c))).toEqual([true, false]);
+    expect(isDanger({ ...spec, danger: false }, spec.choices[0] as never)).toBe(false);
+  });
+
+  test("an explicit danger flag on any choice replaces the guess", () => {
+    const s: ConfirmSpec = {
+      ...spec,
+      choices: [
+        { key: "y", label: "yes", danger: false },
+        { key: "n", label: "no", danger: true },
+      ],
+    };
+    expect(s.choices.map((c) => isDanger(s, c))).toEqual([false, true]);
+  });
+});
+
+describe("confirm legend", () => {
+  test("lists every choice, then move, enter, and cancel last (never dropped)", () => {
+    expect(legendOf(spec)).toEqual([
+      { key: "y", desc: "discard", priority: 1 },
+      { key: "n", desc: "keep", priority: 1 },
+      { key: "j/k", desc: "move", priority: 3 },
+      { key: "enter", desc: "select", priority: 2 },
+      { key: "esc/q", desc: "cancel", priority: 0 },
+    ]);
+  });
+
+  test("every legend key is bound", () => {
+    const both = [initState(spec), { ...initState(spec), cursor: 0 }];
+    for (const k of ["y", "n", "j", "k", "return", "escape", "q"]) {
+      const did = both.some((st) => {
+        const r = reduce(st, { type: "key", key: k });
+        return r.effects.length > 0 || r.state.cursor !== st.cursor;
+      });
+      expect(did).toBe(true);
+    }
+  });
+});
+
+describe("confirm colours", () => {
+  const theme = loadThemeFile(join(import.meta.dir, "fixtures/theme_pinned.json"));
+  const rowOf = (st: ReturnType<typeof initState>, label: string) => {
+    const v = render(st, { w: 40, h: 12 }, theme);
+    return v.rows.find((r) =>
+      r
+        .map((s) => s.t)
+        .join("")
+        .includes(label),
+    ) as Row;
+  };
+  const segOf = (r: Row, text: string) => r.find((s) => s.t.includes(text)) as Row[number];
+
+  test("the selected choice is a band; the other is not", () => {
+    const st = initState(spec);
+    expect(rowOf(st, "keep").every((s) => s.bg === theme.tokens.select_bg)).toBe(true);
+    expect(rowOf(st, "discard").some((s) => s.bg === theme.tokens.select_bg)).toBe(false);
+  });
+
+  test("the destructive choice is drawn in the danger token, and keeps it on the band only where it reads", () => {
+    const st = initState(spec);
+    expect(segOf(rowOf(st, "discard"), "discard").fg).toBe(theme.tokens.danger);
+    const on = reduce(st, { type: "key", key: "k" }).state;
+    const fg = segOf(rowOf(on, "discard"), "discard").fg;
+    const reads = contrast(theme.tokens.danger, theme.tokens.select_bg) >= theme.minContrast;
+    expect(fg).toBe(reads ? theme.tokens.danger : theme.tokens.select_fg);
+    expect(contrast(fg as string, theme.tokens.select_bg)).toBeGreaterThanOrEqual(theme.minContrast);
+  });
+
+  test("the title of a danger dialog is drawn in the danger token by the window's own chrome", () => {
+    const top = chrome([], { w: 30, h: 3, title: "Discard", legend: [], theme, danger: true })[0] as Row;
+    expect(top.find((s) => s.t.includes("Discard"))?.fg).toBe(theme.tokens.danger);
+    const calm = chrome([], { w: 30, h: 3, title: "Discard", legend: [], theme })[0] as Row;
+    expect(calm.find((s) => s.t.includes("Discard"))?.fg).toBe(theme.tokens.title);
+  });
+});

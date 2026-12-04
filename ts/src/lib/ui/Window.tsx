@@ -11,6 +11,8 @@ import { Line, TooSmall } from "../ui.tsx";
 import { chrome } from "./window_view.ts";
 
 export const MIN_SIZE = { w: 28, h: 6 };
+/** A dialog is a few rows: confirm, input and form ask for less room than a list. */
+export const DIALOG_MIN_SIZE = { w: 20, h: 3 };
 
 export interface WindowProps {
   title: string;
@@ -19,6 +21,10 @@ export interface WindowProps {
   rpc: Rpc;
   /** The legend of the current mode; published whenever it changes. */
   legend: readonly PriorityItem[];
+  /** The smallest size worth drawing; below it the window asks for more room. Default MIN_SIZE. */
+  min?: { w: number; h: number };
+  /** The title in the danger colour (a confirm that destroys something). */
+  danger?: boolean;
   /** Draws the border, title and legend itself. Default: when not inside Neovim. */
   chrome?: boolean;
   children: (inner: { w: number; h: number }) => ReactNode;
@@ -48,17 +54,18 @@ export function Window(p: WindowProps) {
   }, [key, p.rpc]);
 
   const tc = p.theme.truecolor;
-  if (p.size.w < MIN_SIZE.w || p.size.h < MIN_SIZE.h) {
+  const min = p.min ?? MIN_SIZE;
+  if (p.size.w < min.w || p.size.h < min.h) {
     return (
       <ThemeProvider theme={p.theme}>
-        <TooSmall size={p.size} min={MIN_SIZE} tc={tc} />
+        <TooSmall size={p.size} min={min} tc={tc} />
       </ThemeProvider>
     );
   }
   const inner = own ? { w: p.size.w - 2, h: p.size.h - 2 } : p.size;
   if (!own) return <ThemeProvider theme={p.theme}>{p.children(inner)}</ThemeProvider>;
   // Standalone: the chrome is rows, so the body is drawn by the caller between the border rows.
-  const top = chrome([], { w: p.size.w, h: p.size.h, title: p.title, legend: p.legend, theme: p.theme });
+  const top = chrome([], { w: p.size.w, h: p.size.h, title: p.title, legend: p.legend, theme: p.theme, danger: p.danger });
   const bottom = top[top.length - 1] as Row;
   const bg = p.theme.transparent ? undefined : p.theme.tokens.bg;
   const edge = paint(p.theme.tokens.border, tc);

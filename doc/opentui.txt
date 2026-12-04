@@ -20,12 +20,15 @@ COMMANDS                                              *opentui-commands*
         View a markdown file in a float. j k, gg G, ^d ^u, / n N, q.
 
                                                       *:OpenTUI-demo*
-:OpenTUI demo [popup]
+:OpenTUI demo [confirm|input|form] [popup]
         A list window declared from Lua (see |opentui-ui-list|): an intro,
         a collapsed section, keymap-style rows, meaning colours, marks,
         search and two extra keys. Selections, actions and marks are
         reported through vim.notify. With "popup" the same spec opens
         through popup.list_menu.
+        "confirm", "input" and "form" open the dialogs below instead
+        (|opentui-ui-confirm|, |opentui-ui-input|, |opentui-ui-form|); each
+        reports its answer the same way, and "popup" forces their fallbacks.
 
 :OpenTUI theme dump
         Print the colour tokens windows are drawn with, as JSON.
@@ -66,6 +69,71 @@ require("opentui.ui").list({spec})                    returns a handle
         replaces it (different spec, on_close("replaced") for the old one).
         Without the binary, or with renderer = "popup", the same spec opens
         through popup.list_menu.
+
+                                                      *opentui-ui-confirm*
+require("opentui.ui").confirm({spec})                 returns a handle
+require("opentui.ui").confirm.sync({spec})            blocks, returns the key
+
+        A question with a few choices. Spec fields:
+        - id, title, lines (list of strings), danger (title in the danger
+          colour; the choices that are not the default are drawn as danger)
+        - choices (required): { key, label, default, danger }. `key` is
+          Neovim notation; j k <CR> <Esc> and the up and down arrows are the
+          dialog's own. `q` may be a choice.
+        - on_choice(key): the key of the choice, or nil when cancelled
+          (Esc, q, closed, replaced)
+        - on_close(reason), width, height, renderer
+        The key of a choice answers at once; <CR> answers the selected
+        choice; j k move; Esc and q cancel. confirm.sync waits (with
+        vim.wait, so it is safe in headless tests) and returns the key or
+        nil. Fallback: popup.confirm in menu mode.
+
+                                                      *opentui-ui-input*
+require("opentui.ui").input({spec})                   returns a handle
+
+        One line of text. Spec fields:
+        - id, title, prompt, default, secret (masked as bullets)
+        - validate(text): return a message to refuse the text, or nil. The
+          message shows under the field in the danger colour as you type,
+          and <CR> is refused while it stands.
+        - complete(text): return a list of candidates. <Tab> and <S-Tab>
+          cycle through them. Not with secret.
+        - on_submit(text): the text, or nil when cancelled with Esc (as
+          vim.ui.input does)
+        - on_close(reason), width, height, renderer
+        Fallback: vim.ui.input (inputsecret for a secret, where an empty
+        answer cancels), with completion and validation kept.
+
+                                                      *opentui-ui-form*
+require("opentui.ui").form({spec})                    returns a handle
+
+        A few settings. Spec fields:
+        - id, title
+        - fields (required): { id, label, type, value, choices, hint, min,
+          max } with type "text" (default), "toggle", "choice" (needs
+          choices) or "number" (min and max optional).
+        - on_change(id, value): after each change
+        - on_submit({values}): { [field id] = value }, after <C-s>
+        - on_close(reason), width, height, renderer
+        <CR> or <Space> flips a toggle and cycles a choice (h l go back and
+        forth); on a text or number field <CR> starts typing, <CR> keeps
+        and <Esc> drops what was typed. A number that does not parse or is
+        out of range stays in the field with the reason shown. <Esc> or q
+        outside an edit cancels (no on_submit). Handle: update({values =
+        { id = value }}). Fallback: a popup.list_menu of the fields, <CR>
+        changes the field under the cursor, <C-s> submits.
+
+                                                      *opentui-ui-toast*
+require("opentui.ui").toast({lines}, {opts})
+require("opentui.ui").notice({lines}, {opts})
+
+        Messages that start no process: thin wrappers over popup.nvim's
+        float.toast and float.note. `lines` is a string or a list of
+        strings. opts.level is "ok", "info" (default), "warn" or "error" and
+        colours the border. toast also takes timeout_ms (default 2500) and
+        position; notice stays until the cursor moves, or with wait = true
+        (and an optional title) it is a one-choice dialog that waits for
+        <CR>. Both return { win, close(), is_open() }.
 
 ==============================================================================
 HEALTH                                                *opentui-health*

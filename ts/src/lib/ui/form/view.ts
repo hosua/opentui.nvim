@@ -21,7 +21,7 @@ function valueSegs(f: FieldSpec, v: Value, t: Theme): Seg[] {
   const k = t.tokens;
   switch (f.type) {
     case "toggle":
-      return v ? [{ t: "[x] on", fg: k.ok, meaning: true }] : [{ t: "[ ] off", fg: k.dim }];
+      return v ? [{ t: "[x] on", fg: k.ok, meaning: true }] : [{ t: "[ ] off", fg: k.desc }];
     case "choice":
       return [
         { t: "‹ ", fg: k.desc },
@@ -29,7 +29,7 @@ function valueSegs(f: FieldSpec, v: Value, t: Theme): Seg[] {
         { t: " ›", fg: k.desc },
       ];
     default:
-      return [{ t: String(v) === "" ? "—" : String(v), fg: String(v) === "" ? k.dim : k.fg }];
+      return [{ t: String(v) === "" ? "—" : String(v), fg: String(v) === "" ? k.desc : k.fg }];
   }
 }
 

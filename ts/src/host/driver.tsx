@@ -61,12 +61,18 @@ export async function runScript(o: DriverOptions): Promise<{ frames: string[]; e
   mkdirSync(o.framesDir, { recursive: true });
   const effects: AnyEffect[] = [];
   let exited: string | null = null;
-  const node = <HostApp rpc={noRpc()} spec={o.spec} theme={o.theme} observe={(e) => effects.push(e)} onExit={(r) => (exited = r)} />;
+  const node = (
+    <HostApp rpc={noRpc()} spec={o.spec} theme={o.theme} debounce={0} observe={(e) => effects.push(e)} onExit={(r) => (exited = r)} />
+  );
   const setup = await testRender(node, { width: o.size.w, height: o.size.h });
   // testRender switches React into act() mode; this driver has no act, it renders until quiet.
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false;
   const passes = async (n = 3) => {
-    for (let i = 0; i < n; i++) await setup.renderOnce();
+    for (let i = 0; i < n; i++) {
+      // Yield once, so a zero-length debounce (a preview request) has fired before the frame.
+      await new Promise((r) => setTimeout(r, 0));
+      await setup.renderOnce();
+    }
   };
   const press = async (key: string) => {
     {

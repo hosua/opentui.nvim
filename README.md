@@ -173,7 +173,7 @@ ui.toast({ "formatting…" }, { close_on_activity = false, timeout_ms = 4000, on
 ui.notice({ "read this" }, { level = "warn", wait = true, on_close = function() end })
 ```
 
-- `ui.confirm.sync` redraws the window and answers its keys while it waits, so it works from a mapping or `:lua` (where Neovim's own loop does not run until the call returns). `C-c` cancels (nil). Prefer `on_choice` when you can: a blocking call freezes everything else.
+- `ui.confirm.sync` redraws the window and answers its keys while it waits, so it works from a mapping or `:lua` (where Neovim's own loop does not run until the call returns). `C-c` does nothing (as in every window); `q` and `Esc` cancel (nil). With **no UI attached** (headless, a script, CI) nobody can answer, so it does not wait and opens nothing: it returns the key of the choice marked `default` (nil when none is) and passes it to `on_choice`. Prefer `on_choice` when you can: a blocking call freezes everything else.
 - `ui.toast{ close_on_activity = false }` is for a message that must outlive the cursor moves its own cause triggers: only the timeout closes it. It needs popup.nvim from `b28266f` (an older copy ignores it; `ui.features.toast_close_on_activity` says).
 - `on_close()` of a toast or notice runs once when the window is gone, however it went: after `⏎` or `Esc` with `wait = true`, on close or timeout otherwise.
 
@@ -274,7 +274,7 @@ export default function main(args: { target: string }) {   // the args object fr
 - `app.setTitle(text)` retitles the float; `h:set_title(text)` does the same from Lua. `app.resize(w, h)` asks for another inner size; Lua clamps it to the screen (at least 28x6, the smallest window AppWindow draws) and answers with what it granted. `app.log(level, message)` appends a line to the log file (`debug`, `info`, `warn`, `error`); `:OpenTUI log` shows it.
 - `useApp().focused` is false while a dialog or another window has the keyboard (Neovim sends `focus`); `useAppKeys` keys are inert then. `app.close(reason)` ends the window.
 - `useAppKeys(keys)` binds the key table and returns the legend that is published to the float footer, so keys and legend cannot drift. `q` closes and never drops; `{ esc: true }` makes it `q/Esc`.
-- An app has no popup fallback. Without the binary (and without bun to build it) the window does not open, says why, and `on_close("error")` runs. Run it standalone with `opentui-nvim app app.tsx --args='{"target":"HEAD"}'`: it draws its own border and `call` rejects. `--script keys.json --frames dir` runs it without a terminal.
+- An app has no popup fallback. Without the binary (and without bun to build it) the window does not open, says why, and `on_close("error")` runs. Run it standalone with `opentui-nvim app app.tsx --args='{"target":"HEAD"}'`: it draws its own border and `call` rejects. `--script keys.json --frames dir` runs it without a terminal: `keys.json` is a JSON array of steps (`{"key":"j"}`, `{"keys":["j","j"]}`, `{"wait":"idle"}`, `{"resize":[60,20]}`, `{"click":[x,y]}`, `{"frame":"name"}`; key names `j`, `C-d`, `S-down`, `return`, `escape`, `tab`, `space`, `up`, `down`, `backspace` …) and each `frame` step writes `dir/name.txt`.
 - The example is `ts/examples/hello-app/app.tsx`; `:OpenTUI demo app` opens it.
 
 ### Feature detection

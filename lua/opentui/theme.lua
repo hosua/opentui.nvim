@@ -26,7 +26,16 @@ M.SOURCES = {
   warn = { attr = "fg", "PopupWarn", "DiagnosticWarn" },
   ok = { attr = "fg", "PopupOk", "DiagnosticOk" },
   info = { attr = "fg", "PopupInfo", "DiagnosticInfo" },
+  -- Diff colours (contract 06): the groups a theme sets for them; a token a theme leaves out
+  -- falls back to the meaning colour in FALLBACKS.
+  add = { attr = "fg", "Added", "DiffAdd" },
+  remove = { attr = "fg", "Removed", "DiffDelete" },
+  change = { attr = "fg", "Changed", "DiffChange" },
+  hunk = { attr = "fg", "DiffText" },
 }
+
+--- The token a missing one is drawn as: a theme without diff groups still gets coloured diffs.
+M.FALLBACKS = { add = "ok", remove = "danger", change = "warn", hunk = "info" }
 
 --- Tokens that must stay readable, with the group a user may have set themselves. A group that
 --- is not a link and has a colour was set on purpose and is never adjusted.
@@ -42,6 +51,11 @@ M.GUARDED = {
   warn = "PopupWarn",
   ok = "PopupOk",
   info = "PopupInfo",
+  add = "Added",
+  remove = "Removed",
+  change = "Changed",
+  hunk = "DiffText",
+  title = "PopupTitle",
 }
 
 --- Guarded tokens judged against another token than the page.
@@ -82,7 +96,7 @@ local function explicit(group)
   return ok and type(h) == "table" and h.link == nil and h.fg ~= nil
 end
 
-local legend_groups = { key = "OpenTUILegendKey", desc = "OpenTUILegendDesc" }
+local legend_groups = { key = "OpenTUILegendKey", desc = "OpenTUILegendDesc", title = "OpenTUITitle" }
 
 -- Stable default links keep user overrides intact without guessing who set a
 -- concrete foreground. Only the private targets are rewritten on theme changes.
@@ -139,6 +153,9 @@ function M.compute(read, o)
   } do
     tokens[name] = tokens[name] or text
   end
+  for token, from in pairs(M.FALLBACKS) do
+    tokens[token] = tokens[token] or tokens[from]
+  end
   tokens.select_fg = tokens.select_fg or text
   tokens.select_bg = tokens.select_bg or color.blend(page, text, 0.15)
 
@@ -147,10 +164,13 @@ function M.compute(read, o)
   -- A transparent border reveals the editor (Normal), not the float's interior.
   local bg = read("PopupFooter", "bg") or read("FloatFooter", "bg") or read("PopupBorder", "bg") or read("Normal", "bg")
   local footer = bg and color.from_int(bg) or page
+  local title_bg = read("PopupTitle", "bg") or read("FloatTitle", "bg")
   local legend = {}
   for token, name in pairs(legend_groups) do
     local source = M.GUARDED[token]
-    local fg, changed = color.guard(tokens[token], footer, text, o.min_contrast)
+    -- the title sits on the top border row, which may have its own background
+    local on = token == "title" and title_bg and color.from_int(title_bg) or footer
+    local fg, changed = color.guard(tokens[token], on, text, o.min_contrast)
     legend[name] = changed and not (o.is_explicit and o.is_explicit(source)) and { fg = fg } or { link = source }
   end
 

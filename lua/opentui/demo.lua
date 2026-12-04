@@ -184,6 +184,7 @@ local MB = { 912, 488, 402, 96, 1900 }
 local function process_rows(shuffle)
   local names = { "default", "tui-apps", "pokemon-unbound", "(no session)", "scratch" }
   local ups = { "6h 12m", "2d 3h", "1d 1h", "14m", "3m" }
+  local up_seconds = { 22320, 183600, 90000, 840, 180 }
   local rows = {}
   for i = 1, 5 do
     local mb = MB[i] + (shuffle and (i * 37) % 90 or 0)
@@ -195,7 +196,7 @@ local function process_rows(shuffle)
         mem = mb >= 1000 and ("%.1f GB"):format(mb / 1000) or (mb .. " MB"),
         up = ups[i],
       },
-      sort = { mem = mb },
+      sort = { mem = mb, up = up_seconds[i] },
       hl = i == 5 and "danger" or i == 4 and "warn" or nil,
     }
   end
@@ -309,6 +310,9 @@ function M.preview_spec(opts)
   return {
     id = "opentui.demo.preview",
     title = "Preview",
+    -- tall enough for the whole sample diff, wide enough for the list and the pane
+    width = 100,
+    height = 16,
     renderer = opts.renderer or "auto",
     search = true,
     rows = {

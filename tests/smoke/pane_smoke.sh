@@ -49,6 +49,15 @@ smoke_keys s
 sleep 1
 smoke_expect 'uptime ▴'
 smoke_keys Space j x
+sleep 1.5
+# a danger key asks first: n keeps (nothing said), y runs the action
+smoke_expect 'this may lose work'
+smoke_keys n
+sleep 1
+smoke_reject 'this may lose work'
+smoke_keys x
+sleep 1.5
+smoke_keys y
 sleep 1
 say_expect 'kill p[0-9]+ \(marked: 1\)'
 smoke_keys Enter

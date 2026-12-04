@@ -45,7 +45,7 @@ local ROW = {
   kind = true,
   level = true,
 }
-local KEY = { key = true, desc = true, action = true, priority = true, danger = true }
+local KEY = { key = true, desc = true, action = true, priority = true, danger = true, confirm = true }
 
 --- Row colours: the meaning tokens plus the text tokens a row may use.
 M.ROW_HL =
@@ -185,6 +185,7 @@ local function normalize_key(k, path, o)
     action = expect_string(k.action, path .. ".action"),
     priority = priority,
     danger = optional_bool(k.danger, path .. ".danger"),
+    confirm = optional_bool(k.confirm, path .. ".confirm"),
   }
 end
 

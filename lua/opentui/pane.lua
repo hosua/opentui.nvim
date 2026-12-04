@@ -1166,6 +1166,62 @@ local function request_expand(session, body, tab, p)
   end)
 end
 
+--- The key of `body` that an action comes from, when it is a `danger = true` key that must be
+--- confirmed first (03-lua-api: unless it says `confirm = false`).
+--- @param body table
+--- @param action string
+--- @return table|nil key
+function M.danger_key(body, action)
+  for _, k in ipairs(body.keys or {}) do
+    if k.action == action and k.danger and k.confirm ~= false then
+      return k
+    end
+  end
+end
+
+--- A name for the row an action is about, for the confirm dialog: its label, else its first
+--- non-empty cell.
+local function row_name(row)
+  if not row then
+    return nil
+  end
+  if row.label then
+    return row.label
+  end
+  if row.cells then
+    local ids = vim.tbl_keys(row.cells)
+    table.sort(ids)
+    for _, id in ipairs(ids) do
+      if row.cells[id] ~= "" then
+        return row.cells[id]
+      end
+    end
+  end
+  return row.id
+end
+
+--- Ask before a danger key runs: a danger `ui.confirm` titled with the key, naming the row,
+--- default answer No. `run()` happens only on `y`.
+--- @param renderer string|nil the window's renderer, so a popup window asks in popup
+--- @param key table the danger key
+--- @param row table|nil
+--- @param run fun()
+function M.confirm_then(renderer, key, row, run)
+  local title = key.desc:sub(1, 1):upper() .. key.desc:sub(2)
+  require("opentui.ui").confirm {
+    title = title,
+    danger = true,
+    renderer = renderer,
+    lines = { row_name(row) or "", ("%s: this may lose work."):format(key.desc) },
+    choices = { { key = "y", label = key.desc }, { key = "n", label = "keep", default = true } },
+    on_choice = function(choice)
+      if choice == "y" then
+        run()
+      end
+    end,
+  }
+end
+
 --- An event from the TUI of a table, tree or tabs window, or a `preview` or tab event of a list
 --- (the `ready` event is the session's own).
 --- @param session table
@@ -1205,16 +1261,23 @@ function M.on_event(session, p)
     return
   end
   local ctx = M.context(session, body, p)
-  local ok, err = pcall(function()
-    if name == "on_select" then
-      fn(ctx.row, ctx)
-    else
-      fn(p.action, ctx)
+  local function run()
+    local ok, err = pcall(function()
+      if name == "on_select" then
+        fn(ctx.row, ctx)
+      else
+        fn(p.action, ctx)
+      end
+    end)
+    if not ok then
+      report(session, name, err)
     end
-  end)
-  if not ok then
-    report(session, name, err)
   end
+  local key = name == "on_action" and M.danger_key(body, p.action)
+  if key then
+    return M.confirm_then(norm.renderer, key, ctx.row, run)
+  end
+  run()
 end
 
 --------------------------------------------------------------------------------------------
@@ -1251,10 +1314,12 @@ local function estimate_body(body)
     h = math.max(1, rows) + 2
   end
   if body.preview then
+    -- room for the list and the pane (the host drops a pane that does not fit): a list of three rows
+    -- with a pane beside it still opens wide enough for both, and tall enough to read a diff.
     if body.preview.position == "bottom" then
-      h = h + 10
+      w, h = math.max(w, M.MIN_WIDTH), math.max(h + 10, 20)
     else
-      w = w + 40
+      w, h = math.max(w + 40, M.PREVIEW_MIN_WIDTH), math.max(h, 14)
     end
   end
   return w, h
@@ -1262,6 +1327,8 @@ end
 
 --- The narrowest float worth opening: the host asks for 28 cells inside the border.
 M.MIN_WIDTH = 34
+--- Widest-first floor for a window with a pane on the right: list (30) + divider + pane (26), and air.
+M.PREVIEW_MIN_WIDTH = 72
 
 --- Rough size of the content in cells, for a window that fits its content.
 --- @param norm table
@@ -1286,7 +1353,7 @@ function M.estimate(norm)
     end
     w = math.max(w, strip + 2)
   end
-  return math.max(w, M.MIN_WIDTH), h
+  return math.max(w, M.MIN_WIDTH), math.max(h, 8)
 end
 
 return M

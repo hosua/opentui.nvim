@@ -1,5 +1,5 @@
 // Reusable React pieces for OpenTUI apps: styled lines, a centered popup, pane headers,
-// the "terminal too small" screen, the legend, and the vim-like list navigation hook.
+// the "window too small" screen, the legend, and the vim-like list navigation hook.
 // Plugins import them from "opentui-nvim/ui"; the binary supplies the single copy.
 import { useKeyboard } from "@opentui/react";
 import type { ReactNode } from "react";
@@ -88,7 +88,7 @@ export function Popup(p: {
 export function TooSmall({ size, min, tc }: { size: { w: number; h: number }; min: { w: number; h: number }; tc: boolean }) {
   return (
     <box width={size.w} height={size.h} backgroundColor={paint(C.page, tc)}>
-      <text fg={paint(C.warn, tc)}>{`terminal too small: ${size.w}x${size.h}, need ${min.w}x${min.h}`}</text>
+      <text fg={paint(C.warn, tc)}>{`window too small: ${size.w}x${size.h}, needs ${min.w}x${min.h}`}</text>
     </box>
   );
 }

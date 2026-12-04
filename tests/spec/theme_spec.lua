@@ -176,6 +176,66 @@ describe("theme.compute", function()
   end)
 end)
 
+describe("diff tokens and the title guard", function()
+  local function compute(groups)
+    return theme.compute(reader(groups), { background = "dark", min_contrast = 4.5 })
+  end
+
+  it("add, remove, change and hunk come from Added, Removed, Changed and DiffText", function()
+    local g = vim.deepcopy(DARK)
+    g.Added, g.Removed, g.Changed, g.DiffText =
+      { fg = 0x73daca }, { fg = 0xff7a93 }, { fg = 0xe0af68 }, { fg = 0xbb9af7 }
+    local t = compute(g).tokens
+    eq({ "#73daca", "#ff7a93", "#e0af68", "#bb9af7" }, { t.add, t.remove, t.change, t.hunk })
+  end)
+
+  it("DiffAdd, DiffDelete and DiffChange are the second choice", function()
+    local g = vim.deepcopy(DARK)
+    g.DiffAdd, g.DiffDelete, g.DiffChange = { fg = 0x73daca }, { fg = 0xff7a93 }, { fg = 0xe0af68 }
+    local t = compute(g).tokens
+    eq({ "#73daca", "#ff7a93", "#e0af68" }, { t.add, t.remove, t.change })
+  end)
+
+  it("a theme with no diff groups gets ok, danger, warn and info", function()
+    local t = compute(DARK).tokens
+    eq({ t.ok, t.danger, t.warn, t.info }, { t.add, t.remove, t.change, t.hunk })
+  end)
+
+  it("a diff colour that does not read on the page is blended until it does, like the others", function()
+    local g = vim.deepcopy(DARK)
+    g.Added, g.DiffText = { fg = 0x24283b }, { fg = 0x1f2335 }
+    local r = compute(g)
+    ok(color.contrast(r.tokens.add, r.tokens.bg) >= 4.5, r.tokens.add)
+    ok(color.contrast(r.tokens.hunk, r.tokens.bg) >= 4.5, r.tokens.hunk)
+    ok(#r.adjusted >= 2)
+  end)
+
+  it("the window title is guarded against its border row, as the legend is", function()
+    local g = vim.deepcopy(DARK)
+    g.Title = { fg = 0x2a2e45 }
+    g.PopupFooter = { bg = 0x1a1b26 }
+    local r = compute(g)
+    local title = r.legend.OpenTUITitle
+    ok(title and title.fg, "an adjusted title group: " .. vim.inspect(title))
+    ok(color.contrast(title.fg, "#1a1b26") >= 4.5, title.fg)
+    -- a title that already reads is left as the theme has it
+    eq({ link = "PopupTitle" }, compute(DARK).legend.OpenTUITitle)
+  end)
+
+  it("a title colour the user set themselves is never adjusted", function()
+    local g = vim.deepcopy(DARK)
+    g.Title = { fg = 0x2a2e45 }
+    local r = theme.compute(reader(g), {
+      background = "dark",
+      min_contrast = 4.5,
+      is_explicit = function(group)
+        return group == "PopupTitle"
+      end,
+    })
+    eq({ link = "PopupTitle" }, r.legend.OpenTUITitle)
+  end)
+end)
+
 describe("theme.resolve against real highlight groups", function()
   local saved = {}
   local function set(name, val)

@@ -187,7 +187,14 @@ function Session:on_event(p)
     local ctx = self:context(p)
     self:call("on_select", ctx.row, ctx)
   else
-    self:call("on_action", p.action, self:context(p))
+    local ctx = self:context(p)
+    local key = pane.danger_key(self.norm, p.action)
+    if key then
+      return pane.confirm_then(self.norm.renderer, key, ctx.row, function()
+        self:call("on_action", p.action, ctx)
+      end)
+    end
+    self:call("on_action", p.action, ctx)
   end
 end
 
@@ -326,9 +333,15 @@ function M.new(norm, o)
   -- Default size: fit the content, never more than 92% of the editor (the float is widened to its
   -- legend once the TUI publishes it).
   local kind = norm.kind or "list"
-  local estimate = kind == "list" and specs.estimate
+  -- A list with a pane is sized by pane.estimate, which leaves room for the pane; every other
+  -- body is at least pane.MIN_WIDTH wide (the host draws nothing below 28 cells).
+  local estimate = kind == "list" and not norm.preview and specs.estimate
     or (vim.tbl_contains(dialog.KINDS, kind) and dialog.estimate or pane.estimate)
   local ew, eh = estimate(norm)
+  if not vim.tbl_contains(dialog.KINDS, kind) then
+    -- a window of three short rows would otherwise open narrower than the host can draw
+    ew, eh = math.max(ew, pane.MIN_WIDTH), math.max(eh, 8)
+  end
   local ok, term = pcall(o.launch, {
     args = { "host" },
     title = norm.title or "opentui",

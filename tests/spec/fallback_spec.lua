@@ -78,7 +78,16 @@ describe("fallback parity", function()
         for i, k in ipairs(norm.keys) do
           ok(text:find(k.desc, 1, true), ("legend lacks %q: %s"):format(k.desc, text))
           eq(k.key, menu.keys[i].key)
+          -- a danger key asks first (pane.confirm_then); the stub answers yes at once
+          local pane = require "opentui.pane"
+          local asked, saved = {}, pane.confirm_then
+          pane.confirm_then = function(_, key, _, run)
+            asked[#asked + 1] = key.action
+            run()
+          end
           menu.keys[i].fn { id = "wt" }
+          pane.confirm_then = saved
+          eq(k.danger and { k.action } or {}, asked, k.action)
           eq({ k.action, "wt" }, got[#got])
         end
         ok(text:find("select", 1, true), "the standard select entry")

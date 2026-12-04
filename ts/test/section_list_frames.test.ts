@@ -64,7 +64,7 @@ describe("list frames", () => {
 
   test("too small: a line asking for room instead of a broken layout", async () => {
     const f = await frame(spec, [20, 4]);
-    expect(f.replace(/\s+/g, " ")).toContain("terminal too small: 20x4, need 28x6");
+    expect(f.replace(/\s+/g, " ")).toContain("window too small: 20x4, needs 28x6");
     expect(f).toMatchSnapshot();
   });
 

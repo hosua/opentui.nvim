@@ -78,7 +78,7 @@ describe("demo specs", function()
 
   it(":OpenTUI demo opens each kind through the host", function()
     local rec = fake.rig()
-    for _, kind in ipairs { "confirm", "input", "form", "table", "tree", "preview", "tabs" } do
+    for _, kind in ipairs { "confirm", "input", "form", "table", "tree", "preview", "tabs", "app" } do
       local h = demo.open { kind }
       -- a preview window is a tree whose pane is always there
       eq(kind == "preview" and "tree" or kind, h.norm.kind)
@@ -89,12 +89,42 @@ describe("demo specs", function()
       end)
       eq(false, h:is_open())
     end
-    eq(7, rec.launched)
+    eq(8, rec.launched)
+    rec.done()
+  end)
+
+  it("the app demo is a valid app whose greet handler answers and then pings the app", function()
+    local rec = fake.rig()
+    local said = {}
+    local spec = demo.app_spec {
+      say = function(m)
+        said[#said + 1] = m
+      end,
+    }
+    local app = require "opentui.app"
+    local norm = app.normalize(spec)
+    eq({ "greet" }, app.handler_names(norm))
+    ok(vim.uv.fs_stat(norm.entry), "the example app is in the repo: " .. norm.entry)
+    local h = require("opentui.ui").app(spec)
+    local id = rec.opts.env.OPENTUI_NVIM_SESSION
+    rec.peer(id, "hello", { protocol = 1, binary_version = "0.1.0", kind = "app", chan = 5 })
+    rec.peer(id, "event", { action = "ready" })
+    local r = rec.peer(id, "call", { handler = "greet", payload = { from = "app" } })
+    eq({ ok = true, result = { hello = "from Lua", n = 1 } }, r)
+    vim.wait(1000, function()
+      return rec.last "emit" ~= nil
+    end, 5)
+    eq({ name = "ping", payload = { n = 1 } }, rec.last("emit").payload)
+    h:close()
+    vim.wait(2000, function()
+      return not h:is_open()
+    end)
+    eq({ "greet #1 from app", "closed (quit)" }, said)
     rec.done()
   end)
 
   it("completion lists the kinds", function()
-    eq({ "confirm", "input", "form", "tabs", "table", "tree", "preview", "popup" }, commands.args.demo)
+    eq({ "confirm", "input", "form", "tabs", "table", "tree", "preview", "app", "popup" }, commands.args.demo)
     eq({ "form" }, commands.complete("f", "OpenTUI demo f", 0))
     eq({ "tabs", "table" }, commands.complete("ta", "OpenTUI demo ta", 0))
   end)

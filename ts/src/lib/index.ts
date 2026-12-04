@@ -1,5 +1,6 @@
 // The shared library, importable by plugin apps as "opentui-nvim". Subpaths
 // ("opentui-nvim/colors", "opentui-nvim/ui", ...) expose one module each.
+export * from "./app.tsx";
 export * from "./colors.ts";
 export * from "./fuzzy.ts";
 export * from "./history.ts";

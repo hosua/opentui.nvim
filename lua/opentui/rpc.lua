@@ -12,9 +12,18 @@ M.PROTOCOL = 1
 M.METHOD = "opentui"
 
 --- Messages the TUI may send. Anything else is refused.
-M.TUI_TO_LUA = { hello = true, event = true, legend = true, closing = true }
+M.TUI_TO_LUA = {
+  hello = true,
+  event = true,
+  legend = true,
+  closing = true,
+  title = true,
+  call = true,
+  resize_request = true,
+  log = true,
+}
 --- Messages Lua sends.
-M.LUA_TO_TUI = { mount = true, theme = true, patch = true, close = true }
+M.LUA_TO_TUI = { mount = true, theme = true, patch = true, close = true, emit = true, focus = true }
 
 --- Wire: replaced by tests with a recorder.
 --- @type fun(chan: integer, envelope: table)
@@ -40,7 +49,7 @@ end
 --- Entry point for the TUI. Never raises: a refusal is `{ ok = false, error = "..." }` so a bad
 --- message cannot break `nvim_exec_lua` or the caller.
 --- @param env table the envelope
---- @return { ok: boolean, error: string|nil }
+--- @return { ok: boolean, error: string|nil, result: any }
 function M.dispatch(env)
   if type(env) ~= "table" then
     return { ok = false, error = "message is not a table" }
@@ -64,12 +73,16 @@ function M.dispatch(env)
   if not session then
     return { ok = false, error = ("no live session %q"):format(env.session) }
   end
-  local ok, err = pcall(session.handle, session, env.name, env.payload)
+  local ok, res = pcall(session.handle, session, env.name, env.payload)
   if not ok then
     vim.schedule(function()
-      vim.notify(("opentui: handling %q failed: %s"):format(env.name, tostring(err)), vim.log.levels.ERROR)
+      vim.notify(("opentui: handling %q failed: %s"):format(env.name, tostring(res)), vim.log.levels.ERROR)
     end)
-    return { ok = false, error = tostring(err) }
+    return { ok = false, error = tostring(res) }
+  end
+  -- `call` and `resize_request` answer with their own `{ ok, result|error }`.
+  if type(res) == "table" and type(res.ok) == "boolean" then
+    return res
   end
   return { ok = true }
 end

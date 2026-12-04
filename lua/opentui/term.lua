@@ -119,6 +119,7 @@ end
 --- @field job integer
 --- @field set_legend fun(items: table[], drop: string[]|nil) items are { key, desc } pairs or { key =, desc = }
 --- @field set_title fun(text: string)
+--- @field resize fun(width: integer, height: integer) inner size in cells
 --- @field size fun(): integer, integer inner width and height of the float
 --- @field stop fun() stop the job
 --- @field close_float fun() close the float (safe to call twice)
@@ -139,10 +140,12 @@ function M.open(opts)
   local entries = opts.legend
   local title = " " .. opts.title .. " "
   local drop = nil
+  -- The size the window wants: the opening size until `ctl.resize` changes it (in cells).
+  local want_w, want_h = opts.width, opts.height
   --- Window rectangle for the current legend: wide enough for the whole legend when the screen
   --- allows, never wider than the screen.
   local function rect()
-    local r = geometry.fractional(geometry.env(), opts.width or cfg.float.width, opts.height or cfg.float.height)
+    local r = geometry.fractional(geometry.env(), want_w or cfg.float.width, want_h or cfg.float.height)
     if entries then
       local _, legend_w = legend.footer(entries, legend_hl)
       if r.width < legend_w + 2 then
@@ -243,6 +246,11 @@ function M.open(opts)
     end,
     set_title = function(text)
       title = " " .. text .. " "
+      refresh()
+    end,
+    --- Ask for another inner size in cells (the caller has clamped it to the screen).
+    resize = function(width, height)
+      want_w, want_h = width, height
       refresh()
     end,
     size = function()

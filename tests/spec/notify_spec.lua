@@ -63,6 +63,62 @@ describe("ui.toast", function()
   end)
 end)
 
+describe("ui.toast close_on_activity and on_close", function()
+  local float = require "popup.float"
+  local supported = (function()
+    local src = debug.getinfo(float.toast, "S").source:sub(2)
+    local fh = io.open(src, "r")
+    local text = fh and fh:read "*a" or ""
+    if fh then
+      fh:close()
+    end
+    return text:find("close_on_activity", 1, true) ~= nil
+  end)()
+
+  it("close_on_activity = false survives the cursor moves its own cause triggers", function()
+    if not supported then
+      return
+    end
+    local t = ui.toast({ "formatting…" }, { timeout_ms = 400, close_on_activity = false })
+    vim.api.nvim_exec_autocmds("CursorMoved", {})
+    vim.api.nvim_exec_autocmds("BufLeave", {})
+    ok(t.is_open(), "still open after the activity")
+    vim.wait(2000, function()
+      return not t.is_open()
+    end)
+    eq(false, t.is_open(), "the timeout still closes it")
+  end)
+
+  it("by default the cursor moving closes it", function()
+    local t = ui.toast({ "saved" }, { timeout_ms = 2000 })
+    vim.api.nvim_exec_autocmds("CursorMoved", {})
+    eq(false, t.is_open())
+  end)
+
+  it("on_close runs once when the toast is gone", function()
+    local n = 0
+    local t = ui.toast({ "saved" }, {
+      timeout_ms = 30,
+      on_close = function()
+        n = n + 1
+      end,
+    })
+    vim.wait(2000, function()
+      return n > 0 and not t.is_open()
+    end)
+    eq(1, n)
+  end)
+
+  it("raises with the field path", function()
+    raises(function()
+      ui.toast({ "a" }, { close_on_activity = "no" })
+    end, "opts.close_on_activity: expected boolean")
+    raises(function()
+      ui.toast({ "a" }, { on_close = 3 })
+    end, "opts.on_close: expected function")
+  end)
+end)
+
 describe("ui.notice", function()
   it("is popup.float.note: a float with the lines, bordered by level", function()
     local n = ui.notice({ "something to read" }, { level = "warn" })
@@ -87,7 +143,43 @@ describe("ui.notice", function()
     eq(false, n.is_open())
   end)
 
+  it("on_close runs once the dialog is answered (wait = true)", function()
+    local closed = 0
+    local n = ui.notice({ "the push failed" }, {
+      wait = true,
+      level = "error",
+      on_close = function()
+        closed = closed + 1
+      end,
+    })
+    eq(0, closed)
+    vim.api.nvim_set_current_win(n.win)
+    vim.api.nvim_feedkeys(vim.keycode "<CR>", "x", false)
+    vim.wait(1000, function()
+      return closed > 0
+    end)
+    eq(1, closed)
+    eq(false, n.is_open())
+  end)
+
+  it("on_close runs when a plain notice is closed", function()
+    local closed = 0
+    local n = ui.notice({ "read me" }, {
+      on_close = function()
+        closed = closed + 1
+      end,
+    })
+    n.close()
+    vim.wait(500, function()
+      return closed > 0
+    end)
+    eq(1, closed)
+  end)
+
   it("raises with the field path", function()
+    raises(function()
+      ui.notice({ "a" }, { on_close = "x" })
+    end, "opts.on_close: expected function")
     raises(function()
       ui.notice(5)
     end, "lines: expected a string or a non-empty list")

@@ -14,6 +14,8 @@
 #   quitdialog :OpenTUI demo input, :qa! with the dialog open        -> expect 0 left
 #   panes   :OpenTUI demo table/tree/preview/tabs each closed with q, then :qa! -> expect 0 left
 #   quitpane :OpenTUI demo tabs, :qa! with the window open (and a preview request in flight) -> expect 0 left
+#   app     :OpenTUI demo app (a ui.app) closed with q, then :qa!       -> expect 0 left
+#   quitapp :OpenTUI demo app, :qa! with the app open, a handler call in flight -> expect 0 left
 #   hostkill the host is SIGKILLed while the window is open: nvim must stay usable
 # Also counted: every `nvim --embed` that was a descendant of the test's own tmux pane while the
 # window was open and is still alive afterwards (a child Neovim that outlived its parent), found by
@@ -76,7 +78,7 @@ start() { # start <tag> <cmd...>: nvim in its own tmux server, hermetic, tagged
 total_left() { echo "$1" | awk '{s+=$1} END {print s+0}'; }
 
 declare -A result
-for case in close quitwin dialogs quitdialog panes quitpane hangup hangupapp control hostkill; do
+for case in close quitwin dialogs quitdialog panes quitpane app quitapp hangup hangupapp control hostkill; do
   sum=0
   for i in $(seq 1 "$runs"); do
     tag="$$-$case-$i"
@@ -95,6 +97,11 @@ for case in close quitwin dialogs quitdialog panes quitpane hangup hangupapp con
         for kind in table tree preview tabs; do
           smoke_keys ":OpenTUI demo $kind" Enter; sleep 2.5; smoke_keys q; sleep 1
         done ;;
+      app)
+        start "$tag" nvim
+        smoke_keys ":OpenTUI demo app" Enter; sleep 2.5; smoke_expect 'Hello from Lua' >/dev/null || echo "    (app not up, run $i)"
+        smoke_keys c; sleep 0.5; smoke_keys q; sleep 1 ;;
+      quitapp) start "$tag" nvim; smoke_keys ":OpenTUI demo app" Enter; sleep 2.5; smoke_keys c; smoke_expect 'Hello from Lua' >/dev/null || echo "    (app not up in $case run $i)" ;;
       quitpane) start "$tag" nvim; smoke_keys ":OpenTUI demo tabs" Enter; sleep 1.5; smoke_keys 3; sleep 0.3; smoke_expect 'Session manager' >/dev/null || echo "    (tabs not up in $case run $i)" ;;
       quitdialog) start "$tag" nvim; smoke_keys ":OpenTUI demo input" Enter; sleep 2.5; smoke_expect 'New branch' >/dev/null || echo "    (dialog not up in $case run $i)" ;;
       control) start "$tag" nvim; smoke_keys ":terminal sleep 600" Enter; sleep 1 ;;
@@ -104,8 +111,8 @@ for case in close quitwin dialogs quitdialog panes quitpane hangup hangupapp con
     tree=$([ -n "$pane" ] && descendants "$pane" | tr '\n' ' ')
     case $case in
       close) smoke_keys q; sleep 1; smoke_keys ":qa!" Enter ;;
-      quitwin | quitdialog | quitpane) smoke_keys C-\\ C-n; smoke_keys ":qa!" Enter ;;
-      dialogs | panes) smoke_keys ":qa!" Enter ;;
+      quitwin | quitdialog | quitpane | quitapp) smoke_keys C-\\ C-n; smoke_keys ":qa!" Enter ;;
+      dialogs | panes | app) smoke_keys ":qa!" Enter ;;
       hangup | hangupapp | control) smoke_stop ;;
       hostkill)
         host=$(tagged "$tag" | while read -r p; do ps -o pid=,args= -p "$p"; done | awk '/opentui-nvim/ {print $1; exit}')
@@ -132,6 +139,8 @@ rc=0
 [ "${result[quitdialog]}" -eq 0 ] || { echo "FAIL: quitting with a dialog open left processes behind"; rc=1; }
 [ "${result[panes]}" -eq 0 ] || { echo "FAIL: closing a table, tree, preview or tabs window left processes behind"; rc=1; }
 [ "${result[quitpane]}" -eq 0 ] || { echo "FAIL: quitting with a tabs window open left processes behind"; rc=1; }
+[ "${result[app]}" -eq 0 ] || { echo "FAIL: closing an app window left processes behind"; rc=1; }
+[ "${result[quitapp]}" -eq 0 ] || { echo "FAIL: quitting with an app window open left processes behind"; rc=1; }
 [ "${result[hostkill]}" -eq 0 ] || { echo "FAIL: killing the host left processes behind"; rc=1; }
 [ "${result[hangupapp]}" -le "${result[control]}" ] || { echo "FAIL: hangup with an app window leaves more than plain Neovim"; rc=1; }
 [ "${result[hangup]}" -le "${result[control]}" ] || { echo "FAIL: hangup leaves more than plain Neovim (${result[hangup]} > ${result[control]})"; rc=1; }

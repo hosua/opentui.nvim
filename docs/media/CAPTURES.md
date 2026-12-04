@@ -67,3 +67,13 @@ Wave B (tabs, table, tree, preview, busy line). Tapes in `docs/tapes/{table,tree
 - `docs/media/tabs.gif`: tab 1, tab 2 with the busy line, tab 3, back through 1 and 2 (each tab keeps its cursor), `q` closes. README section: `ui.tabs`.
 - `docs/media/tabs-light.png`: the Processes tab on one_light with the busy line. README section: Themes.
 - `docs/media/panes-light.gif`: preview (diff), tabs (busy) and table (sorted) on one_light, one after another, each closed with `q`. README section: Themes.
+
+## Apps: `:OpenTUI demo app` (recorded by the tester on feature/ui-app-rpc @ 5ddf876; tapes `docs/tapes/app.tape`, `docs/tapes/app-light.tape`)
+
+- `docs/media/app.png`: the demo app on catppuccin, centred float titled `Hello app`: bold line `Hello from Lua`, then grey rows `args: {"greeting":"Hello from Lua"}`, `reply: (none yet)`, `error: none`, `heard: nothing yet`, `focused: yes`. Legend in the bottom border: `c call greet  x call unknown  t retitle  r resize  l log  q close`. Keys: none (just opened with `:OpenTUI demo app`). README section: `ui.app`.
+- `docs/media/app-call.png`: after `c`: `reply:` shows `{"n":1,"hello":"from Lua"}` in green and `heard:` shows `{"n":1}`, the ping Lua emitted back after answering; the message line under the window says `opentui demo: greet #1 from app`. Keys: `c`. README section: `ui.app` (handlers and `h:emit`).
+- `docs/media/app-error.png`: after `x`: the `error:` line is red, `unknown handler "nope" (this window declares: greet)`: a call to a handler Lua never declared came back as a rejected promise. Keys: `c`, `x`. README section: `ui.app` (errors).
+- `docs/media/app-resized.png`: after `t` and `r`: the title reads `Hello app (1)` (the app retitled the float) and the float is smaller and centred (72 columns by 16 rows, asked for by the app, granted by Lua). Keys: `c`, `x`, `t`, `r`. README section: `ui.app` (`setTitle`, `resize`).
+- `docs/media/app-log.png`: `:OpenTUI log` after `l` and `q`: a float titled `opentui log` with two lines, a `warn` for the refused handler and an `info` `hello app: 1 retitles`, each prefixed with a timestamp and `opentui.demo.app:`; legend `q/Esc close`. Keys: `c`, `x`, `t`, `r`, `l`, `q`, `:OpenTUI log`. README section: `ui.app` (the log).
+- `docs/media/app.gif`: the whole sequence above on catppuccin, ending with the log float and `q`.
+- `docs/media/app-light.png`, `app-light-call.png`, `app-light-error.png`, `app-light-resized.png`, `app-light-log.png`, `app-light.gif`: the same frames on one_light (white background, dark text, blue title and keys, red error line). README section: Themes. (`app-light-log.png` was cut from the end of the gif: vhs's Screenshot caught the screen before the float drew.)

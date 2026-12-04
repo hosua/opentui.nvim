@@ -197,6 +197,11 @@ describe("confirm with the real binary", function()
 
   it("confirm.sync returns the key typed into the real window", function()
     local result
+    local saved_ui = ui.has_ui
+    -- headless has no UI, where confirm.sync answers the default at once; this test types the key
+    ui.has_ui = function()
+      return true
+    end
     vim.defer_fn(function()
       local h = ui.open_lists["it.confirm.sync"]
       if h and h.session then
@@ -217,6 +222,7 @@ describe("confirm with the real binary", function()
     local ok_, err = pcall(function()
       result = ui.confirm.sync(spec { id = "it.confirm.sync" })
     end)
+    ui.has_ui = saved_ui
     session_mod.reset()
     ui.open_lists = {}
     if not ok_ then

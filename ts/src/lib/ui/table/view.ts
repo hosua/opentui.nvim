@@ -26,16 +26,27 @@ const align = (text: string, w: number, a: ColumnSpec["align"]): string => {
   return pad(t, w);
 };
 
-/** Column widths for `avail` cells: fixed widths as given, auto columns as wide as their content, squeezed when too wide. */
+/**
+ * Column widths for `avail` cells: fixed widths as given, auto columns as wide as their content (up to
+ * 40), squeezed when too wide. A `fill` column is not capped: it is as wide as its content wants, takes
+ * every cell the others leave when the window is wider, and gives way first when it is narrower.
+ */
 export function columnWidths(cols: readonly ColumnSpec[], rows: readonly TableRow[], avail: number, sortCol: string | undefined): number[] {
   const want = cols.map((c) => {
     if (c.width !== undefined) return c.width;
     const head = width(c.title) + (sortCol === c.id ? 2 : 0);
-    return Math.min(40, Math.max(head, ...rows.map((r) => width(r.cells[c.id] ?? ""))));
+    return Math.min(c.fill ? Number.POSITIVE_INFINITY : 40, Math.max(head, ...rows.map((r) => width(r.cells[c.id] ?? ""))));
   });
   const widths = [...want];
   const gaps = 2 * Math.max(0, cols.length - 1);
+  const fill = cols.findIndex((c) => c.fill);
   let over = widths.reduce((a, b) => a + b, 0) + gaps - avail;
+  if (fill >= 0 && over !== 0) {
+    // The fill column absorbs the difference, down to the 4 cells every column keeps.
+    const others = widths.reduce((a, b, i) => (i === fill ? a : a + b), 0) + gaps;
+    widths[fill] = Math.max(4, Math.min(avail - others, over < 0 ? avail - others : (widths[fill] as number)));
+    over = widths.reduce((a, b) => a + b, 0) + gaps - avail;
+  }
   // Squeeze the widest auto column first, then the widest fixed one, never below 4 cells.
   while (over > 0) {
     const cand = widths
@@ -48,6 +59,18 @@ export function columnWidths(cols: readonly ColumnSpec[], rows: readonly TableRo
     over -= 1;
   }
   return widths;
+}
+
+/** The width the table wants: every column at its content width, the fill column included. */
+export function naturalWidth(st: TableState): number {
+  const cols = st.spec.columns;
+  const w = columnWidths(cols, rowList(st.spec), 10_000, st.sort?.column);
+  const fill = cols.findIndex((c) => c.fill);
+  if (fill >= 0) {
+    // columnWidths gave the fill column all of 10 000; its natural width is its content's
+    w[fill] = Math.max(width(cols[fill]?.title ?? ""), ...rowList(st.spec).map((r) => width(r.cells[cols[fill]?.id ?? ""] ?? "")));
+  }
+  return 2 + (st.spec.multi ? 2 : 0) + w.reduce((a, b) => a + b, 0) + 2 * Math.max(0, cols.length - 1);
 }
 
 function cellsRow(r: TableRow, st: TableState, t: Theme, widths: number[], marked: boolean): Row {

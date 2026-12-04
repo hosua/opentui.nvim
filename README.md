@@ -277,9 +277,48 @@ export default function main(args: { target: string }) {   // the args object fr
 - An app has no popup fallback. Without the binary (and without bun to build it) the window does not open, says why, and `on_close("error")` runs. Run it standalone with `opentui-nvim app app.tsx --args='{"target":"HEAD"}'`: it draws its own border and `call` rejects. `--script keys.json --frames dir` runs it without a terminal: `keys.json` is a JSON array of steps (`{"key":"j"}`, `{"keys":["j","j"]}`, `{"wait":"idle"}`, `{"resize":[60,20]}`, `{"click":[x,y]}`, `{"frame":"name"}`; key names `j`, `C-d`, `S-down`, `return`, `escape`, `tab`, `space`, `up`, `down`, `backspace` …) and each `frame` step writes `dir/name.txt`.
 - The example is `ts/examples/hello-app/app.tsx`; `:OpenTUI demo app` opens it.
 
+### A list laid out like a keymap table
+
+A list can hold titled groups inside a section, a subtitle, a styled and wrapping intro, shared key columns and a window sized to its content. This is the layout keymap-helper draws, and the frame is the same text as its old renderer's at 100, 140 and 200 columns (the golden files are in `ts/test/fixtures/keymap_frames`).
+
+```lua
+ui.list({
+  id = "kh.list", title = "Keymaps", search = true,
+  section_style = "inline",                 -- `▾ Title (N)  ·  subtitle`, blank lines between blocks
+  row_columns = { mode = 5, lhs_max = 22 }, -- mode letters padded; one key column for every open section
+  label_min = 24, max_width = 96,           -- a label keeps 24 cells before two columns give way to one
+  columns = "auto",
+  intro_title = "How to read this list", intro_collapsed = false,
+  intro = {                                  -- plain lines, or styled segments that wrap at their separators
+    { segs = { { "Modes   ", "section" }, { "n", "mode" }, { "ormal", "desc" }, { " · ", "desc", true }, { "i", "mode" }, { "nsert", "desc" } }, hang = 8 },
+  },
+  select_desc = "jump",                      -- the word for ⏎ in the legend
+  sections = { { id = "custom", title = "Custom", subtitle = "lua/mappings.lua", groups = {
+    { id = "g1", title = "General", rows = { { id = "r1", mode = "n", lhs = ";", label = "enter command mode" } } },
+  } } },
+})
+```
+
+- `section.groups = { { id, title, rows } }` replaces `rows`. A group title is a cursor stop and a `J`/`K` stop; `⏎` on it folds the section, and selecting it lights the group quietly (only as far as every text colour still reads). The count in the header is rows only. `h:set_rows(section, groups)` replaces the groups of a grouped section.
+- `section_style = "inline"`, `section.subtitle`: the header reads `▾ Title (N)  ·  subtitle`, indented two cells; each group after the first moves between the two columns as one block. Cells are clipped one cell short of the border.
+- `intro` lines are strings or `{ segs = { { text, token, sep? } }, hang }`. Segments marked `sep` are the only break points; a wrapped line drops the separator and hangs `hang` cells. `intro_title`, `intro_collapsed`.
+- `row_columns`: the mode letters are padded to `mode` cells and the key column is as wide as the longest key among the open sections, capped at `lhs_max` (longer keys end in `…`).
+- `label_min`: `columns = "auto"` keeps two columns only while each holds the fixed part of a row plus this much label. `max_width`: the widest one column grows when the window is sized to its content (never narrower than the legend).
+- Closing: `h:close()` hides the float and returns the cursor to the window the list was opened from at once, so `ctx.handle:close("select")` can be followed by opening a file.
+
+Smaller additions in this wave:
+
+- `select_desc` on a list, table or tree names what `⏎` does (`load`). With no `on_select` the legend leaves `⏎` out. A search jump (`⏎` at the prompt, `n`, `N`) also finds rows in folded sections and opens the one it lands in.
+- A table column with `fill = true` takes the width the other columns leave.
+- A preview pane is titled with the row's label (never its id) and gives way when the list would shrink below what its rows want (up to 56 cells): the pane is dropped and `p` leaves the legend.
+- A tab whose spec has `fields` is a form: `{ id = "settings", title = "Settings", spec = { fields = { ... }, on_change = function(id, value, ctx) end, on_submit = function(values, ctx) end } }`. `h:update{ tabs = { settings = { values = { auto = true } } } }` sets values.
+- `ui.toast(lines, { position = "top_right" })`; toasts in a corner stack instead of overlapping.
+- Choice keys in `ui.confirm` are shown as written (`Y`, `N`).
+- `ui.app`: `h:set_title("Delete 3 files?", { danger = true })` (or `app.setTitle(text, { danger: true })` in the app) draws the title in the danger colour until the next plain `set_title`. The contrast guard keeps that title red (it moves the lightness, not toward the text colour), and `dim` and disabled rows reach 4.5:1.
+
 ### Feature detection
 
-`require("opentui.ui").features` is a read-only table of booleans for every optional field and window: `features.esc`, `.start`, `.search`, `.multi`, `.preview_pane`, `.app`, `.app_emit`, `.confirm_sync`, `.toast_close_on_activity`, `.key_when` (false: named in the design, not built) and so on. `require("opentui.features").list()` returns all of them. An unknown name is `false`. A plugin reads these instead of setting a field and catching `unknown field`.
+`require("opentui.ui").features` is a read-only table of booleans for every optional field and window: `features.esc`, `.start`, `.search`, `.multi`, `.preview_pane`, `.groups`, `.form_tab`, `.select_desc`, `.app_danger_title`, `.toast_top_right`, `.app`, `.app_emit`, `.confirm_sync`, `.toast_close_on_activity`, `.key_when` (false: named in the design, not built) and so on. `require("opentui.features").list()` returns all of them. An unknown name is `false`. A plugin reads these instead of setting a field and catching `unknown field`.
 
 ```lua
 local ui = require("opentui.ui")

@@ -13,6 +13,10 @@ export interface FlatKeys {
   search?: boolean;
   esc?: "close";
   keys?: KeySpec[];
+  /** What ⏎ does in the legend; default is `select` (or the kind's own word). */
+  select_desc?: string;
+  /** False when Lua has no `on_select`: ⏎ does nothing on a row, so the legend does not list it. */
+  has_on_select?: boolean;
 }
 
 /** Keys navKey handles for a flat list. */
@@ -29,10 +33,11 @@ const labelOf = (nvimKey: string): string => {
  * expand), then the plugin's keys, then `q close`. It binds the keys and it is the legend.
  */
 export function flatBinds(spec: FlatKeys, hasQuery: boolean, middle: Bind[] = [], select = "select"): Bindings {
-  const binds: Bind[] = [
-    { label: "j/k", desc: "move", priority: 2, keys: { j: "nav", k: "nav", down: "nav", up: "nav" } },
-    { label: "enter", desc: select, priority: 1, keys: { return: "nav" } },
-  ];
+  const binds: Bind[] = [{ label: "j/k", desc: "move", priority: 2, keys: { j: "nav", k: "nav", down: "nav", up: "nav" } }];
+  // A kind whose ⏎ always does something (a tree opens a node) passes its own word and keeps it.
+  const enters = spec.has_on_select !== false || spec.select_desc;
+  if (enters) binds.push({ label: "enter", desc: spec.select_desc ?? select, priority: 1, keys: { return: "nav" } });
+  else binds.push({ label: "", desc: "", priority: 0, keys: { return: "nav" }, hidden: true });
   if (spec.multi) binds.push({ label: "space", desc: "mark", priority: 1, keys: { space: "mark" } });
   if (spec.search) binds.push({ label: "/", desc: "search", priority: 2, keys: { "/": "nav" } });
   if (spec.search && hasQuery) {

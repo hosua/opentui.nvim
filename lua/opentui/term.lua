@@ -118,7 +118,7 @@ end
 --- @field float PopupFloat
 --- @field job integer
 --- @field set_legend fun(items: table[], drop: string[]|nil) items are { key, desc } pairs or { key =, desc = }
---- @field set_title fun(text: string)
+--- @field set_title fun(text: string|nil, danger: boolean|nil) the title (nil keeps it) and whether it is drawn in the danger colour (nil keeps that too)
 --- @field resize fun(width: integer, height: integer) inner size in cells
 --- @field size fun(): integer, integer inner width and height of the float
 --- @field stop fun() stop the job
@@ -155,6 +155,10 @@ function M.open(opts)
     end
     return r
   end
+  local is_danger = opts.danger == true
+  local function title_group(d)
+    return d and "OpenTUITitleDanger" or "OpenTUITitle"
+  end
   local r0 = rect()
   -- Hosted lists already resolve and subscribe when they mount. Standalone commands
   -- (including apps that publish their first legend later) have no host session.
@@ -174,8 +178,7 @@ function M.open(opts)
     wo = { winfixbuf = true },
     -- A confirm that destroys something is titled in the danger colour, as popup.confirm does.
     -- Any other title is drawn in OpenTUITitle: PopupTitle with the contrast guard applied.
-    winhl = require("popup.highlights").WINHL
-      .. (opts.danger and ",FloatTitle:OpenTUITitleDanger" or ",FloatTitle:OpenTUITitle"),
+    winhl = require("popup.highlights").WINHL .. ",FloatTitle:" .. title_group(is_danger),
   }
   --- Re-lay-out the window and its footer for the current legend and screen size.
   local function refresh()
@@ -244,8 +247,18 @@ function M.open(opts)
       drop = new_drop
       refresh()
     end,
-    set_title = function(text)
-      title = " " .. text .. " "
+    set_title = function(text, danger_now)
+      if text ~= nil then
+        title = " " .. text .. " "
+      end
+      if danger_now ~= nil and (danger_now == true) ~= (is_danger == true) then
+        is_danger = danger_now == true
+        if float.is_open(f) then
+          -- the title group is part of the window's winhighlight: swap it, keep the rest
+          local wh = vim.wo[f.win].winhighlight:gsub("FloatTitle:%w+", "FloatTitle:" .. title_group(is_danger))
+          vim.wo[f.win].winhighlight = wh
+        end
+      end
       refresh()
     end,
     --- Ask for another inner size in cells (the caller has clamped it to the screen).

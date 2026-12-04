@@ -71,3 +71,56 @@ describe("color", function()
     end)
   end)
 end)
+
+describe("color.guard_hue", function()
+  local function hue(hex)
+    local r, g, b = color.parse(hex)
+    local mx, mn = math.max(r, g, b), math.min(r, g, b)
+    local d = mx - mn
+    if d == 0 then
+      return 0
+    end
+    local h
+    if mx == r then
+      h = ((g - b) / d) % 6
+    elseif mx == g then
+      h = (b - r) / d + 2
+    else
+      h = (r - g) / d + 4
+    end
+    return h * 60
+  end
+
+  it("leaves a colour that already passes", function()
+    local c, changed = color.guard_hue("#f7768e", "#1a1b26", "#c0caf5", 4.5)
+    eq("#f7768e", c)
+    eq(false, changed)
+  end)
+
+  it("keeps a red red on a dark page: the hue stays within 8 degrees and the ratio is reached", function()
+    local bg = "#2a1a1e"
+    local before = "#a03040"
+    ok(color.contrast(before, bg) < 4.5)
+    local c, changed = color.guard_hue(before, bg, "#c0caf5", 4.5)
+    eq(true, changed)
+    ok(color.contrast(c, bg) >= 4.5, c)
+    ok(math.abs(hue(c) - hue(before)) < 8, c)
+    -- the plain guard blends toward the text colour and loses the hue
+    local blended = color.guard(before, bg, "#c0caf5", 4.5)
+    ok(math.abs(hue(blended) - hue(before)) > math.abs(hue(c) - hue(before)), blended)
+  end)
+
+  it("darkens on a light page", function()
+    local c, changed = color.guard_hue("#e06c75", "#fafafa", "#383a42", 4.5)
+    eq(true, changed)
+    ok(color.contrast(c, "#fafafa") >= 4.5, c)
+    ok(color.luminance(c) < color.luminance "#e06c75", c)
+    ok(math.abs(hue(c) - hue "#e06c75") < 8, c)
+  end)
+
+  it("falls back to the plain guard when no lightness reaches the ratio", function()
+    local c, changed = color.guard_hue("#808080", "#808080", "#ffffff", 4.5)
+    eq(true, changed)
+    ok(color.contrast(c, "#808080") >= 4.5 or c == "#ffffff" or c == "#000000", c)
+  end)
+end)

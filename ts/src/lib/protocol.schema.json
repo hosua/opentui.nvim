@@ -230,7 +230,41 @@
         "intro": {
           "type": "array",
           "items": {
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["segs"],
+                "properties": {
+                  "segs": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["t"],
+                      "properties": {
+                        "t": {
+                          "type": "string"
+                        },
+                        "hl": {
+                          "type": "string"
+                        },
+                        "sep": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  },
+                  "hang": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              }
+            ]
           }
         },
         "columns": {},
@@ -272,6 +306,29 @@
                     }
                   }
                 ]
+              },
+              "subtitle": {
+                "type": "string"
+              },
+              "groups": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["id", "count"],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                }
               }
             },
             "required": ["id", "title", "rows"]
@@ -286,6 +343,9 @@
         "preview": {
           "$ref": "#/defs/preview"
         },
+        "select_desc": {
+          "type": "string"
+        },
         "has_on_select": {
           "type": "boolean"
         },
@@ -297,6 +357,37 @@
         },
         "esc": {
           "enum": ["close"]
+        },
+        "intro_title": {
+          "type": "string"
+        },
+        "intro_collapsed": {
+          "type": "boolean"
+        },
+        "section_style": {
+          "enum": ["block", "inline"]
+        },
+        "row_columns": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "lhs_max": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "label_min": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_width": {
+          "type": "integer",
+          "minimum": 1
         }
       },
       "required": ["kind", "id", "sections"]
@@ -329,6 +420,9 @@
         },
         "preview": {
           "$ref": "#/defs/preview"
+        },
+        "select_desc": {
+          "type": "string"
         },
         "has_on_select": {
           "type": "boolean"
@@ -398,6 +492,9 @@
         },
         "preview": {
           "$ref": "#/defs/preview"
+        },
+        "select_desc": {
+          "type": "string"
         },
         "has_on_select": {
           "type": "boolean"
@@ -474,6 +571,9 @@
                   },
                   {
                     "$ref": "#/specs/tree"
+                  },
+                  {
+                    "$ref": "#/specs/form"
                   }
                 ]
               }
@@ -597,6 +697,9 @@
       "properties": {
         "text": {
           "type": "string"
+        },
+        "danger": {
+          "type": "boolean"
         }
       }
     },
@@ -975,6 +1078,9 @@
           "enum": ["left", "right", "center"]
         },
         "sort": {
+          "type": "boolean"
+        },
+        "fill": {
           "type": "boolean"
         }
       },

@@ -47,6 +47,10 @@ export interface Kind<S = unknown> {
   row(s: S): string | undefined;
   /** A preview request waiting for its debounce (`fire` carries the same token), if any. */
   pending(s: S): string | undefined;
+  /** The label of the cursor row, for a preview pane's title. */
+  label?(s: S): string | undefined;
+  /** The width the body would like (its content), so a preview pane leaves it room. */
+  natural?(s: S): number;
 }
 
 /** A kind of any state type, for registries. */

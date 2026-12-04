@@ -84,4 +84,60 @@ function M.guard(color, bg, toward, min)
   return extreme, true
 end
 
+--- RGB (0..255) to HSL (h 0..360, s and l 0..1).
+local function to_hsl(r, g, b)
+  r, g, b = r / 255, g / 255, b / 255
+  local mx, mn = math.max(r, g, b), math.min(r, g, b)
+  local l = (mx + mn) / 2
+  if mx == mn then
+    return 0, 0, l
+  end
+  local d = mx - mn
+  local s = l > 0.5 and d / (2 - mx - mn) or d / (mx + mn)
+  local h
+  if mx == r then
+    h = (g - b) / d + (g < b and 6 or 0)
+  elseif mx == g then
+    h = (b - r) / d + 2
+  else
+    h = (r - g) / d + 4
+  end
+  return h * 60, s, l
+end
+
+local function from_hsl(h, s, l)
+  local function f(n)
+    local k = (n + h / 30) % 12
+    local a = s * math.min(l, 1 - l)
+    return (l - a * math.max(-1, math.min(k - 3, 9 - k, 1))) * 255
+  end
+  return M.hex(f(0), f(8), f(4))
+end
+
+--- The contrast guard for a colour that has to stay itself, a red title above all: keep its hue
+--- and saturation and move only the lightness (up on a dark `bg`, down on a light one) until it
+--- reaches `min`. `guard` blends toward the text colour, which turns a red pale pink. When the
+--- hue cannot reach `min` at any lightness, it falls back to `guard`.
+--- @param color string
+--- @param bg string
+--- @param toward string text colour, for the fallback
+--- @param min number
+--- @return string colour, boolean changed
+function M.guard_hue(color, bg, toward, min)
+  if min <= 0 or M.contrast(color, bg) >= min then
+    return color, false
+  end
+  local r, g, b = M.parse(color)
+  local h, s, l = to_hsl(r, g, b)
+  local lighter = M.luminance(bg) <= 0.179
+  for step = 1, 40 do
+    local nl = lighter and math.min(1, l + step * 0.02) or math.max(0, l - step * 0.02)
+    local c = from_hsl(h, s, nl)
+    if M.contrast(c, bg) >= min then
+      return c, true
+    end
+  end
+  return M.guard(color, bg, toward, min)
+end
+
 return M

@@ -16,18 +16,49 @@ export interface RowSpec {
   disabled?: boolean;
   kind?: string;
 }
+/** A titled run of a section's rows: `rows` is flat, the groups say how many rows each takes, in order. */
+export interface GroupSpec {
+  id: string;
+  title?: string;
+  count: number;
+}
 export interface SectionSpec {
   id: string;
   title: string;
+  /** Shown after the count: `▾ Title (N)  ·  subtitle`. */
+  subtitle?: string;
   collapsed?: boolean;
   /** "loading" shows the loading line until a patch brings the rows. */
   rows: RowSpec[] | "loading";
+  /** Titled runs of `rows`. Each title is a cursor stop (⏎ folds the section) and a J/K stop. */
+  groups?: GroupSpec[];
 }
+/** A styled piece of an intro line: `hl` is a theme token (key, mode, desc, section, …). */
+export interface IntroSeg {
+  t: string;
+  hl?: string;
+  /** A break point: the text between two separators is never split, and a wrapped line drops the separator. */
+  sep?: boolean;
+}
+/** An intro line: plain text, or styled segments that wrap at the separators with a hanging indent. */
+export type IntroLine = string | { segs: IntroSeg[]; hang?: number };
 export interface ListSpec {
   kind: "list";
   id: string;
   title?: string;
-  intro?: string[];
+  intro?: IntroLine[];
+  /** The intro's header (default "How to read this window"). */
+  intro_title?: string;
+  /** The intro starts folded. */
+  intro_collapsed?: boolean;
+  /** `inline`: headers read `▾ Title (N)  ·  subtitle`, indented 2, with blank lines between blocks. */
+  section_style?: "block" | "inline";
+  /** Row columns shared by every open section: the mode letters padded to `mode`, the key column capped at `lhs_max`. */
+  row_columns?: { mode?: number; lhs_max?: number };
+  /** The least a label keeps (cells) before two columns fall back to one. */
+  label_min?: number;
+  /** The widest one column grows when the window is sized to its content (cells). */
+  max_width?: number;
   columns?: "auto" | 1 | 2;
   multi?: boolean;
   search?: boolean;
@@ -39,12 +70,17 @@ export interface ListSpec {
   keys?: KeySpec[];
   /** A preview pane beside or below the list (see ../preview). */
   preview?: { position?: "right" | "bottom"; has_on_preview?: boolean };
+  /** What ⏎ on a row does in the legend (`load`); default `select`. */
+  select_desc?: string;
+  /** False when Lua has no `on_select`: the legend does not list ⏎ on a row. */
+  has_on_select?: boolean;
 }
 
-/** Where the cursor can stop: a section header, or one of its rows. */
+/** Where the cursor can stop: a section header, a group title inside it, or one of its rows. */
 export interface Stop {
   section: string;
   row?: string;
+  group?: string;
 }
 
 export interface ListState {
@@ -80,35 +116,71 @@ export type Action =
 export const INTRO_ID = "intro";
 export const INTRO_TITLE = "How to read this window";
 
-/** One section as the views see it: the intro is a section whose rows are plain text lines. */
+/** A group as the views see it: its rows in hand. */
+export interface Grp {
+  id: string;
+  title?: string;
+  rows: RowSpec[];
+}
+
+/** One section as the views see it: the intro is a section whose rows are text lines. */
 export interface Sect {
   id: string;
   title: string;
+  subtitle?: string;
   intro: boolean;
   rows: RowSpec[] | "loading";
-  lines: string[];
+  /** The intro's lines as written (plain or styled). */
+  lines: IntroLine[];
+  /** The rows cut into groups; absent when the section has none. */
+  groups?: Grp[];
+}
+
+export const plainOf = (l: IntroLine): string => (typeof l === "string" ? l : l.segs.map((x) => x.t).join(""));
+
+/** The groups of a section with their rows (a group takes `count` rows in order; leftover rows follow untitled). */
+export function groupsOf(s: SectionSpec): Grp[] | undefined {
+  if (!s.groups || s.groups.length === 0 || !Array.isArray(s.rows)) return undefined;
+  const out: Grp[] = [];
+  let at = 0;
+  for (const g of s.groups) {
+    // a group with no rows leaves no title behind (as keymap-helper's own renderer)
+    if (g.count > 0) out.push({ id: g.id, title: g.title, rows: s.rows.slice(at, at + g.count) });
+    at += g.count;
+  }
+  if (at < s.rows.length) out.push({ id: "", rows: s.rows.slice(at) });
+  return out;
 }
 
 export function sectionsOf(spec: ListSpec): Sect[] {
   const out: Sect[] = [];
-  if (spec.intro && spec.intro.length > 0) out.push({ id: INTRO_ID, title: INTRO_TITLE, intro: true, rows: [], lines: spec.intro });
-  for (const s of spec.sections) out.push({ id: s.id, title: s.title, intro: false, rows: s.rows, lines: [] });
+  if (spec.intro && spec.intro.length > 0)
+    out.push({ id: INTRO_ID, title: spec.intro_title ?? INTRO_TITLE, intro: true, rows: [], lines: spec.intro });
+  for (const s of spec.sections)
+    out.push({ id: s.id, title: s.title, subtitle: s.subtitle, intro: false, rows: s.rows, lines: [], groups: groupsOf(s) });
   return out;
 }
 
 export const isOpen = (st: ListState, id: string) => st.collapsed[id] !== true;
 export const rowsOf = (s: Sect): RowSpec[] => (Array.isArray(s.rows) ? s.rows : []);
 
-export function stops(st: ListState): Stop[] {
+/** Every place the cursor can stand; with `all` the rows of folded sections too (search jumps there). */
+export function stops(st: ListState, all = false): Stop[] {
   const out: Stop[] = [];
   for (const s of sectionsOf(st.spec)) {
     out.push({ section: s.id });
-    if (isOpen(st, s.id) && !s.intro) for (const r of rowsOf(s)) out.push({ section: s.id, row: r.id });
+    if (!(all || isOpen(st, s.id)) || s.intro) continue;
+    if (s.groups) {
+      for (const g of s.groups) {
+        if (g.title !== undefined) out.push({ section: s.id, group: g.id });
+        for (const r of g.rows) out.push({ section: s.id, row: r.id });
+      }
+    } else for (const r of rowsOf(s)) out.push({ section: s.id, row: r.id });
   }
   return out;
 }
 
-const same = (a: Stop, b: Stop) => a.section === b.section && a.row === b.row;
+const same = (a: Stop, b: Stop) => a.section === b.section && a.row === b.row && a.group === b.group;
 export const stopIndex = (list: Stop[], at: Stop): number =>
   Math.max(
     0,
@@ -122,15 +194,19 @@ export function findRow(spec: ListSpec, stop: Stop): RowSpec | undefined {
 
 /** The text a search matches for one stop. */
 export function stopText(spec: ListSpec, stop: Stop): string {
+  if (stop.group !== undefined) {
+    const sec = spec.sections.find((s) => s.id === stop.section);
+    return (sec && groupsOf(sec)?.find((g) => g.id === stop.group)?.title) ?? "";
+  }
   if (!stop.row) return sectionsOf(spec).find((s) => s.id === stop.section)?.title ?? "";
   const r = findRow(spec, stop);
   return r ? [r.mode, r.lhs, r.label, r.hint].filter(Boolean).join(" ") : "";
 }
 
-export function matches(st: ListState, query: string): number[] {
+export function matches(st: ListState, query: string, all = false): number[] {
   if (query === "") return [];
   const out: number[] = [];
-  stops(st).forEach((s, i) => {
+  stops(st, all).forEach((s, i) => {
     if (score(query, stopText(st.spec, s)) !== null) out.push(i);
   });
   return out;
@@ -139,6 +215,7 @@ export function matches(st: ListState, query: string): number[] {
 export function initState(spec: ListSpec, page = 20): ListState {
   const collapsed: Record<string, boolean> = {};
   const marked: string[] = [];
+  if (spec.intro_collapsed && spec.intro && spec.intro.length > 0) collapsed[INTRO_ID] = true;
   for (const s of spec.sections) {
     if (s.collapsed) collapsed[s.id] = true;
     if (Array.isArray(s.rows)) for (const r of s.rows) if (r.marked && !marked.includes(r.id)) marked.push(r.id);
@@ -210,11 +287,17 @@ function enter(st: ListState): { st: ListState; effects: Effect[] } {
 const NAV_KEYS = new Set(["j", "k", "g", "G", "/", "n", "N", "return", "q"]);
 
 function applyNav(st: ListState, key: string): { st: ListState; effects: Effect[] } {
-  const list = stops(st);
-  const ctx = { total: list.length, page: st.page, matches: (q: string) => matches(st, q) };
+  // A search jump (⏎ at the prompt, n, N) looks at every row, folded sections included, and opens the
+  // section it lands in; every other key moves over what is on screen.
+  const jump = st.nav.searching ? key === "return" : (key === "n" || key === "N") && st.nav.pending === "";
+  const list = stops(st, jump);
+  const ctx = { total: list.length, page: st.page, matches: (q: string) => matches(st, q, jump) };
   const r = navKey({ ...st.nav, cursor: stopIndex(list, st.cursor) }, key, ctx);
   const at = list[r.nav.cursor] ?? st.cursor;
-  const next: ListState = { ...st, nav: r.nav, cursor: at, z: false };
+  const moved = jump && r.nav.cursor !== stopIndex(list, st.cursor) && !r.nav.notFound;
+  const collapsed = moved && at.row !== undefined && st.collapsed[at.section] ? { ...st.collapsed, [at.section]: false } : st.collapsed;
+  if (collapsed !== st.collapsed) delete (collapsed as Record<string, boolean | undefined>)[at.section];
+  const next: ListState = { ...st, nav: r.nav, cursor: at, collapsed, z: false };
   if (r.action === "quit") return { st: next, effects: [{ type: "quit" }] };
   if (r.action === "select") return enter(next);
   return { st: next, effects: [] };
@@ -294,7 +377,18 @@ function applyOps(st: ListState, ops: { path: string; value: unknown }[]): ListS
       const m = /^sections\.([^.]+)\.rows$/.exec(op.path);
       if (m && (Array.isArray(op.value) || op.value === "loading")) {
         const id = m[1];
-        spec = { ...spec, sections: spec.sections.map((s) => (s.id === id ? { ...s, rows: op.value as RowSpec[] | "loading" } : s)) };
+        // plain rows for a grouped section drop its groups: the counts no longer describe them
+        spec = {
+          ...spec,
+          sections: spec.sections.map((s) => (s.id === id ? { ...s, rows: op.value as RowSpec[] | "loading", groups: undefined } : s)),
+        };
+      }
+      const g = /^sections\.([^.]+)\.groups$/.exec(op.path);
+      const gv = op.value as { rows?: RowSpec[]; groups?: GroupSpec[] } | null;
+      if (g && gv && Array.isArray(gv.rows) && Array.isArray(gv.groups)) {
+        const id = g[1];
+        const next = { rows: gv.rows, groups: gv.groups };
+        spec = { ...spec, sections: spec.sections.map((s) => (s.id === id ? { ...s, ...next } : s)) };
       }
     }
   }

@@ -14,6 +14,8 @@ export interface ColumnSpec {
   align?: "left" | "right" | "center";
   /** False keeps the column out of the `s` cycle. */
   sort?: boolean;
+  /** Takes the width the other columns leave, however wide the window is (one column per table). */
+  fill?: boolean;
 }
 export interface TableRow {
   id: string;
@@ -40,6 +42,10 @@ export interface TableSpec {
   empty?: string;
   keys?: KeySpec[];
   preview?: PreviewSpec;
+  /** What ⏎ on a row does in the legend (`load`); default `select`. */
+  select_desc?: string;
+  /** False when Lua has no `on_select`: the legend does not list ⏎ on a row. */
+  has_on_select?: boolean;
 }
 
 export interface TableState {

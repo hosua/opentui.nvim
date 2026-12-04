@@ -155,6 +155,76 @@ describe("fake host", function()
     rec.done()
   end)
 
+  describe("closing returns the cursor", function()
+    it("h:close() puts the cursor back in the window that was current before the list, at once", function()
+      local rec = rig()
+      vim.cmd "vsplit"
+      local origin = vim.api.nvim_get_current_win()
+      local h, id = open_ready(rec)
+      -- the float took the focus
+      vim.api.nvim_set_current_win(rec.float.win)
+      eq(rec.float.win, vim.api.nvim_get_current_win())
+      local seen
+      h:close "select"
+      -- no waiting for on_close: the next line may open a file in the right window
+      seen = vim.api.nvim_get_current_win()
+      eq(origin, seen)
+      eq(true, vim.api.nvim_win_get_config(rec.float.win).hide == true or not vim.api.nvim_win_is_valid(rec.float.win))
+      rec.exit(0)
+      vim.wait(200, function()
+        return not h:is_open()
+      end)
+      eq(origin, vim.api.nvim_get_current_win())
+      eq(false, vim.api.nvim_win_is_valid(rec.float.win))
+      vim.cmd "only"
+      rec.done()
+    end)
+
+    it("a cursor the user moved elsewhere is left where it is", function()
+      local rec = rig()
+      vim.cmd "vsplit"
+      local origin = vim.api.nvim_get_current_win()
+      local h = open_ready(rec)
+      vim.api.nvim_set_current_win(rec.float.win)
+      vim.cmd "wincmd p"
+      vim.cmd "split"
+      local elsewhere = vim.api.nvim_get_current_win()
+      ok(elsewhere ~= origin)
+      h:close "quit"
+      rec.exit(0)
+      vim.wait(200, function()
+        return not h:is_open()
+      end)
+      eq(elsewhere, vim.api.nvim_get_current_win())
+      vim.cmd "only"
+      rec.done()
+    end)
+
+    it(
+      "when the float closes with the cursor in it, the cursor goes to the origin even if Neovim picked another window",
+      function()
+        local rec = rig()
+        vim.cmd "vsplit"
+        local origin = vim.api.nvim_get_current_win()
+        vim.cmd "split"
+        local other = vim.api.nvim_get_current_win()
+        vim.api.nvim_set_current_win(origin)
+        local h = open_ready(rec)
+        vim.api.nvim_set_current_win(rec.float.win)
+        -- Neovim's own choice after a float closes would be the previous window; make that another one
+        vim.api.nvim_set_current_win(other)
+        vim.api.nvim_set_current_win(rec.float.win)
+        rec.exit(0)
+        vim.wait(200, function()
+          return not h:is_open()
+        end)
+        eq(origin, vim.api.nvim_get_current_win())
+        vim.cmd "only"
+        rec.done()
+      end
+    )
+  end)
+
   describe("patches", function()
     it("set_rows before the TUI is ready is queued and sent once, in order", function()
       local rec = rig()

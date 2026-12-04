@@ -170,7 +170,7 @@ function M.wire(norm)
   }
 end
 
---- A table or a patch that is not an app's: apps take `title` only (they own the rest).
+--- An app takes `title` and `danger` (the title in the danger colour) only: it owns the rest.
 --- @param norm table
 --- @param patch table
 --- @return table[] ops always empty
@@ -179,13 +179,24 @@ function M.patch_ops(norm, patch)
     fail("patch", "expected a table, got " .. typename(patch))
   end
   for k, v in pairs(patch) do
-    if k ~= "title" then
-      fail("patch." .. tostring(k), "an app window takes only `title`; send the rest with h:emit(name, payload)")
+    if k ~= "title" and k ~= "danger" then
+      fail(
+        "patch." .. tostring(k),
+        "an app window takes only `title` and `danger`; send the rest with h:emit(name, payload)"
+      )
     end
-    if type(v) ~= "string" then
+    if k == "title" and type(v) ~= "string" then
       fail("patch.title", "expected string, got " .. typename(v))
     end
-    norm.title = v
+    if k == "danger" and type(v) ~= "boolean" then
+      fail("patch.danger", "expected boolean, got " .. typename(v))
+    end
+  end
+  if patch.title ~= nil then
+    norm.title = patch.title
+  end
+  if patch.danger ~= nil then
+    norm.danger = patch.danger
   end
   return {}
 end

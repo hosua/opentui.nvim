@@ -26,8 +26,11 @@ export const treeKind: Kind<TreeState> = {
   legend: (s) =>
     s.nav.searching
       ? SEARCH_LEGEND
-      : bindings(s.spec, s.nav.query !== "").binds.map((b) => ({ key: b.label, desc: b.desc, priority: b.priority })),
+      : bindings(s.spec, s.nav.query !== "")
+          .binds.filter((b) => !b.hidden)
+          .map((b) => ({ key: b.label, desc: b.desc, priority: b.priority })),
   capturing: (s) => s.nav.searching,
   row: (s) => s.cursor,
   pending: () => undefined,
+  label: (s) => stops(s).find((n) => n.node.id === s.cursor)?.node.label,
 };

@@ -2,8 +2,8 @@
 
 import type { Kind } from "../kind.ts";
 import { bindings, legendOf, SEARCH_LEGEND } from "./keytable.ts";
-import { initState, type Action as ListAction, type ListSpec, type ListState, reduce } from "./model.ts";
-import { render } from "./view.ts";
+import { findRow, initState, type Action as ListAction, type ListSpec, type ListState, reduce } from "./model.ts";
+import { naturalWidth, render } from "./view.ts";
 
 export const listKind: Kind<ListState> = {
   init: (spec: ListSpec, size) => initState(spec, size.h),
@@ -30,4 +30,6 @@ export const listKind: Kind<ListState> = {
   capturing: (s) => s.nav.searching,
   row: (s) => s.cursor.row,
   pending: () => undefined,
+  label: (s) => (s.cursor.row ? findRow(s.spec, s.cursor)?.label : undefined),
+  natural: (s) => naturalWidth(s),
 };

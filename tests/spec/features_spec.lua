@@ -51,6 +51,39 @@ local PROBES = {
   esc = function()
     spec.normalize(with(LIST, "esc", "close"))
   end,
+  groups = function()
+    spec.normalize(with(LIST, "sections", { { id = "s", title = "S", groups = { { id = "g", rows = { ROW } } } } }))
+  end,
+  subtitle = function()
+    spec.normalize(with(LIST, "sections", { { id = "s", title = "S", subtitle = "x", rows = { ROW } } }))
+  end,
+  section_style = function()
+    spec.normalize(with(LIST, "section_style", "inline"))
+  end,
+  intro_title = function()
+    spec.normalize(with(LIST, "intro_title", "list"))
+  end,
+  intro_collapsed = function()
+    spec.normalize(with(LIST, "intro_collapsed", true))
+  end,
+  intro_segs = function()
+    spec.normalize(with(LIST, "intro", { { segs = { { "a", "key" } } } }))
+  end,
+  row_columns = function()
+    spec.normalize(with(LIST, "row_columns", { mode = 5, lhs_max = 22 }))
+  end,
+  label_min = function()
+    spec.normalize(with(LIST, "label_min", 24))
+  end,
+  max_width = function()
+    spec.normalize(with(LIST, "max_width", 96))
+  end,
+  select_desc = function()
+    spec.normalize(with(LIST, "select_desc", "load"))
+  end,
+  table_fill = function()
+    pane.normalize("table", with(TABLE, "columns", { { id = "c", title = "C", fill = true } }))
+  end,
   modal = function()
     spec.normalize(with(LIST, "modal", true))
   end,
@@ -162,6 +195,7 @@ describe("ui.features", function()
       table = true,
       tree = true,
       tabs = true,
+      form_tab = true,
       preview = true,
       confirm = true,
       input = true,
@@ -171,10 +205,20 @@ describe("ui.features", function()
       notice = true,
       confirm_sync = true,
       toast_on_close = true,
+      toast_top_right = true,
+      close_restores_focus = true,
+      preview_title = true,
+      preview_yields = true,
+      search_reveal = true,
+      legend_select_desc = true,
+      confirm_key_case = true,
+      danger_hue = true,
+      toast_stack = true,
       notice_wait = true,
       notice_on_close = true,
       app_emit = true,
       app_resize = true,
+      app_danger_title = true,
       app_log = true,
       busy = true,
       select = true,

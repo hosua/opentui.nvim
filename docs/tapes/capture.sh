@@ -7,6 +7,9 @@ export POPUP_DIR=${POPUP_DIR:-$HOME/dev/hosua/nvim/submodules/popup.nvim}  # nee
 d=/tmp/opentui-demo
 rm -rf "$d"; mkdir -p "$d"
 cp ts/test/fixtures/doc.md "$d/doc.md"
+# The demos print paths of the plugin directory (the tree, the cleanup tab): run it through a link in /tmp so no home path is in a frame.
+ln -s "$PWD" "$d/opentui.nvim"
+export OPENTUI_ROOT=$d/opentui.nvim
 for t in docs/tapes/*.tape; do vhs "$t"; done
 # vhs Screenshot lags behind the screen; stills of later steps are cut from the gif.
 ffmpeg -loglevel error -y -ss 6.5 -i docs/media/md.gif -frames:v 1 docs/media/md-search.png

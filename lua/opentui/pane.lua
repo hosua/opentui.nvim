@@ -466,7 +466,7 @@ local function normalize_body(kind, spec, opts)
     search = u.optional_bool(spec.search, "search") or false,
     esc = u.normalize_esc(spec.esc, "esc"),
     empty = u.optional_string(spec.empty, "empty"),
-    select_desc = u.optional_string(spec.select_desc, "select_desc"),
+    select_desc = spec.select_desc ~= nil and u.expect_string(spec.select_desc, "select_desc") or nil,
     modal = u.optional_bool(spec.modal, "modal"),
     renderer = spec.renderer == nil and "auto" or spec.renderer,
     on_select = u.callback(spec.on_select, "on_select"),

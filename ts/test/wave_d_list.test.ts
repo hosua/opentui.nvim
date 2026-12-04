@@ -228,3 +228,45 @@ describe("table fill column", () => {
     expect(lines.join("\n")).toContain("nvim --embed ".padEnd(70, "x"));
   });
 });
+
+// ---- review fixes: empty groups, tree ⏎ ----
+import { legendOf } from "../src/lib/ui/section_list/keytable.ts";
+import { bindings as treeBindings } from "../src/lib/ui/tree/model.ts";
+
+describe("review fixes", () => {
+  test("a group with no rows has no title and no stop", () => {
+    const sp: ListSpec = {
+      kind: "list",
+      id: "g",
+      sections: [
+        {
+          id: "s",
+          title: "S",
+          rows: [{ id: "a", label: "alpha" }],
+          groups: [
+            { id: "g1", title: "Empty", count: 0 },
+            { id: "g2", title: "Full", count: 1 },
+          ],
+        },
+      ],
+    };
+    const st = initState(sp, 20);
+    expect(stops(st).map((x) => x.group ?? x.row ?? x.section)).toEqual(["s", "g2", "a"]);
+    const text = frame(kindFor(sp), kindFor(sp).init(sp as never, { w: 40, h: 10 }), { w: 40, h: 10 }).join("\n");
+    expect(text).not.toContain("Empty");
+    expect(text).toContain("Full");
+  });
+
+  test("a tree lists ⏎ only with on_select, a description, or something to open", () => {
+    const enter = (s: object) =>
+      treeBindings({ kind: "tree", id: "t", ...s } as never, false).binds.find((b) => b.label === "enter" && !b.hidden);
+    const leaf = [{ id: "a", label: "a" }];
+    expect(enter({ rows: leaf, has_on_select: false })).toBeUndefined();
+    expect(enter({ rows: leaf, has_on_select: true })?.desc).toBe("open");
+    expect(enter({ rows: leaf })?.desc).toBe("open");
+    expect(enter({ rows: [{ id: "d", label: "d", children: leaf }], has_on_select: false })?.desc).toBe("open");
+    expect(enter({ rows: [{ id: "d", label: "d", lazy: true }], has_on_select: false })?.desc).toBe("open");
+    expect(enter({ rows: leaf, has_on_select: false, select_desc: "edit" })?.desc).toBe("edit");
+    expect(legendOf).toBeDefined();
+  });
+});

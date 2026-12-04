@@ -47,7 +47,7 @@ describe("select_desc: what ⏎ does", function()
   it("a non-string raises with the field path", function()
     local n, err = specs.check(list { select_desc = 3 })
     eq(nil, n)
-    ok(err:find("select_desc: expected string", 1, true) == 1, err)
+    ok(err:find("select_desc: expected non-empty string", 1, true) == 1, err)
   end)
 
   it("has_on_select tells the TUI whether ⏎ on a row does anything", function()
@@ -524,5 +524,37 @@ describe("a form as the body of a tab", function()
 
   it("the flag is on", function()
     eq(true, ui.features.form_tab)
+  end)
+end)
+
+describe("wave D review fixes", function()
+  it("select_desc must be a non-empty string", function()
+    local n, err = specs.check(list { select_desc = "" })
+    eq(nil, n)
+    ok(err:find("select_desc: expected non-empty string", 1, true) == 1, err)
+    local _, e2 = pane.check("tree", { id = "t", select_desc = "", rows = { ROW } })
+    ok(e2:find("select_desc: expected non-empty string", 1, true) == 1, e2)
+  end)
+
+  it("a top_right stack is capped to the screen: the oldest toast goes, the rest re-layout at once", function()
+    local notify = require "opentui.notify"
+    local wins = {}
+    for i = 1, 12 do
+      wins[i] = ui.toast({ "toast " .. i, "second line" }, { position = "top_right", timeout_ms = 5000 })
+    end
+    local live = notify.stacked "top_right"
+    local last = vim.api.nvim_win_get_config(live[#live])
+    ok(last.row + last.height + 2 <= vim.o.lines - 2, "the newest fits on screen")
+    ok(#live < 12, "some were dropped")
+    eq(wins[12].win, live[#live])
+    eq(false, wins[1].is_open())
+    -- closing one re-lays out synchronously (no schedule)
+    local first = live[1]
+    local second = live[2]
+    vim.api.nvim_win_close(first, true)
+    eq(0, vim.api.nvim_win_get_config(second).row)
+    for _, t in ipairs(wins) do
+      t.close()
+    end
   end)
 end)

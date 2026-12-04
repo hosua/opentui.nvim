@@ -144,7 +144,8 @@ export function groupsOf(s: SectionSpec): Grp[] | undefined {
   const out: Grp[] = [];
   let at = 0;
   for (const g of s.groups) {
-    out.push({ id: g.id, title: g.title, rows: s.rows.slice(at, at + g.count) });
+    // a group with no rows leaves no title behind (as keymap-helper's own renderer)
+    if (g.count > 0) out.push({ id: g.id, title: g.title, rows: s.rows.slice(at, at + g.count) });
     at += g.count;
   }
   if (at < s.rows.length) out.push({ id: "", rows: s.rows.slice(at) });

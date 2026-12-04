@@ -132,7 +132,7 @@ function M.estimate(norm, opts)
       else
         local groups = s.groups or { { rows = s.rows } }
         for g, group in ipairs(groups) do
-          if group.title then
+          if group.title and #group.rows > 0 then
             if g > 1 then
               block = { h = 0, lead = true }
               blocks[#blocks + 1] = block

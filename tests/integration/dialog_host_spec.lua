@@ -108,7 +108,10 @@ describe("confirm with the real binary", function()
           ok(footer(hh):find(want, 1, true), ("footer lacks %q: %s"):format(want, footer(hh)))
         end
         ok(vim.inspect(vim.api.nvim_win_get_config(hh.session.term.float.win).title):find("Discard changes", 1, true))
-        ok(vim.wo[hh.session.term.float.win].winhighlight:find("FloatTitle:PopupError", 1, true), "danger title: " .. vim.wo[hh.session.term.float.win].winhighlight)
+        ok(
+          vim.wo[hh.session.term.float.win].winhighlight:find("FloatTitle:PopupError", 1, true),
+          "danger title: " .. vim.wo[hh.session.term.float.win].winhighlight
+        )
         send(hh, "y")
         wait("on_close", function()
           return closed ~= nil

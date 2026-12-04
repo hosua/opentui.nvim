@@ -221,6 +221,9 @@ describe("ui.features", function()
       app_resize = true,
       app_danger_title = true,
       app_log = true,
+      app_mdview = true, -- "the app library exports" below
+      app_tree = true,
+      app_section_list = true,
       busy = true,
       select = true,
       select_tab = true,
@@ -243,6 +246,23 @@ describe("ui.features", function()
     ok(require("opentui.log").show, "the log viewer behind app_log")
     ok(require("opentui.commands").subcommands.log, ":OpenTUI log")
     rec.done()
+  end)
+
+  it("the app library exports what app_mdview, app_tree and app_section_list say", function()
+    local root = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h:h")
+    local lib = table.concat(vim.fn.readfile(root .. "/ts/src/lib/index.ts"), "\n")
+    local ui_tsx = table.concat(vim.fn.readfile(root .. "/ts/src/lib/ui.tsx"), "\n")
+    local mdview = table.concat(vim.fn.readfile(root .. "/ts/src/lib/mdview.tsx"), "\n")
+    for flag, ok_ in pairs {
+      app_mdview = lib:find('"./mdview.tsx"', 1, true)
+        and mdview:find("export function MdView", 1, true)
+        and mdview:find("export function syntaxStyle", 1, true),
+      app_tree = lib:find('"./tree.tsx"', 1, true),
+      app_section_list = ui_tsx:find("SectionList", 1, true) and lib:find('"./ui/Widget.tsx"', 1, true),
+    } do
+      eq(true, ui.features[flag], flag)
+      ok(ok_, flag .. " is true but the library does not export it")
+    end
   end)
 
   it("toast_close_on_activity follows the installed popup.nvim", function()

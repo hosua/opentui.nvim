@@ -47,6 +47,7 @@ M.table = {
   select_desc = true, -- list, table, tree: the word for ⏎ in the legend; no `⏎ select` when there is no on_select
   modal = true,
   size = true, -- width and height
+  explicit_width = true, -- a spec `width` is kept: the legend is trimmed to it, the window does not widen
   renderer = true, -- "auto" | "opentui" | "popup"
   preview_pane = true, -- preview = { position, size, on_preview } on a list, table or tree
   on_expand = true, -- tree: lazy nodes

@@ -1,5 +1,6 @@
---- `:OpenTUI demo`: a list window that shows what a Lua-declared window does. Selections, actions
---- and marks come back through vim.notify from the callbacks, so you can see the round trip.
+--- `:OpenTUI demo [confirm|input|form]`: a window that shows what a Lua-declared window does (a list
+--- by default). Selections, actions, answers and changes come back through vim.notify from the
+--- callbacks, so you can see the round trip.
 local M = {}
 
 --- The demo spec. Pure: no window opens.
@@ -77,12 +78,130 @@ function M.spec(opts)
   }
 end
 
---- Open the demo. `popup` forces the popup.list_menu fallback.
+local function say_fn(opts)
+  return (opts or {}).say or function(msg)
+    vim.notify("opentui demo: " .. msg, vim.log.levels.INFO)
+  end
+end
+
+--- A danger confirm: the title in the danger colour, the destructive choice not the default.
+--- @param opts { renderer: string|nil, say: fun(msg: string)|nil }|nil
+--- @return table
+function M.confirm_spec(opts)
+  opts = opts or {}
+  local say = say_fn(opts)
+  return {
+    id = "opentui.demo.confirm",
+    title = "Discard changes",
+    renderer = opts.renderer or "auto",
+    danger = true,
+    lines = { "lua/mappings.lua", "lua/plugins/init.lua", "This cannot be undone." },
+    choices = { { key = "y", label = "discard" }, { key = "n", label = "keep", default = true } },
+    on_choice = function(key)
+      say("choice " .. tostring(key))
+    end,
+    on_close = function(reason)
+      say("closed (" .. reason .. ")")
+    end,
+  }
+end
+
+local BRANCHES = { "feature/alpha", "feature/beta", "fix/gamma", "main" }
+
+--- One line with validation (no spaces, not empty) and completion over a few branch names.
+--- @param opts { renderer: string|nil, say: fun(msg: string)|nil }|nil
+--- @return table
+function M.input_spec(opts)
+  opts = opts or {}
+  local say = say_fn(opts)
+  return {
+    id = "opentui.demo.input",
+    title = "New branch",
+    renderer = opts.renderer or "auto",
+    prompt = "Branch name (no spaces; tab completes)",
+    default = "feature/",
+    validate = function(text)
+      if text == "" then
+        return "the name is empty"
+      elseif text:find "%s" then
+        return "no spaces in a branch name"
+      end
+    end,
+    complete = function(text)
+      return vim.tbl_filter(function(b)
+        return vim.startswith(b, text)
+      end, BRANCHES)
+    end,
+    on_submit = function(text)
+      say(text and ("submitted " .. text) or "input cancelled")
+    end,
+    on_close = function(reason)
+      say("closed (" .. reason .. ")")
+    end,
+  }
+end
+
+--- A text, a toggle, a choice and a number field.
+--- @param opts { renderer: string|nil, say: fun(msg: string)|nil }|nil
+--- @return table
+function M.form_spec(opts)
+  opts = opts or {}
+  local say = say_fn(opts)
+  return {
+    id = "opentui.demo.form",
+    title = "Settings",
+    renderer = opts.renderer or "auto",
+    fields = {
+      { id = "name", label = "Name", type = "text", value = "opentui" },
+      { id = "auto", label = "Autosave", type = "toggle", value = true },
+      {
+        id = "mode",
+        label = "Mode",
+        type = "choice",
+        choices = { "fast", "safe", "paranoid" },
+        value = "safe",
+        hint = "how careful",
+      },
+      { id = "retries", label = "Retries", type = "number", value = 3, min = 0, max = 10 },
+    },
+    on_change = function(id, value)
+      say(("changed %s = %s"):format(id, tostring(value)))
+    end,
+    on_submit = function(values)
+      say(
+        ("submitted name=%s auto=%s mode=%s retries=%s"):format(values.name, values.auto, values.mode, values.retries)
+      )
+    end,
+    on_close = function(reason)
+      say("closed (" .. reason .. ")")
+    end,
+  }
+end
+
+M.KINDS = { "confirm", "input", "form" }
+
+--- Open the demo: `:OpenTUI demo [confirm|input|form] [popup]`. `popup` forces the popup.nvim
+--- fallback.
 --- @param args string[]
 --- @return table handle
 function M.open(args)
-  local renderer = args and args[1] == "popup" and "popup" or "auto"
-  return require("opentui.ui").list(M.spec { renderer = renderer })
+  local kind, renderer = "list", "auto"
+  for _, a in ipairs(args or {}) do
+    if a == "popup" then
+      renderer = "popup"
+    elseif vim.tbl_contains(M.KINDS, a) then
+      kind = a
+    end
+  end
+  local ui = require "opentui.ui"
+  if kind == "confirm" then
+    return ui.confirm(M.confirm_spec { renderer = renderer })
+  elseif kind == "input" then
+    return ui.input(M.input_spec { renderer = renderer })
+  elseif kind == "form" then
+    return ui.form(M.form_spec { renderer = renderer })
+  end
+  return ui.list(M.spec { renderer = renderer })
 end
 
 return M

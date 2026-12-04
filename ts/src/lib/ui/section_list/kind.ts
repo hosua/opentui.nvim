@@ -1,7 +1,7 @@
 // SectionList as a Kind, so tabs and the preview pane can wrap it like any other body.
 
 import type { Kind } from "../kind.ts";
-import { bindings, legendOf, SEARCH_LEGEND } from "./keytable.ts";
+import { listLegend } from "./keytable.ts";
 import { findRow, initState, type Action as ListAction, type ListSpec, type ListState, reduce } from "./model.ts";
 import { naturalWidth, render } from "./view.ts";
 
@@ -26,7 +26,7 @@ export const listKind: Kind<ListState> = {
       },
     };
   },
-  legend: (s) => (s.nav.searching ? SEARCH_LEGEND : legendOf(bindings(s.spec, s.nav.query !== ""))),
+  legend: (s) => listLegend(s.spec, s.nav),
   capturing: (s) => s.nav.searching,
   row: (s) => s.cursor.row,
   pending: () => undefined,

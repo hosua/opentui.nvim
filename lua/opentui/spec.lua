@@ -101,6 +101,25 @@ local function optional_bool(v, path)
   return v
 end
 
+--- `search`: false/nil (none), true or "jump" (`/` jumps to matches, `n` `N` repeat), "filter" (`/` narrows
+--- the list as you type, with a query line and a match count). Returns the on/off flag and the mode.
+--- @return boolean, string|nil
+local function search_field(v, path)
+  if v == nil or v == false then
+    return false, nil
+  end
+  if v == true or v == "jump" then
+    return true, nil
+  end
+  if v == "filter" then
+    return true, "filter"
+  end
+  fail(
+    path,
+    ('expected true, false, "jump" or "filter", got %s'):format(type(v) == "string" and ("%q"):format(v) or typename(v))
+  )
+end
+
 local function reject_unknown(t, allowed, path)
   for k in pairs(t) do
     if not allowed[k] then
@@ -368,7 +387,6 @@ function M.normalize(spec, opts)
     title = optional_string(spec.title, "title"),
     columns = spec.columns == nil and "auto" or spec.columns,
     multi = optional_bool(spec.multi, "multi") or false,
-    search = optional_bool(spec.search, "search") or false,
     modal = optional_bool(spec.modal, "modal"),
     renderer = spec.renderer == nil and "auto" or spec.renderer,
     on_select = callback(spec.on_select, "on_select"),
@@ -376,6 +394,7 @@ function M.normalize(spec, opts)
     on_close = callback(spec.on_close, "on_close"),
   }
   norm.kind = "list"
+  norm.search, norm.search_mode = search_field(spec.search, "search")
   norm.esc = normalize_esc(spec.esc, "esc")
   norm.select_desc = spec.select_desc ~= nil and expect_string(spec.select_desc, "select_desc") or nil
   norm.intro_title = optional_string(spec.intro_title, "intro_title")
@@ -571,6 +590,7 @@ function M.wire(norm)
     columns = norm.columns,
     multi = norm.multi,
     search = norm.search,
+    search_mode = norm.search_mode,
     sections = sections,
     keys = ks,
     start = norm.start,

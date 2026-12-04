@@ -920,7 +920,9 @@ function M.rows_patch(norm, a, b, c)
       end
       section, rows = body.sections[1].id, b
     end
-    return { tabs = { [tab] = { sections = { [section] = { rows = rows } } } } }
+    local sec = specs.section(body, section)
+    local patch = sec and sec.groups and { groups = rows } or { rows = rows }
+    return { tabs = { [tab] = { sections = { [section] = patch } } } }
   end
   return { tabs = { [tab] = { rows = b } } }
 end

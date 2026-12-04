@@ -106,6 +106,14 @@ export function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
+/** `a` moved `t` (0 to 1) of the way toward `b`, both `#rrggbb`. */
+export function mix(a: string, b: string, t: number): string {
+  const n = (hex: string) => Number.parseInt(hex.slice(1), 16);
+  const [x, y] = [n(a), n(b)];
+  const ch = (shift: number) => Math.round(((x >> shift) & 255) + (((y >> shift) & 255) - ((x >> shift) & 255)) * t);
+  return `#${[16, 8, 0].map((sh) => ch(sh).toString(16).padStart(2, "0")).join("")}`;
+}
+
 /** A token's colour, or a meaning name (`danger`, `warn`, `ok`, `info`, a row `hl`) resolved to a token. */
 export function tokenColor(theme: Theme, name: string | undefined, fallback: TokenName = "label"): string {
   if (name && (TOKEN_NAMES as readonly string[]).includes(name)) return theme.tokens[name as TokenName];

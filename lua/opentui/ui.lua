@@ -101,7 +101,9 @@ end
 function Handle:set_rows(a, b, c)
   local kind = self.norm.kind or "list"
   if kind == "list" then
-    return self:update { sections = { [a] = { rows = b } } }
+    -- a grouped section takes its groups here: set_rows(section, { { id, title, rows }, … })
+    local sec = specs.section(self.norm, a)
+    return self:update { sections = { [a] = sec and sec.groups and { groups = b } or { rows = b } } }
   elseif kind == "app" or vim.tbl_contains(dialog.KINDS, kind) then
     error(("set_rows: a%s %s has no rows"):format(kind == "app" and "n" or "", kind), 2)
   end

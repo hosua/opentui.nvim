@@ -1,0 +1,41 @@
+  ▾ How to read this list
+    <leader>       ␣ (Space)    vim.g.mapleader = " "
+    <localleader>  ,            vim.g.maplocalleader = ","
+
+    Modes   normal · insert · visual+select · select
+            operator-pending · terminal · command-line
+            x visual only · ! insert+command-line · n,x several modes
+    Keys    <C-x> Ctrl+x · <A-x> Alt+x · <S-x> Shift+x
+            ⏎ Enter · ⌫ Backspace · ␣ Space · ⇥ Tab
+
+  ▾ Custom (9)  ·  lua/mappings.lua
+
+  General
+    n     ;          enter command mode
+    n,x   <leader>q  quit the window, or the editor when it is the last one
+    n     <leader>⏎  clear search highlight
+    n     <C-s>      save the file
+
+  Splits
+    n     <leader>sv split vertically
+    n     <leader>sh split horizontally
+    n     <A-h>      focus the left split
+
+  Git
+    n     <leader>gb blame the current line
+    n     <leader>gd diff against HEAD
+
+  ▾ Plugins (6)  ·  set by plugins
+
+  Telescope
+    n     <leader>ff find files
+    n     <leader>fg live grep
+    n     <leader>fb buffers
+
+  Sessions
+    n     <leader>ss save session
+    n     <leader>sr restore session
+    n     <leader>sd delete a session and every file it remembered
+
+  ▸ Default (5)  ·  everything else with a description
+WIDTH 76

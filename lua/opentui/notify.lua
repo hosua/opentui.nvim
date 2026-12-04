@@ -20,14 +20,27 @@ local GAP = 0
 
 --- Put every open toast of `position` in its corner, newest farthest from the corner.
 --- @param position "top_right"|"bottom_right"
-local function layout(position)
+local function layout(position, leaving)
   local live = {}
   for _, w in ipairs(stacks[position]) do
-    if vim.api.nvim_win_is_valid(w) then
+    if w ~= leaving and vim.api.nvim_win_is_valid(w) then
       live[#live + 1] = w
     end
   end
+  -- Only what fits on the screen stays: the oldest toasts go first (the newest is never dropped).
+  local room = vim.o.lines - 3
+  local function height()
+    local h = 0
+    for _, w in ipairs(live) do
+      h = h + vim.api.nvim_win_get_config(w).height + 2 + GAP
+    end
+    return h
+  end
   stacks[position] = live
+  while #live > 1 and height() > room do
+    local oldest = table.remove(live, 1)
+    pcall(vim.api.nvim_win_close, oldest, true)
+  end
   local used = 0
   for _, w in ipairs(live) do
     local cfg = vim.api.nvim_win_get_config(w)
@@ -60,10 +73,9 @@ local function stack(win, position)
   vim.api.nvim_create_autocmd("WinClosed", {
     pattern = tostring(win),
     once = true,
-    callback = function()
-      vim.schedule(function()
-        layout(position)
-      end)
+    callback = function(args)
+      -- at once: the closing window may still be listed, so it is named
+      layout(position, tonumber(args.match))
     end,
   })
 end

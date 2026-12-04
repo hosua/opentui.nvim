@@ -103,7 +103,10 @@ const BINDS: Bind[] = [
   { label: "tab/za", desc: "fold", priority: 4, keys: { tab: "fold", za: "fold" } },
   { label: "zR/zM", desc: "all", priority: 5, keys: { zR: "open-all", zM: "close-all" } },
 ];
-export const bindings = (spec: TreeSpec, hasQuery: boolean) => flatBinds(spec, hasQuery, BINDS, "open");
+/** ⏎ opens a branch, so it is listed when something can open, or Lua has an on_select. */
+const anyExpandable = (nodes: readonly TreeNode[]): boolean => nodes.some((n) => isExpandable(n) || anyExpandable(n.children ?? []));
+export const bindings = (spec: TreeSpec, hasQuery: boolean) =>
+  flatBinds({ ...spec, has_on_select: spec.has_on_select !== false || anyExpandable(rootsOf(spec)) }, hasQuery, BINDS, "open");
 
 function initExpanded(nodes: readonly TreeNode[], into: Record<string, boolean>) {
   for (const n of nodes) {

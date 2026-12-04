@@ -35,7 +35,7 @@ const labelOf = (nvimKey: string): string => {
 export function flatBinds(spec: FlatKeys, hasQuery: boolean, middle: Bind[] = [], select = "select"): Bindings {
   const binds: Bind[] = [{ label: "j/k", desc: "move", priority: 2, keys: { j: "nav", k: "nav", down: "nav", up: "nav" } }];
   // A kind whose ⏎ always does something (a tree opens a node) passes its own word and keeps it.
-  const enters = select !== "select" || spec.has_on_select !== false || spec.select_desc;
+  const enters = spec.has_on_select !== false || spec.select_desc;
   if (enters) binds.push({ label: "enter", desc: spec.select_desc ?? select, priority: 1, keys: { return: "nav" } });
   else binds.push({ label: "", desc: "", priority: 0, keys: { return: "nav" }, hidden: true });
   if (spec.multi) binds.push({ label: "space", desc: "mark", priority: 1, keys: { space: "mark" } });

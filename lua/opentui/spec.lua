@@ -377,7 +377,7 @@ function M.normalize(spec, opts)
   }
   norm.kind = "list"
   norm.esc = normalize_esc(spec.esc, "esc")
-  norm.select_desc = optional_string(spec.select_desc, "select_desc")
+  norm.select_desc = spec.select_desc ~= nil and expect_string(spec.select_desc, "select_desc") or nil
   norm.intro_title = optional_string(spec.intro_title, "intro_title")
   norm.intro_collapsed = optional_bool(spec.intro_collapsed, "intro_collapsed")
   if spec.section_style ~= nil and spec.section_style ~= "block" and spec.section_style ~= "inline" then

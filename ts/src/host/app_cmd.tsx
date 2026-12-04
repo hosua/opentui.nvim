@@ -29,6 +29,12 @@ Options:
   --size=<WxH>           size for --script (default 80x24)
   -h, --help             show this help
 
+Script (keys.json): a JSON array of steps, run in order:
+  {"key":"j"}  {"keys":["j","j"]}  {"wait":"idle"}  {"resize":[60,20]}  {"click":[x,y]}  {"frame":"name"}
+Key names: a printable character, C-d, S-down, S-up, return, escape, tab, space, up, down, left,
+right, backspace, home, end, delete. A "frame" step writes <frames>/<name>.txt; effects.json
+records how the window ended.
+
 Exit codes: 0 ok, 1 the entry failed to load or threw, 2 bad usage.
 `;
 

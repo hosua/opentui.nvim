@@ -92,7 +92,11 @@ require("opentui.ui").confirm.sync({spec})            blocks, returns the key
         choice; j k move; Esc and q cancel. confirm.sync waits (vim.wait
         slices; headless it only waits) and returns the key or nil. With
         a UI it redraws the window and hands the keys you type to it each
-        slice, so it works from a mapping or :lua too; <C-c> cancels. Fallback: popup.confirm in menu mode.
+        slice, so it works from a mapping or :lua too; <C-c> does nothing; q and Esc cancel.
+        With no UI attached (headless, a script) it does not wait and opens
+        nothing: it returns the key of the choice marked default (nil when
+        none is), also passed to on_choice. Fallback: popup.confirm in
+        menu mode.
 
                                                       *opentui-ui-input*
 require("opentui.ui").input({spec})                   returns a handle

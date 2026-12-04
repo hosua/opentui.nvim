@@ -141,7 +141,7 @@ function Handle:select_tab(id)
 end
 
 --- Send an event to an app: `name` (a non-empty string) and `payload` (JSON data). The app hears it
---- with `useApp().on(name, fn)`. Before the app has drawn its first frame the events wait and are
+--- with `useAppEvent(name, fn)`. Before the app has drawn its first frame the events wait and are
 --- sent in order. Returns false when the window is not open.
 --- @param name string
 --- @param payload any

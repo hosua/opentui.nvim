@@ -53,21 +53,54 @@ local function level_group(opts, allowed)
   return group
 end
 
+--- Call `fn` once when `win` is gone, however it went (its own close, a timeout, `:only`).
+--- @param win integer
+--- @param fn fun()|nil
+local function on_gone(win, fn)
+  if not fn then
+    return
+  end
+  local called = false
+  local function once()
+    if not called then
+      called = true
+      local ok, err = pcall(fn)
+      if not ok then
+        vim.schedule(function()
+          vim.notify("opentui: on_close failed: " .. tostring(err), vim.log.levels.ERROR)
+        end)
+      end
+    end
+  end
+  vim.api.nvim_create_autocmd("WinClosed", { pattern = tostring(win), once = true, callback = once })
+end
+
 --- @param lines string|string[]
---- @param opts { level: string|nil, timeout_ms: integer|nil, position: "center"|"bottom_right"|nil }|nil
+--- @param opts { level: string|nil, timeout_ms: integer|nil, position: "center"|"bottom_right"|nil, close_on_activity: boolean|nil, on_close: fun()|nil }|nil
 --- @return { win: integer, close: fun(), is_open: fun(): boolean }
 function M.toast(lines, opts)
   lines = lines_of(lines)
-  local group = level_group(opts, { level = true, timeout_ms = true, position = true })
+  local group =
+    level_group(opts, { level = true, timeout_ms = true, position = true, close_on_activity = true, on_close = true })
   opts = opts or {}
+  if opts.close_on_activity ~= nil and type(opts.close_on_activity) ~= "boolean" then
+    fail("opts.close_on_activity", "expected boolean, got " .. vim.inspect(opts.close_on_activity))
+  end
+  if opts.on_close ~= nil and type(opts.on_close) ~= "function" then
+    fail("opts.on_close", "expected function, got " .. type(opts.on_close))
+  end
   if opts.timeout_ms ~= nil and (type(opts.timeout_ms) ~= "number" or opts.timeout_ms <= 0) then
     fail("opts.timeout_ms", "expected a number > 0, got " .. vim.inspect(opts.timeout_ms))
   end
   local win = require("popup.float").toast(lines, {
     timeout_ms = opts.timeout_ms or M.TOAST_MS,
     position = opts.position,
+    -- false: only the timeout closes it (a message that must outlive the cursor moves its own
+    -- cause triggers). popup.nvim from b28266f; an older copy ignores the field.
+    close_on_activity = opts.close_on_activity,
     winhl = "NormalFloat:PopupNormal,FloatBorder:" .. group,
   })
+  on_gone(win, opts.on_close)
   return {
     win = win,
     is_open = function()
@@ -82,12 +115,15 @@ function M.toast(lines, opts)
 end
 
 --- @param lines string|string[]
---- @param opts { level: string|nil, title: string|nil, wait: boolean|nil }|nil
+--- @param opts { level: string|nil, title: string|nil, wait: boolean|nil, on_close: fun()|nil }|nil
 --- @return table handle `{ win, buf, close, is_open }`; with `wait` it is the popup.confirm float
 function M.notice(lines, opts)
   lines = lines_of(lines)
-  local group = level_group(opts, { level = true, title = true, wait = true })
+  local group = level_group(opts, { level = true, title = true, wait = true, on_close = true })
   opts = opts or {}
+  if opts.on_close ~= nil and type(opts.on_close) ~= "function" then
+    fail("opts.on_close", "expected function, got " .. type(opts.on_close))
+  end
   if opts.wait then
     -- A message that must be read: one choice, answered with ⏎, titled in the level's colour.
     local chunks = vim.tbl_map(function(l)
@@ -101,6 +137,7 @@ function M.notice(lines, opts)
       menu = true,
       on_choice = function() end,
     }
+    on_gone(f.win, opts.on_close)
     return {
       win = f.win,
       buf = f.buf,
@@ -115,6 +152,7 @@ function M.notice(lines, opts)
   local buf, win = require("popup.float").note(lines, {
     winhl = "NormalFloat:PopupNormal,FloatBorder:" .. group,
   })
+  on_gone(win, opts.on_close)
   return {
     win = win,
     buf = buf,

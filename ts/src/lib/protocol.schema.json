@@ -177,6 +177,274 @@
           "type": "boolean"
         }
       }
+    },
+    "list": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "list"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string"
+        },
+        "intro": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "multi": {
+          "type": "boolean"
+        },
+        "search": {
+          "type": "boolean"
+        },
+        "start": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sections": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "title": {
+                "type": "string"
+              },
+              "collapsed": {
+                "type": "boolean"
+              },
+              "rows": {
+                "anyOf": [
+                  {
+                    "const": "loading"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/defs/listRow"
+                    }
+                  }
+                ]
+              }
+            },
+            "required": ["id", "title", "rows"]
+          }
+        },
+        "keys": {
+          "type": "array",
+          "items": {
+            "$ref": "#/defs/key"
+          }
+        },
+        "preview": {
+          "$ref": "#/defs/preview"
+        },
+        "has_on_select": {
+          "type": "boolean"
+        },
+        "has_on_action": {
+          "type": "boolean"
+        },
+        "has_on_close": {
+          "type": "boolean"
+        }
+      },
+      "required": ["kind", "id", "sections"]
+    },
+    "table": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string"
+        },
+        "multi": {
+          "type": "boolean"
+        },
+        "search": {
+          "type": "boolean"
+        },
+        "empty": {
+          "type": "string"
+        },
+        "keys": {
+          "type": "array",
+          "items": {
+            "$ref": "#/defs/key"
+          }
+        },
+        "preview": {
+          "$ref": "#/defs/preview"
+        },
+        "has_on_select": {
+          "type": "boolean"
+        },
+        "has_on_action": {
+          "type": "boolean"
+        },
+        "has_on_close": {
+          "type": "boolean"
+        },
+        "kind": {
+          "const": "table"
+        },
+        "columns": {
+          "type": "array",
+          "items": {
+            "$ref": "#/defs/column"
+          }
+        },
+        "rows": {
+          "anyOf": [
+            {
+              "const": "loading"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/defs/tableRow"
+              }
+            }
+          ]
+        },
+        "sort": {
+          "$ref": "#/defs/sort"
+        }
+      },
+      "required": ["kind", "id", "columns", "rows"]
+    },
+    "tree": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string"
+        },
+        "multi": {
+          "type": "boolean"
+        },
+        "search": {
+          "type": "boolean"
+        },
+        "empty": {
+          "type": "string"
+        },
+        "keys": {
+          "type": "array",
+          "items": {
+            "$ref": "#/defs/key"
+          }
+        },
+        "preview": {
+          "$ref": "#/defs/preview"
+        },
+        "has_on_select": {
+          "type": "boolean"
+        },
+        "has_on_action": {
+          "type": "boolean"
+        },
+        "has_on_close": {
+          "type": "boolean"
+        },
+        "kind": {
+          "const": "tree"
+        },
+        "rows": {
+          "anyOf": [
+            {
+              "const": "loading"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/defs/node"
+              }
+            }
+          ]
+        },
+        "has_on_expand": {
+          "type": "boolean"
+        }
+      },
+      "required": ["kind", "id", "rows"]
+    },
+    "tabs": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "tabs"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string"
+        },
+        "active": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tabs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "title": {
+                "type": "string"
+              },
+              "spec": {
+                "anyOf": [
+                  {
+                    "$ref": "#/specs/list"
+                  },
+                  {
+                    "$ref": "#/specs/table"
+                  },
+                  {
+                    "$ref": "#/specs/tree"
+                  }
+                ]
+              }
+            },
+            "required": ["id", "title", "spec"]
+          }
+        },
+        "has_on_tab": {
+          "type": "boolean"
+        },
+        "has_on_close": {
+          "type": "boolean"
+        }
+      },
+      "required": ["kind", "id", "tabs"]
     }
   },
   "messages": {
@@ -226,7 +494,10 @@
         "query": {
           "type": "string"
         },
-        "value": {}
+        "value": {},
+        "tab": {
+          "type": "string"
+        }
       }
     },
     "legend": {
@@ -371,6 +642,269 @@
           "minLength": 1
         }
       }
+    }
+  },
+  "defs": {
+    "key": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "desc": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string",
+          "minLength": 1
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "danger": {
+          "type": "boolean"
+        }
+      },
+      "required": ["key", "desc", "action"]
+    },
+    "preview": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "position": {
+          "enum": ["right", "bottom"]
+        },
+        "size": {
+          "type": "number",
+          "minimum": 0.2
+        },
+        "has_on_preview": {
+          "type": "boolean"
+        }
+      }
+    },
+    "previewContent": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "row": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": ["lines", "diff", "code", "error", "empty", "loading"]
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "lang": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": ["row", "kind"]
+    },
+    "childrenPatch": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "parent": {
+          "type": "string",
+          "minLength": 1
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/defs/node"
+          }
+        },
+        "error": {
+          "type": "string"
+        }
+      },
+      "required": ["parent"]
+    },
+    "listRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "label": {
+          "type": "string"
+        },
+        "hint": {
+          "type": "string"
+        },
+        "hl": {
+          "enum": ["danger", "warn", "ok", "info", "dim", "key", "desc", "mode", "title", "section", "bullet", "match", "label", "fg"]
+        },
+        "mode": {
+          "type": "string"
+        },
+        "lhs": {
+          "type": "string"
+        },
+        "marked": {
+          "type": "boolean"
+        },
+        "disabled": {
+          "type": "boolean"
+        },
+        "kind": {
+          "type": "string"
+        }
+      },
+      "required": ["id", "label"]
+    },
+    "tableRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cells": {
+          "type": "object"
+        },
+        "sort": {
+          "type": "object"
+        },
+        "hl": {
+          "enum": ["danger", "warn", "ok", "info", "dim", "key", "desc", "mode", "title", "section", "bullet", "match", "label", "fg"]
+        },
+        "marked": {
+          "type": "boolean"
+        },
+        "disabled": {
+          "type": "boolean"
+        },
+        "kind": {
+          "type": "string"
+        }
+      },
+      "required": ["id", "cells"]
+    },
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "label": {
+          "type": "string"
+        },
+        "hint": {
+          "type": "string"
+        },
+        "hl": {
+          "enum": ["danger", "warn", "ok", "info", "dim", "key", "desc", "mode", "title", "section", "bullet", "match", "label", "fg"]
+        },
+        "marked": {
+          "type": "boolean"
+        },
+        "disabled": {
+          "type": "boolean"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "lazy": {
+          "type": "boolean"
+        },
+        "expanded": {
+          "type": "boolean"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/defs/node"
+          }
+        }
+      },
+      "required": ["id", "label"]
+    },
+    "column": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string"
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "align": {
+          "enum": ["left", "right", "center"]
+        },
+        "sort": {
+          "type": "boolean"
+        }
+      },
+      "required": ["id", "title"]
+    },
+    "sort": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "column": {
+          "type": "string",
+          "minLength": 1
+        },
+        "dir": {
+          "enum": ["asc", "desc"]
+        }
+      },
+      "required": ["column", "dir"]
+    }
+  },
+  "patchValues": {
+    "preview": {
+      "$ref": "#/defs/previewContent"
+    },
+    "children": {
+      "$ref": "#/defs/childrenPatch"
+    },
+    "busy": {},
+    "cursor": {
+      "type": "string",
+      "minLength": 1
+    },
+    "active": {
+      "type": "string",
+      "minLength": 1
+    },
+    "rows": {},
+    "sort": {},
+    "marks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "title": {
+      "type": "string"
     }
   }
 }

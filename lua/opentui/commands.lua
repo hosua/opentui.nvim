@@ -46,7 +46,7 @@ M.subcommands = {
       })
     end)
   end,
-  --- :OpenTUI demo [confirm|input|form] [popup]  a window declared from Lua (a list by default); `popup` forces the fallback renderer
+  --- :OpenTUI demo [confirm|input|form|tabs|table|tree|preview] [popup]  a window declared from Lua (a list by default); `popup` forces the fallback renderer
   demo = function(args)
     require("opentui.demo").open(args)
   end,
@@ -73,7 +73,7 @@ M.subcommands = {
 }
 
 --- @type table<string, string[]> second words per subcommand, for completion
-M.args = { demo = { "confirm", "input", "form", "popup" }, theme = { "dump" } }
+M.args = { demo = { "confirm", "input", "form", "tabs", "table", "tree", "preview", "popup" }, theme = { "dump" } }
 
 --- @param fargs string[]
 --- @param bang boolean

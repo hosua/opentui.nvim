@@ -173,17 +173,20 @@ function applyOps(st: TableState, ops: { path: string; value: unknown }[]): Tabl
   let spec = st.spec;
   let marked = st.marked;
   let sort = st.sort;
+  let goto: string | undefined;
   const before = ids(st);
   for (const op of ops) {
     if (op.path === "title" && typeof op.value === "string") spec = { ...spec, title: op.value };
     else if (op.path === "marks" && Array.isArray(op.value)) marked = op.value.filter((v): v is string => typeof v === "string");
     else if (op.path === "rows" && (Array.isArray(op.value) || op.value === "loading"))
       spec = { ...spec, rows: op.value as TableRow[] | "loading" };
+    else if (op.path === "cursor" && typeof op.value === "string") goto = op.value;
     else if (op.path === "sort") sort = op.value && typeof op.value === "object" ? (op.value as SortState) : undefined;
   }
   const next: TableState = { ...st, spec, sort };
   const after = ids(next);
-  return { ...next, cursor: keepCursor(before, after, st.cursor), marked: liveMarks(marked, after) };
+  const cursor = goto !== undefined && after.includes(goto) ? goto : keepCursor(before, after, st.cursor);
+  return { ...next, cursor, marked: liveMarks(marked, after) };
 }
 
 export function reduce(st: TableState, action: TableAction): { state: TableState; effects: Effect[] } {

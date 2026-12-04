@@ -32,7 +32,11 @@ describe("tabs reducer", () => {
   test("a switch is reported when the spec listens, with the tab id", () => {
     const r = press(kind, init(), ["2"]);
     expect(events(r.effects)).toEqual([{ action: "tab", tab: "processes", marked: [], query: "" }]);
-    expect(press(kind, init({ ...spec, has_on_tab: false }), ["2"]).effects).toEqual([]);
+    // the event is always sent: Lua keeps its own idea of the active tab (h:marks() reads it) and only
+    // calls on_tab when the plugin gave one
+    expect(events(press(kind, init({ ...spec, has_on_tab: false }), ["2"]).effects)).toEqual([
+      { action: "tab", tab: "processes", marked: [], query: "" },
+    ]);
   });
 
   test("each tab keeps its cursor and folds while another is shown", () => {

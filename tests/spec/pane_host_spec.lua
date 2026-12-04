@@ -315,22 +315,27 @@ describe("danger keys ask first", function()
   )
 
   it(
-    "confirm_lines: one mark is named plainly, many are capped with 'and N more', none falls back to the row",
+    "confirm_lines: one mark is named plainly, every mark is named however many, none falls back to the row",
     function()
       local key = { desc = "discard" }
       eq({ "row one", "discard: this may lose work." }, pane.confirm_lines(key, { label = "row one" }, nil))
       eq({ "row one", "discard: this may lose work." }, pane.confirm_lines(key, { label = "row one" }, {}))
       eq({ "m1", "discard: this may lose work." }, pane.confirm_lines(key, { label = "cursor" }, { "m1" }))
       local names = {}
-      for i = 1, 11 do
+      for i = 1, 40 do
         names[i] = "n" .. i
       end
       local lines = pane.confirm_lines(key, nil, names)
-      eq("11 marked rows:", lines[1])
-      eq("• n8", lines[9])
-      eq("… and 3 more", lines[10])
-      eq("discard: this may lose work.", lines[11])
-      eq(11, #lines)
+      eq("40 marked rows:", lines[1])
+      for i = 1, 40 do
+        eq("• n" .. i, lines[i + 1], "every name is there")
+      end
+      eq("discard: this may lose work.", lines[42])
+      eq(42, #lines)
+      for _, l in ipairs(lines) do
+        ok(not l:find("more", 1, true), "no 'and N more' cap: " .. l)
+      end
+      eq(nil, pane.CONFIRM_NAMED)
     end
   )
 

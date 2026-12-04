@@ -3,7 +3,7 @@
 import { clip, type Row, type Seg, width } from "../../rows.ts";
 import type { Theme } from "../../theme.ts";
 import { bandRow, padRows } from "../common.ts";
-import { type ConfirmState, isDanger } from "./model.ts";
+import { type ConfirmState, isDanger, overflows } from "./model.ts";
 
 export interface View {
   /** Exactly `size.h` rows of `size.w` columns. */
@@ -20,7 +20,10 @@ export function render(st: ConfirmState, size: { w: number; h: number }, theme: 
   const lines = st.spec.lines ?? [];
   const nChoices = st.spec.choices.length;
   const spare = size.h - nChoices - lines.length;
-  const shownLines = spare < 0 ? lines.slice(0, Math.max(0, lines.length + spare)) : lines;
+  // lines that do not fit scroll (j/k); the window's own size decides, not the state's last page
+  const room = Math.max(1, size.h - nChoices);
+  const scroll = Math.max(0, Math.min(st.scroll, lines.length - room));
+  const shownLines = spare < 0 || overflows(st.spec, size.h) ? lines.slice(scroll, scroll + room) : lines;
   const blankAfter = spare >= 1 && shownLines.length > 0 ? 1 : 0;
   const blankBefore = spare >= 2 ? 1 : 0;
   const rows: Row[] = [];

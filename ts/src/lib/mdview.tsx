@@ -177,9 +177,11 @@ interface Hit {
 const smartCase = (q: string) => (q === q.toLowerCase() ? (s: string) => s.toLowerCase().includes(q) : (s: string) => s.includes(q));
 
 /** The legend of the viewer: its own keys, then the link and history keys that are live, then the plugin's. */
-export function mdLegend(o: { links: boolean; history?: MdHistory; keys?: readonly MdKey[] }): PriorityItem[] {
+export function mdLegend(o: { links: boolean; selected?: boolean; history?: MdHistory; keys?: readonly MdKey[] }): PriorityItem[] {
   const out: PriorityItem[] = NAV.slice(0, -1).map(([key, desc], i) => ({ key, desc, priority: i + 2 }));
-  if (o.links) out.push({ key: "tab/S-tab", desc: "link", priority: 1 }, { key: "enter", desc: "follow", priority: 1 });
+  // ⏎ does nothing until Tab has chosen a link, so it is listed only then
+  if (o.links) out.push({ key: "tab/S-tab", desc: "link", priority: 1 });
+  if (o.links && o.selected) out.push({ key: "enter", desc: "follow", priority: 1 });
   if (o.history?.canBack) out.push({ key: "H", desc: "back", priority: 1 });
   if (o.history?.canForward) out.push({ key: "L", desc: "forward", priority: 1 });
   for (const k of o.keys ?? []) if (!k.hidden) out.push({ key: k.key, desc: k.desc, priority: k.priority ?? 1 });
@@ -233,7 +235,10 @@ export function MdView(p: MdViewProps) {
     }
   }, [content]);
 
-  const items = useMemo(() => mdLegend({ links: links.length > 0, history, keys }), [links.length, history, keys]);
+  const items = useMemo(
+    () => mdLegend({ links: links.length > 0, selected: linkAt >= 0, history, keys }),
+    [links.length, linkAt, history, keys],
+  );
   const legendKey = JSON.stringify(items);
   // biome-ignore lint/correctness/useExhaustiveDependencies: legendKey is the content of items
   useEffect(() => {

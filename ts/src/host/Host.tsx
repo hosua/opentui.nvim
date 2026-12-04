@@ -16,14 +16,18 @@ import type { FormSpec } from "../lib/ui/form/model.ts";
 import { Input } from "../lib/ui/input/Input.tsx";
 import type { InputSpec } from "../lib/ui/input/model.ts";
 import type { ListSpec } from "../lib/ui/section_list/model.ts";
-import { SectionList } from "../lib/ui/section_list/SectionList.tsx";
+import type { TableSpec } from "../lib/ui/table/model.ts";
+import type { TabsSpec } from "../lib/ui/tabs/model.ts";
+import type { TreeSpec } from "../lib/ui/tree/model.ts";
 import type { DialogApi } from "../lib/ui/useDialog.ts";
+import { Widget } from "../lib/ui/Widget.tsx";
 import { DIALOG_MIN_SIZE, Window } from "../lib/ui/Window.tsx";
 import { VERSION } from "../version.ts";
 
 /** What a mount can carry: the kinds of window the host knows. */
-export type AnySpec = ListSpec | ConfirmSpec | InputSpec | FormSpec;
-export const KINDS = ["list", "confirm", "input", "form"] as const;
+export type AnySpec = ListSpec | TableSpec | TreeSpec | TabsSpec | ConfirmSpec | InputSpec | FormSpec;
+export const KINDS = ["list", "table", "tree", "tabs", "confirm", "input", "form"] as const;
+const BODIES = ["list", "table", "tree", "tabs"];
 
 export interface HostProps {
   rpc: Rpc;
@@ -36,6 +40,8 @@ export interface HostProps {
   observe?: (e: AnyEffect) => void;
   /** Overrides the terminal size (the driver pins it). */
   size?: { w: number; h: number };
+  /** Milliseconds the cursor rests before a preview is asked for (the driver uses 0). */
+  debounce?: number;
 }
 
 export function HostApp(p: HostProps) {
@@ -90,7 +96,10 @@ export function HostApp(p: HostProps) {
     const props = { size: inner, apiRef: widget, onLegend: setLegend, onEffect: effect };
     switch (spec.kind) {
       case "list":
-        return <SectionList key={mounts} spec={spec} {...props} />;
+      case "table":
+      case "tree":
+      case "tabs":
+        return <Widget key={mounts} spec={spec} debounce={p.debounce} {...props} />;
       case "confirm":
         return <Confirm key={mounts} spec={spec} {...props} />;
       case "input":
@@ -106,7 +115,7 @@ export function HostApp(p: HostProps) {
       size={size}
       rpc={rpc}
       legend={legend}
-      min={spec.kind === "list" ? undefined : DIALOG_MIN_SIZE}
+      min={BODIES.includes(spec.kind) ? undefined : DIALOG_MIN_SIZE}
       danger={spec.kind === "confirm" && spec.danger === true}
     >
       {body}

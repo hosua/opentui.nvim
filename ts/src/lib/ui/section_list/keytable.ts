@@ -54,6 +54,12 @@ export interface Bindings {
   keys: Record<string, string>;
 }
 
+/** `q close`, or `q/Esc close` for a transient picker (`esc = "close"`) while no search is active (then Esc clears it). */
+export const quitBind = (withEsc: boolean): Bind =>
+  withEsc
+    ? { label: "q/Esc", desc: "close", priority: 0, keys: { q: "nav", escape: "esc-close" } }
+    : { label: "q", desc: "close", priority: 0, keys: { q: "nav" } };
+
 const labelOf = (nvimKey: string): string => {
   const name = fromNvimKey(nvimKey) ?? nvimKey;
   if (name.startsWith("C-")) return `<${name}>`;
@@ -61,7 +67,7 @@ const labelOf = (nvimKey: string): string => {
 };
 
 /** What the keys do right now. `hasQuery` adds the keys that only matter after a search. */
-export function bindings(spec: { multi?: boolean; search?: boolean; keys?: KeySpec[] }, hasQuery: boolean): Bindings {
+export function bindings(spec: { multi?: boolean; search?: boolean; esc?: "close"; keys?: KeySpec[] }, hasQuery: boolean): Bindings {
   const binds: Bind[] = [
     { label: "j/k", desc: "move", priority: 2, keys: { j: "nav", k: "nav", down: "nav", up: "nav" } },
     {
@@ -100,7 +106,7 @@ export function bindings(spec: { multi?: boolean; search?: boolean; keys?: KeySp
         danger: k.danger,
       });
   }
-  binds.push({ label: "q", desc: "close", priority: 0, keys: { q: "nav" } });
+  binds.push(quitBind(spec.esc === "close" && !hasQuery));
   const keys: Record<string, string> = {};
   for (const b of binds) Object.assign(keys, b.keys);
   return { binds, keys };

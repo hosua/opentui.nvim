@@ -26,6 +26,10 @@ export const TOKEN_NAMES = [
   "warn",
   "ok",
   "info",
+  "add",
+  "remove",
+  "change",
+  "hunk",
 ] as const;
 export type TokenName = (typeof TOKEN_NAMES)[number];
 export type Tokens = Record<TokenName, string>;
@@ -60,6 +64,10 @@ export const DEFAULT_TOKENS: Tokens = {
   warn: c.amber400,
   ok: c.green400,
   info: c.blue400,
+  add: c.green400,
+  remove: c.red400,
+  change: c.amber400,
+  hunk: c.blue400,
 };
 
 export const DEFAULT_THEME: Theme = { tokens: DEFAULT_TOKENS, transparent: false, truecolor: true, minContrast: 4.5 };

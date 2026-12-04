@@ -22,8 +22,9 @@ ts-test:
 	@if ! command -v bun >/dev/null 2>&1; then echo "ts-test: bun is not installed, skipping (https://bun.sh)"; exit 0; fi; \
 	$(MAKE) --no-print-directory build >/dev/null && cd ts && bun test && bunx tsc --noEmit && bunx biome check . && echo "ts-test: ok"
 
+# Under a hard time limit (NVIM_TEST_TIMEOUT seconds, default 300): a spec that spins fails the run.
 integration:
-	@$(XDG_TMP) nvim --headless -u NONE -l tests/run.lua integration; rc=$$?; rm -rf $$tmp; exit $$rc
+	@bash scripts/run-nvim-tests.sh integration
 
 smoke:
 	@for t in tests/smoke/*_smoke.sh; do [ -e "$$t" ] || continue; echo "== $$t"; bash "$$t" || exit 1; done

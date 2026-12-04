@@ -1,0 +1,215 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`table frames normal: sorted by memory, descending 1`] = `
+"╭─────────────────────────────── Processes ────────────────────────────────╮
+│      pid  session          memory ▾  uptime  state                       │
+│    70001  scratch            1.9 GB  3m                                  │
+│    48213  default            912 MB  6h 12m  this instance               │
+│    51877  tui-apps           488 MB  2d 3h                               │
+│    60114  pokemon-unbound    402 MB  1d 1h                               │
+│    61230  (no session)        96 MB  14m     headless                    │
+│                                                                          │
+│                                                                          │
+│                                                                          │
+│                                                                          │
+│                                                                          │
+│                                                                          │
+╰───── j/k move  ⏎ select  ␣ mark  / search  s sort  x kill  q close ──────╯
+"
+`;
+
+exports[`table frames s cycles the sort and the header shows it 1`] = `
+"╭─────────────────────────────── Processes ────────────────────────────────╮
+│      pid  session ▴        memory  uptime  state                         │
+│    61230  (no session)      96 MB  14m     headless                      │
+│    48213  default          912 MB  6h 12m  this instance                 │
+│    60114  pokemon-unbound  402 MB  1d 1h                                 │
+│    70001  scratch          1.9 GB  3m                                    │
+│    51877  tui-apps         488 MB  2d 3h                                 │
+│                                                                          │
+│                                                                          │
+│                                                                          │
+│                                                                          │
+│                                                                          │
+│                                                                          │
+╰───── j/k move  ⏎ select  ␣ mark  / search  s sort  x kill  q close ──────╯
+"
+`;
+
+exports[`table frames narrow 1`] = `
+"╭─────────── Processes ────────────╮
+│     pid  ses…  m… ▾  upti…  state│
+│    700…  scr…  1.9…  3m          │
+│    482…  def…  912…  6h 1…  this…│
+│    518…  tui…  488…  2d 3h       │
+│    601…  pok…  402…  1d 1h       │
+│    612…  (no…  96 …  14m    head…│
+│                                  │
+│                                  │
+│                                  │
+│                                  │
+╰─── ⏎ select  ␣ mark  q close ────╯
+"
+`;
+
+exports[`tree frames normal 1`] = `
+"╭───────────────────────── Files ──────────────────────────╮
+│    ▾ src         4 files                                 │
+│        main.ts   M                                       │
+│      ▾ lib                                               │
+│          rpc.ts  A                                       │
+│          old.ts  D                                       │
+│      ▸ empty                                             │
+│    ▸ vendor                                              │
+│      README.md                                           │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+╰── j/k move  ⏎ open  ␣ mark  / search  o open  q close ───╯
+"
+`;
+
+exports[`tree frames a lazy node opened: the busy row, and the request reaches Lua 1`] = `
+"╭───────────────────────── Files ──────────────────────────╮
+│    ▾ src         4 files                                 │
+│        main.ts   M                                       │
+│      ▾ lib                                               │
+│          rpc.ts  A                                       │
+│          old.ts  D                                       │
+│      ▸ empty                                             │
+│    ▾ vendor                                              │
+│        Loading…                                          │
+│      README.md                                           │
+│                                                          │
+│                                                          │
+│                                                          │
+╰── j/k move  ⏎ open  ␣ mark  / search  o open  q close ───╯
+"
+`;
+
+exports[`tabs frames the first tab 1`] = `
+"╭────────────────────────────── Session manager ───────────────────────────────╮
+│ 1 Sessions  2 Processes  3 Cleanup                                           │
+│──────────────────────────────────────────────────────────────────────────────│
+│▾ This project  (2)                     ▾ All projects  (1)                   │
+│  • default          main 14 buffers      • pokemon-unbound  saved 1d ago     │
+│  • opentui-rewrite  6 buffers                                                │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰───── j/k move  J/K header  ⏎ select  / search  n new  1-3 tab  q close ──────╯
+"
+`;
+
+exports[`tabs frames the processes tab 1`] = `
+"╭────────────────────────────── Session manager ───────────────────────────────╮
+│ 1 Sessions  2 Processes  3 Cleanup                                           │
+│──────────────────────────────────────────────────────────────────────────────│
+│      pid  session          memory ▾  uptime  state                           │
+│    70001  scratch            1.9 GB  3m                                      │
+│    48213  default            912 MB  6h 12m  this instance                   │
+│    51877  tui-apps           488 MB  2d 3h                                   │
+│    60114  pokemon-unbound    402 MB  1d 1h                                   │
+│    61230  (no session)        96 MB  14m     headless                        │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰─── j/k move  ⏎ select  ␣ mark  / search  s sort  x kill  1-3 tab  q close ───╯
+"
+`;
+
+exports[`tabs frames the cleanup tab: a tree with a pane below 1`] = `
+"╭────────────────────────────── Session manager ───────────────────────────────╮
+│ 1 Sessions  2 Processes  3 Cleanup                                           │
+│──────────────────────────────────────────────────────────────────────────────│
+│    ▾ src         4 files                                                     │
+│        main.ts   M                                                           │
+│      ▾ lib                                                                   │
+│          rpc.ts  A                                                           │
+│          old.ts  D                                                           │
+│      ▸ empty                                                                 │
+│    ▸ vendor                                                                  │
+│      README.md                                                               │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│── src ───────────────────────────────────────────────────────────────────────│
+│  Loading…                                                                    │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────── j/k move  ⏎ open  ␣ mark  / search  o open  1-3 tab  q close ────────╯
+"
+`;
+
+exports[`preview frames the cursor on a row asks for its preview after the debounce, once 1`] = `
+"╭─────────────────────────────────────────── Demo list ────────────────────────────────────────────╮
+│▾ How to read this window                            │ wt                                         │
+│  Move with j/k, fold with enter.                    │  Loading…                                  │
+│  Mark rows with space, search with /.               │                                            │
+│                                                     │                                            │
+│▾ Targets  (3)                                       │                                            │
+│    working tree     3 files changed                 │                                            │
+│    origin/main      2 ahead, 1 behind               │                                            │
+│    another branch…                                  │                                            │
+│                                                     │                                            │
+│▾ Keymaps  (3)                                       │                                            │
+│    n   <leader>gd  diff against a target  git-gud   │                                            │
+│    n,x <leader>gp  preview the hunk                 │                                            │
+│    i   <C-s>       save                             │                                            │
+│                                                     │                                            │
+│▾ Meaning colours  (4)                               │                                            │
+│    danger   deletes, discards                       │                                            │
+│    warning  conflicts                               │                                            │
+│    success  staged, pushed                          │                                            │
+│    notice   fetched                                 │                                            │
+│                                                     │                                            │
+│▸ Archived  (2)                                      │                                            │
+│                                                     │                                            │
+╰───── j/k move  J/K header  ⏎ select  ␣ mark  / search  t tag  D discard  p preview  q close ─────╯
+"
+`;
+
+exports[`search reaches every window through the host a table finds a row by any cell 1`] = `
+"╭─────────────────────────────── Processes ────────────────────────────────╮
+│      pid  session          memory ▾  uptime  state                       │
+│    70001  scratch            1.9 GB  3m                                  │
+│    48213  default            912 MB  6h 12m  this instance               │
+│    51877  tui-apps           488 MB  2d 3h                               │
+│    60114  pokemon-unbound    402 MB  1d 1h                               │
+│    61230  (no session)        96 MB  14m     headless                    │
+│                                                                          │
+│                                                                          │
+│                                                                          │
+│                                                                          │
+│                                                                          │
+│/poke  n/N next                                                           │
+╰───── j/k move  ⏎ select  ␣ mark  / search  n/N next match  q close ──────╯
+"
+`;

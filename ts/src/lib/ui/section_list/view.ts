@@ -156,10 +156,10 @@ function headerLine(st: ListState, sec: Sect, t: Theme, inline: boolean): Line {
   const stop: Stop = { section: sec.id };
   const sub = sec.subtitle ? [{ t: `  ·  ${sec.subtitle}`, fg: k.desc }] : [];
   if (inline) {
-    const count = sec.intro ? [] : [{ t: ` (${countOf(sec)})`, fg: k.desc }];
+    const count = sec.intro || sec.hideCount ? [] : [{ t: ` (${countOf(sec)})`, fg: k.desc }];
     return { row: [{ t: "  " }, chev, title, ...count, ...sub], stop, sec: sec.id };
   }
-  const count = sec.intro ? "" : sec.rows === "loading" ? "  (…)" : `  (${rowsOf(sec).length})`;
+  const count = sec.intro || sec.hideCount ? "" : sec.rows === "loading" ? "  (…)" : `  (${rowsOf(sec).length})`;
   return { row: [chev, title, { t: count, fg: k.desc }, ...sub], stop, sec: sec.id };
 }
 

@@ -1,7 +1,7 @@
 // Table state and its pure reducer: rows in columns, the cursor on a row id, marks, search and a
 // sort the user cycles with `s`. No React, no I/O. The key table (flat.ts) says which key does what.
 import { initNav, type Nav } from "../../nav.ts";
-import { flatBinds, flatNav, keepCursor, liveMarks, NAV_KEYS, userEvent } from "../flat.ts";
+import { flatBinds, flatNav, isNavKey, keepCursor, liveMarks, userEvent } from "../flat.ts";
 import type { PreviewSpec } from "../preview/model.ts";
 import type { Bind, KeySpec } from "../section_list/keytable.ts";
 import type { Effect, IntroLine } from "../section_list/model.ts";
@@ -42,6 +42,7 @@ export interface TableSpec {
   rows: TableRow[] | "loading";
   sort?: SortState;
   multi?: boolean;
+  free_keys?: string[];
   search?: boolean;
   esc?: "close";
   /** Shown when there are no rows (default "No rows"). A patch (`empty`) replaces it. */
@@ -283,7 +284,7 @@ function key(st: TableState, k: string): { st: TableState; effects: Effect[] } {
   if (k === "down") return applyNav(st, "j");
   if (k === "up") return applyNav(st, "k");
   if ((k === "/" || k === "n" || k === "N") && !st.spec.search) return none;
-  if (st.nav.pending === "g" || NAV_KEYS.has(k) || /^[0-9]$/.test(k)) return applyNav(st, k);
+  if (st.nav.pending === "g" || isNavKey(st.spec, k) || /^[0-9]$/.test(k)) return applyNav(st, k);
   const act = b.keys[k];
   return act ? run(st, act) : none;
 }

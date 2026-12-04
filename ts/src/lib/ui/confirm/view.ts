@@ -12,6 +12,9 @@ export interface View {
   choiceRows: number[];
 }
 
+/** The key as the row shows it: a plain character keeps its case (`Y` is not `y`), `<Space>` reads `space`. */
+export const shownKey = (key: string): string => (/^<(.+)>$/.test(key) ? key.replace(/^<(.+)>$/, "$1").toLowerCase() : key);
+
 export function render(st: ConfirmState, size: { w: number; h: number }, theme: Theme): View {
   const k = theme.tokens;
   const lines = st.spec.lines ?? [];
@@ -25,10 +28,10 @@ export function render(st: ConfirmState, size: { w: number; h: number }, theme: 
   for (const l of shownLines) rows.push([{ t: "  " }, { t: clip(l, Math.max(1, size.w - 4)), fg: k.fg }]);
   for (let i = 0; i < blankAfter; i++) rows.push([]);
   const choiceRows: number[] = [];
-  const keyW = Math.max(1, ...st.spec.choices.map((c) => width(c.key.replace(/^<(.+)>$/, "$1").toLowerCase())));
+  const keyW = Math.max(1, ...st.spec.choices.map((c) => width(shownKey(c.key))));
   st.spec.choices.forEach((c, i) => {
     const danger = isDanger(st.spec, c);
-    const shown = c.key.replace(/^<(.+)>$/, "$1").toLowerCase();
+    const shown = shownKey(c.key);
     const segs: Seg[] = [
       { t: "  " },
       { t: `${shown}${" ".repeat(keyW - width(shown))}`, fg: danger ? k.danger : k.key, bold: true, meaning: danger },

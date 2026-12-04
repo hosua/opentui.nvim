@@ -123,8 +123,14 @@ describe("confirm fallback", function()
 
   it("confirm.sync works through the popup and returns the key", function()
     vim.defer_fn(function()
-      local h = ui.open_lists["fb.confirm"]
-      press(h.fallback.win(), "n")
+      local ok_, err = pcall(function()
+        press(ui.open_lists["fb.confirm"].fallback.win(), "n")
+      end)
+      if not ok_ then
+        -- Without this the blocked confirm.sync would wait for ever.
+        vim.api.nvim_echo({ { "sync test: " .. tostring(err) } }, true, {})
+        ui.open_lists["fb.confirm"]:close()
+      end
     end, 20)
     eq("n", ui.confirm.sync(confirm_spec()))
   end)

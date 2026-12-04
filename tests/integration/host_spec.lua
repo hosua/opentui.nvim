@@ -243,11 +243,19 @@ describe("host with the real binary", function()
     local function median(t)
       return (t[5] + t[6]) / 2
     end
-    print(("MEASURE open_to_host_ready_ms median=%.0f min=%.0f max=%.0f"):format(median(first), first[1], first[10]))
-    print(
-      ("MEASURE open_to_first_frame_in_buffer_ms median=%.0f min=%.0f max=%.0f"):format(median(seen), seen[1], seen[10])
+    io.stdout:write(
+      ("MEASURE open_to_host_ready_ms median=%.0f min=%.0f max=%.0f\n"):format(median(first), first[1], first[10])
     )
-    print(("MEASURE keypress_to_callback_ms median=%.0f min=%.0f max=%.0f"):format(median(key), key[1], key[10]))
+    io.stdout:write(
+      ("MEASURE open_to_first_frame_in_buffer_ms median=%.0f min=%.0f max=%.0f\n"):format(
+        median(seen),
+        seen[1],
+        seen[10]
+      )
+    )
+    io.stdout:write(
+      ("MEASURE keypress_to_callback_ms median=%.0f min=%.0f max=%.0f\n"):format(median(key), key[1], key[10])
+    )
     ok(median(first) < 5000, "the first frame took " .. median(first) .. " ms")
   end)
 end)

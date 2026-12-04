@@ -4,24 +4,8 @@
   "description": "Source of truth for the messages between Lua (opentui.rpc) and the TUI (lib/rpc.ts). Both test suites validate test/fixtures/protocol_messages.json against it. Validators support: type, required, properties, additionalProperties, items, enum, const, minLength, minimum, $ref (a #/ pointer). `specs` below are the `mount.payload.spec` shapes of the dialog kinds (the list spec is described in lua/opentui/spec.lua `wire`); fixtures/protocol_messages.json `specs` check them from both sides. patch paths understood by the list host: `title`, `marks` (value: row ids), `sections.<section id>.rows` (value: rows or \"loading\"). Dialog hosts understand: confirm none; input `error` (value `{ text, message }`: the validation of that text, message \"\" clears it) and `completions` (value `{ base, items }`: candidates for that text); form `values` (value `{ [field id]: value }`). Dialog events (TUI to Lua, `event`): confirm `choice` (value: the choice key); input `change` and `submit` (value: the text) and `complete` (value: the text); form `change` (row: field id, value) and `submit` (value: `{ [field id]: value }`). Lua answers input events with `patch`, and a confirm, input or form submit with `close` reason `select`.",
   "protocol": 1,
   "directions": {
-    "tui_to_lua": [
-      "hello",
-      "event",
-      "legend",
-      "closing",
-      "title",
-      "call",
-      "resize_request",
-      "log"
-    ],
-    "lua_to_tui": [
-      "mount",
-      "theme",
-      "patch",
-      "close",
-      "emit",
-      "focus"
-    ]
+    "tui_to_lua": ["hello", "event", "legend", "closing", "title", "call", "resize_request", "log"],
+    "lua_to_tui": ["mount", "theme", "patch", "close", "emit", "focus"]
   },
   "limits": {
     "app_min_width": 28,
@@ -29,12 +13,7 @@
   },
   "envelope": {
     "type": "object",
-    "required": [
-      "v",
-      "session",
-      "name",
-      "payload"
-    ],
+    "required": ["v", "session", "name", "payload"],
     "additionalProperties": false,
     "properties": {
       "v": {
@@ -56,11 +35,7 @@
   "specs": {
     "app": {
       "type": "object",
-      "required": [
-        "kind",
-        "id",
-        "entry"
-      ],
+      "required": ["kind", "id", "entry"],
       "additionalProperties": false,
       "properties": {
         "kind": {
@@ -91,11 +66,7 @@
     },
     "confirm": {
       "type": "object",
-      "required": [
-        "kind",
-        "id",
-        "choices"
-      ],
+      "required": ["kind", "id", "choices"],
       "additionalProperties": false,
       "properties": {
         "kind": {
@@ -121,10 +92,7 @@
           "type": "array",
           "items": {
             "type": "object",
-            "required": [
-              "key",
-              "label"
-            ],
+            "required": ["key", "label"],
             "additionalProperties": false,
             "properties": {
               "key": {
@@ -151,10 +119,7 @@
     },
     "input": {
       "type": "object",
-      "required": [
-        "kind",
-        "id"
-      ],
+      "required": ["kind", "id"],
       "additionalProperties": false,
       "properties": {
         "kind": {
@@ -189,11 +154,7 @@
     },
     "form": {
       "type": "object",
-      "required": [
-        "kind",
-        "id",
-        "fields"
-      ],
+      "required": ["kind", "id", "fields"],
       "additionalProperties": false,
       "properties": {
         "kind": {
@@ -210,11 +171,7 @@
           "type": "array",
           "items": {
             "type": "object",
-            "required": [
-              "id",
-              "label",
-              "type"
-            ],
+            "required": ["id", "label", "type"],
             "additionalProperties": false,
             "properties": {
               "id": {
@@ -226,12 +183,7 @@
                 "minLength": 1
               },
               "type": {
-                "enum": [
-                  "text",
-                  "toggle",
-                  "choice",
-                  "number"
-                ]
+                "enum": ["text", "toggle", "choice", "number"]
               },
               "value": {},
               "choices": {
@@ -285,18 +237,14 @@
               {
                 "type": "object",
                 "additionalProperties": false,
-                "required": [
-                  "segs"
-                ],
+                "required": ["segs"],
                 "properties": {
                   "segs": {
                     "type": "array",
                     "items": {
                       "type": "object",
                       "additionalProperties": false,
-                      "required": [
-                        "t"
-                      ],
+                      "required": ["t"],
                       "properties": {
                         "t": {
                           "type": "string"
@@ -367,10 +315,7 @@
                 "items": {
                   "type": "object",
                   "additionalProperties": false,
-                  "required": [
-                    "id",
-                    "count"
-                  ],
+                  "required": ["id", "count"],
                   "properties": {
                     "id": {
                       "type": "string"
@@ -386,11 +331,7 @@
                 }
               }
             },
-            "required": [
-              "id",
-              "title",
-              "rows"
-            ]
+            "required": ["id", "title", "rows"]
           }
         },
         "keys": {
@@ -415,9 +356,7 @@
           "type": "boolean"
         },
         "esc": {
-          "enum": [
-            "close"
-          ]
+          "enum": ["close"]
         },
         "intro_title": {
           "type": "string"
@@ -426,10 +365,7 @@
           "type": "boolean"
         },
         "section_style": {
-          "enum": [
-            "block",
-            "inline"
-          ]
+          "enum": ["block", "inline"]
         },
         "row_columns": {
           "type": "object",
@@ -454,11 +390,7 @@
           "minimum": 1
         }
       },
-      "required": [
-        "kind",
-        "id",
-        "sections"
-      ]
+      "required": ["kind", "id", "sections"]
     },
     "table": {
       "type": "object",
@@ -527,17 +459,10 @@
           "$ref": "#/defs/sort"
         },
         "esc": {
-          "enum": [
-            "close"
-          ]
+          "enum": ["close"]
         }
       },
-      "required": [
-        "kind",
-        "id",
-        "columns",
-        "rows"
-      ]
+      "required": ["kind", "id", "columns", "rows"]
     },
     "tree": {
       "type": "object",
@@ -600,16 +525,10 @@
           "type": "boolean"
         },
         "esc": {
-          "enum": [
-            "close"
-          ]
+          "enum": ["close"]
         }
       },
-      "required": [
-        "kind",
-        "id",
-        "rows"
-      ]
+      "required": ["kind", "id", "rows"]
     },
     "tabs": {
       "type": "object",
@@ -659,11 +578,7 @@
                 ]
               }
             },
-            "required": [
-              "id",
-              "title",
-              "spec"
-            ]
+            "required": ["id", "title", "spec"]
           }
         },
         "has_on_tab": {
@@ -673,22 +588,13 @@
           "type": "boolean"
         }
       },
-      "required": [
-        "kind",
-        "id",
-        "tabs"
-      ]
+      "required": ["kind", "id", "tabs"]
     }
   },
   "messages": {
     "hello": {
       "type": "object",
-      "required": [
-        "protocol",
-        "binary_version",
-        "kind",
-        "chan"
-      ],
+      "required": ["protocol", "binary_version", "kind", "chan"],
       "additionalProperties": false,
       "properties": {
         "protocol": {
@@ -710,9 +616,7 @@
     },
     "event": {
       "type": "object",
-      "required": [
-        "action"
-      ],
+      "required": ["action"],
       "additionalProperties": false,
       "properties": {
         "action": {
@@ -742,19 +646,14 @@
     },
     "legend": {
       "type": "object",
-      "required": [
-        "items"
-      ],
+      "required": ["items"],
       "additionalProperties": false,
       "properties": {
         "items": {
           "type": "array",
           "items": {
             "type": "object",
-            "required": [
-              "key",
-              "desc"
-            ],
+            "required": ["key", "desc"],
             "additionalProperties": false,
             "properties": {
               "key": {
@@ -781,9 +680,7 @@
     },
     "closing": {
       "type": "object",
-      "required": [
-        "reason"
-      ],
+      "required": ["reason"],
       "additionalProperties": false,
       "properties": {
         "reason": {
@@ -795,9 +692,7 @@
     },
     "title": {
       "type": "object",
-      "required": [
-        "text"
-      ],
+      "required": ["text"],
       "additionalProperties": false,
       "properties": {
         "text": {
@@ -810,9 +705,7 @@
     },
     "call": {
       "type": "object",
-      "required": [
-        "handler"
-      ],
+      "required": ["handler"],
       "additionalProperties": false,
       "properties": {
         "handler": {
@@ -824,10 +717,7 @@
     },
     "resize_request": {
       "type": "object",
-      "required": [
-        "width",
-        "height"
-      ],
+      "required": ["width", "height"],
       "additionalProperties": false,
       "properties": {
         "width": {
@@ -842,19 +732,11 @@
     },
     "log": {
       "type": "object",
-      "required": [
-        "level",
-        "message"
-      ],
+      "required": ["level", "message"],
       "additionalProperties": false,
       "properties": {
         "level": {
-          "enum": [
-            "debug",
-            "info",
-            "warn",
-            "error"
-          ]
+          "enum": ["debug", "info", "warn", "error"]
         },
         "message": {
           "type": "string"
@@ -863,9 +745,7 @@
     },
     "emit": {
       "type": "object",
-      "required": [
-        "name"
-      ],
+      "required": ["name"],
       "additionalProperties": false,
       "properties": {
         "name": {
@@ -877,9 +757,7 @@
     },
     "focus": {
       "type": "object",
-      "required": [
-        "focused"
-      ],
+      "required": ["focused"],
       "additionalProperties": false,
       "properties": {
         "focused": {
@@ -889,20 +767,12 @@
     },
     "mount": {
       "type": "object",
-      "required": [
-        "spec",
-        "theme",
-        "size",
-        "capabilities"
-      ],
+      "required": ["spec", "theme", "size", "capabilities"],
       "additionalProperties": false,
       "properties": {
         "spec": {
           "type": "object",
-          "required": [
-            "kind",
-            "id"
-          ],
+          "required": ["kind", "id"],
           "properties": {
             "kind": {
               "type": "string"
@@ -917,10 +787,7 @@
         },
         "size": {
           "type": "object",
-          "required": [
-            "width",
-            "height"
-          ],
+          "required": ["width", "height"],
           "properties": {
             "width": {
               "type": "integer",
@@ -934,9 +801,7 @@
         },
         "capabilities": {
           "type": "object",
-          "required": [
-            "truecolor"
-          ],
+          "required": ["truecolor"],
           "properties": {
             "truecolor": {
               "type": "boolean"
@@ -947,11 +812,7 @@
     },
     "theme": {
       "type": "object",
-      "required": [
-        "tokens",
-        "transparent",
-        "truecolor"
-      ],
+      "required": ["tokens", "transparent", "truecolor"],
       "additionalProperties": false,
       "properties": {
         "tokens": {
@@ -970,18 +831,14 @@
     },
     "patch": {
       "type": "object",
-      "required": [
-        "ops"
-      ],
+      "required": ["ops"],
       "additionalProperties": false,
       "properties": {
         "ops": {
           "type": "array",
           "items": {
             "type": "object",
-            "required": [
-              "path"
-            ],
+            "required": ["path"],
             "additionalProperties": false,
             "properties": {
               "path": {
@@ -996,9 +853,7 @@
     },
     "close": {
       "type": "object",
-      "required": [
-        "reason"
-      ],
+      "required": ["reason"],
       "additionalProperties": false,
       "properties": {
         "reason": {
@@ -1032,21 +887,14 @@
           "type": "boolean"
         }
       },
-      "required": [
-        "key",
-        "desc",
-        "action"
-      ]
+      "required": ["key", "desc", "action"]
     },
     "preview": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "position": {
-          "enum": [
-            "right",
-            "bottom"
-          ]
+          "enum": ["right", "bottom"]
         },
         "size": {
           "type": "number",
@@ -1066,14 +914,7 @@
           "minLength": 1
         },
         "kind": {
-          "enum": [
-            "lines",
-            "diff",
-            "code",
-            "error",
-            "empty",
-            "loading"
-          ]
+          "enum": ["lines", "diff", "code", "error", "empty", "loading"]
         },
         "lines": {
           "type": "array",
@@ -1091,10 +932,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "row",
-        "kind"
-      ]
+      "required": ["row", "kind"]
     },
     "childrenPatch": {
       "type": "object",
@@ -1114,9 +952,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "parent"
-      ]
+      "required": ["parent"]
     },
     "listRow": {
       "type": "object",
@@ -1133,22 +969,7 @@
           "type": "string"
         },
         "hl": {
-          "enum": [
-            "danger",
-            "warn",
-            "ok",
-            "info",
-            "dim",
-            "key",
-            "desc",
-            "mode",
-            "title",
-            "section",
-            "bullet",
-            "match",
-            "label",
-            "fg"
-          ]
+          "enum": ["danger", "warn", "ok", "info", "dim", "key", "desc", "mode", "title", "section", "bullet", "match", "label", "fg"]
         },
         "mode": {
           "type": "string"
@@ -1166,10 +987,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "id",
-        "label"
-      ]
+      "required": ["id", "label"]
     },
     "tableRow": {
       "type": "object",
@@ -1186,22 +1004,7 @@
           "type": "object"
         },
         "hl": {
-          "enum": [
-            "danger",
-            "warn",
-            "ok",
-            "info",
-            "dim",
-            "key",
-            "desc",
-            "mode",
-            "title",
-            "section",
-            "bullet",
-            "match",
-            "label",
-            "fg"
-          ]
+          "enum": ["danger", "warn", "ok", "info", "dim", "key", "desc", "mode", "title", "section", "bullet", "match", "label", "fg"]
         },
         "marked": {
           "type": "boolean"
@@ -1213,10 +1016,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "id",
-        "cells"
-      ]
+      "required": ["id", "cells"]
     },
     "node": {
       "type": "object",
@@ -1233,22 +1033,7 @@
           "type": "string"
         },
         "hl": {
-          "enum": [
-            "danger",
-            "warn",
-            "ok",
-            "info",
-            "dim",
-            "key",
-            "desc",
-            "mode",
-            "title",
-            "section",
-            "bullet",
-            "match",
-            "label",
-            "fg"
-          ]
+          "enum": ["danger", "warn", "ok", "info", "dim", "key", "desc", "mode", "title", "section", "bullet", "match", "label", "fg"]
         },
         "marked": {
           "type": "boolean"
@@ -1272,10 +1057,7 @@
           }
         }
       },
-      "required": [
-        "id",
-        "label"
-      ]
+      "required": ["id", "label"]
     },
     "column": {
       "type": "object",
@@ -1293,11 +1075,7 @@
           "minimum": 1
         },
         "align": {
-          "enum": [
-            "left",
-            "right",
-            "center"
-          ]
+          "enum": ["left", "right", "center"]
         },
         "sort": {
           "type": "boolean"
@@ -1306,10 +1084,7 @@
           "type": "boolean"
         }
       },
-      "required": [
-        "id",
-        "title"
-      ]
+      "required": ["id", "title"]
     },
     "sort": {
       "type": "object",
@@ -1320,16 +1095,10 @@
           "minLength": 1
         },
         "dir": {
-          "enum": [
-            "asc",
-            "desc"
-          ]
+          "enum": ["asc", "desc"]
         }
       },
-      "required": [
-        "column",
-        "dir"
-      ]
+      "required": ["column", "dir"]
     }
   },
   "patchValues": {

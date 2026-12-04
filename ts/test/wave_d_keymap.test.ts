@@ -19,10 +19,7 @@ const golden = (name: string) => {
   const w = Number(lines.pop()?.replace("WIDTH ", ""));
   return { w, lines };
 };
-const frame = (s: ListSpec, w: number, st = initState(s, 60)) =>
-  render(st, { w, h: 60 }, theme)
-    .rows.map((r) => rowText(r).trimEnd())
-    .reduce<string[]>((a, l) => [...a, l], []);
+const frame = (s: ListSpec, w: number, st = initState(s, 60)) => render(st, { w, h: 60 }, theme).rows.map((r) => rowText(r).trimEnd());
 /** The frame without its blank tail, which the golden files do not have. */
 const body = (lines: string[]) => {
   const out = [...lines];

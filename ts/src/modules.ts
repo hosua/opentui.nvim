@@ -52,8 +52,11 @@ export const MODULES: Record<string, Loader> = {
   "opentui-nvim/nav": () => import("./lib/nav.ts"),
   "opentui-nvim/options": () => import("./lib/options.ts"),
   "opentui-nvim/palette": () => import("./lib/palette.ts"),
+  "opentui-nvim/protocol": () => import("./lib/protocol.ts"),
   "opentui-nvim/rows": () => import("./lib/rows.ts"),
+  "opentui-nvim/rpc": () => import("./lib/rpc.ts"),
   "opentui-nvim/settings": () => import("./lib/settings.ts"),
+  "opentui-nvim/theme": () => import("./lib/theme.ts"),
   "opentui-nvim/truecolor": () => import("./lib/truecolor.ts"),
   "opentui-nvim/ui": () => import("./lib/ui.tsx"),
 };

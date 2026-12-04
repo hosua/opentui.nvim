@@ -31,7 +31,8 @@ describe("opentui-nvim binary", () => {
     expect((await bin(["version"])).out).toBe(`opentui-nvim ${VERSION}\n`);
     const h = await bin(["--help"]);
     expect(h.code).toBe(0);
-    for (const word of ["run", "html2md", "md view", "modules"]) expect(h.out).toContain(word);
+    for (const word of ["run", "html2md", "md view", "modules", "host"]) expect(h.out).toContain(word);
+    expect((await bin(["host", "--help"])).out).toContain("--script=<keys.json>");
     expect((await bin(["run", "--help"])).out).toContain("process.argv.slice(2)");
     expect((await bin(["md", "view", "--help"])).out).toContain("--no-legend");
     expect((await bin(["html2md", "--help"])).out).toContain("--select");
@@ -120,6 +121,48 @@ describe("opentui-nvim binary", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  test("host: the deterministic driver in the binary writes frames and effects, and matches the in-process driver", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "otn-host-"));
+    try {
+      await Bun.write(
+        join(dir, "keys.json"),
+        JSON.stringify([{ frame: "start" }, { keys: ["j", "j", "space", "return"] }, { wait: "idle" }, { frame: "after" }, { key: "q" }]),
+      );
+      const r = await bin([
+        "host",
+        `--spec=${join(FIX, "list_demo.json")}`,
+        `--theme=${join(FIX, "theme_pinned.json")}`,
+        `--script=${join(dir, "keys.json")}`,
+        `--frames=${join(dir, "out")}`,
+        "--size=100x30",
+      ]);
+      expect(r.err).toBe("");
+      expect(r.code).toBe(0);
+      const start = await Bun.file(join(dir, "out/start.txt")).text();
+      expect(start).toContain("Demo list");
+      expect(start).toContain("▸ Archived");
+      expect((await Bun.file(join(dir, "out/after.txt")).text()).match(/●/g)?.length).toBe(1);
+      const fx = JSON.parse(await Bun.file(join(dir, "out/effects.json")).text());
+      expect(fx.exited).toBe("quit");
+      expect(fx.effects.map((e: { type: string; event?: { action: string } }) => e.event?.action ?? e.type)).toEqual([
+        "marks",
+        "select",
+        "quit",
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("host: bad usage is 2, and it needs a terminal or --spec", async () => {
+    expect((await bin(["host", "--script=x.json"])).code).toBe(2);
+    expect((await bin(["host", "--bogus"])).code).toBe(2);
+    expect((await bin(["host", `--spec=${join(FIX, "nope.json")}`])).code).toBe(2);
+    const noTerm = await bin(["host"]);
+    expect(noTerm.code).toBe(2);
+    expect(noTerm.err).toContain("needs a terminal");
   });
 
   test("md view without a terminal says so; unknown commands are usage errors", async () => {

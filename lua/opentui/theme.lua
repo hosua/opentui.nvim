@@ -1,0 +1,259 @@
+--- The theme bridge: resolve the colour tokens a window is drawn with from Neovim's highlight
+--- groups, guard their contrast, and tell open windows when they change. The TypeScript side is
+--- ts/src/lib/theme.ts. Plugin code never writes a hex colour: it names a token.
+local color = require "opentui.color"
+
+local M = {}
+
+--- Each token: the groups to read, first one that has the attribute wins. `attr` is "fg" or "bg".
+--- Popup* groups come from popup.nvim (default links to the groups after them).
+M.SOURCES = {
+  bg = { attr = "bg", "PopupNormal", "NormalFloat", "Normal" },
+  fg = { attr = "fg", "PopupNormal", "NormalFloat", "Normal" },
+  border = { attr = "fg", "PopupBorder", "FloatBorder" },
+  select_bg = { attr = "bg", "PopupSelect", "PmenuSel" },
+  select_fg = { attr = "fg", "PopupSelect", "PmenuSel" },
+  dim = { attr = "fg", "NonText" },
+  title = { attr = "fg", "PopupTitle", "Title" },
+  section = { attr = "fg", "OpenTUISection", "PopupGroup", "Title" },
+  key = { attr = "fg", "PopupKey", "Special" },
+  desc = { attr = "fg", "PopupFooter", "Comment" },
+  label = { attr = "fg", "PopupLabel", "Normal" },
+  mode = { attr = "fg", "OpenTUIMode", "KeymapHelperMode", "Constant" },
+  bullet = { attr = "fg", "PopupBullet", "Special" },
+  match = { attr = "bg", "OpenTUIMatch", "Search" },
+  danger = { attr = "fg", "PopupError", "DiagnosticError" },
+  warn = { attr = "fg", "PopupWarn", "DiagnosticWarn" },
+  ok = { attr = "fg", "PopupOk", "DiagnosticOk" },
+  info = { attr = "fg", "PopupInfo", "DiagnosticInfo" },
+}
+
+--- Tokens that must stay readable, with the group a user may have set themselves. A group that
+--- is not a link and has a colour was set on purpose and is never adjusted.
+M.GUARDED = {
+  fg = "PopupNormal",
+  key = "PopupKey",
+  desc = "PopupFooter",
+  select_fg = "PopupSelect",
+  section = "OpenTUISection",
+  mode = "OpenTUIMode",
+  bullet = "PopupBullet",
+  danger = "PopupError",
+  warn = "PopupWarn",
+  ok = "PopupOk",
+  info = "PopupInfo",
+}
+
+--- Guarded tokens judged against another token than the page.
+M.GUARDED_ON = { select_fg = "select_bg" }
+
+--- Groups of ours that follow a theme unless it or the user says otherwise.
+M.DEFAULT_LINKS = {
+  OpenTUIMode = "Constant",
+  OpenTUISection = "Title",
+  OpenTUIMatch = "Search",
+}
+
+--- Define OpenTUI* groups as `default` links. Idempotent.
+function M.define_groups()
+  for name, link in pairs(M.DEFAULT_LINKS) do
+    vim.api.nvim_set_hl(0, name, { link = link, default = true })
+  end
+end
+
+local function attr_of(group, attr)
+  local ok, h = pcall(vim.api.nvim_get_hl, 0, { name = group, link = false })
+  if not ok or type(h) ~= "table" then
+    return nil
+  end
+  local v = h[attr]
+  if attr == "fg" and v == nil then
+    v = h.foreground
+  end
+  return v
+end
+
+local function explicit(group)
+  local ok, h = pcall(vim.api.nvim_get_hl, 0, { name = group })
+  return ok and type(h) == "table" and h.link == nil and h.fg ~= nil
+end
+
+local legend_groups = { key = "OpenTUILegendKey", desc = "OpenTUILegendDesc" }
+
+-- Stable default links keep user overrides intact without guessing who set a
+-- concrete foreground. Only the private targets are rewritten on theme changes.
+local function apply_legend(legend)
+  for group, hl in pairs(legend) do
+    local target = group .. "Default"
+    vim.api.nvim_set_hl(0, target, hl)
+    vim.api.nvim_set_hl(0, group, { default = true, link = target })
+  end
+end
+
+--- Pure given an `attr(group, attr) -> integer|nil` reader: tokens from groups.
+--- @param read fun(group: string, attr: string): integer|nil
+--- @param o { background: string, min_contrast: number, is_explicit: (fun(group: string): boolean)|nil }
+--- @return { tokens: table<string,string>, transparent: boolean, adjusted: table[], legend: table }
+function M.compute(read, o)
+  local tokens = {}
+  for name, src in pairs(M.SOURCES) do
+    for _, group in ipairs(src) do
+      local v = read(group, src.attr)
+      if v then
+        tokens[name] = color.from_int(v)
+        break
+      end
+    end
+  end
+  local transparent = tokens.bg == nil
+  -- What contrast is judged against: the page, or without one the editor's own background.
+  local page = tokens.bg
+  if not page then
+    local normal = read("Normal", "bg")
+    page = normal and color.from_int(normal) or (o.background == "light" and "#ffffff" or "#000000")
+  end
+  local text = tokens.fg
+  if not text then
+    text = o.background == "light" and "#000000" or "#ffffff"
+    tokens.fg = text
+  end
+  tokens.label = tokens.label or text
+  tokens.title = tokens.title or text
+  for _, name in ipairs {
+    "border",
+    "dim",
+    "section",
+    "key",
+    "desc",
+    "mode",
+    "bullet",
+    "match",
+    "danger",
+    "warn",
+    "ok",
+    "info",
+  } do
+    tokens[name] = tokens[name] or text
+  end
+  tokens.select_fg = tokens.select_fg or text
+  tokens.select_bg = tokens.select_bg or color.blend(page, text, 0.15)
+
+  -- Border text is painted by Neovim, not the host. Start from the original theme
+  -- colour: a foreground that fails on the page may already pass on the border.
+  -- A transparent border reveals the editor (Normal), not the float's interior.
+  local bg = read("PopupFooter", "bg") or read("FloatFooter", "bg") or read("PopupBorder", "bg") or read("Normal", "bg")
+  local footer = bg and color.from_int(bg) or page
+  local legend = {}
+  for token, name in pairs(legend_groups) do
+    local source = M.GUARDED[token]
+    local fg, changed = color.guard(tokens[token], footer, text, o.min_contrast)
+    legend[name] = changed and not (o.is_explicit and o.is_explicit(source)) and { fg = fg } or { link = source }
+  end
+
+  local adjusted = {}
+  for token, group in pairs(M.GUARDED) do
+    local before = tokens[token]
+    local skip = o.is_explicit and o.is_explicit(group)
+    if not skip then
+      local on = M.GUARDED_ON[token] and tokens[M.GUARDED_ON[token]] or page
+      local after, changed = color.guard(before, on, text, o.min_contrast)
+      if changed then
+        tokens[token] = after
+        adjusted[#adjusted + 1] = {
+          token = token,
+          from = before,
+          to = after,
+          before = color.contrast(before, on),
+          after = color.contrast(after, on),
+        }
+      end
+    end
+  end
+  table.sort(adjusted, function(a, b)
+    return a.token < b.token
+  end)
+  if transparent then
+    tokens.bg = nil
+  end
+  return { tokens = tokens, transparent = transparent, adjusted = adjusted, legend = legend }
+end
+
+--- The tokens for the current colour scheme, as the `theme` and `mount` messages carry them.
+--- @return { tokens: table<string,string>, transparent: boolean, truecolor: boolean, adjusted: table[] }
+function M.resolve()
+  require("popup.highlights").apply()
+  M.define_groups()
+  local cfg = require("opentui.config").get()
+  local r = M.compute(attr_of, {
+    background = vim.o.background,
+    min_contrast = cfg.ui.min_contrast,
+    is_explicit = explicit,
+  })
+  apply_legend(r.legend)
+  r.truecolor = vim.o.termguicolors
+  return r
+end
+
+--- The wire message: tokens, transparent, truecolor.
+--- @return { tokens: table<string,string>, transparent: boolean, truecolor: boolean }
+function M.message()
+  local r = M.resolve()
+  return {
+    tokens = r.tokens,
+    transparent = r.transparent,
+    truecolor = r.truecolor,
+    min_contrast = require("opentui.config").get().ui.min_contrast,
+  }
+end
+
+--- JSON for `:OpenTUI theme dump`.
+--- @return string
+function M.dump()
+  return vim.json.encode(M.message())
+end
+
+-- Open windows hear about a change through one augroup that exists only while someone listens.
+local GROUP = "OpenTUITheme"
+local subscribers = {}
+local next_id = 0
+
+local function notify()
+  for _, fn in pairs(subscribers) do
+    pcall(fn)
+  end
+end
+
+--- Call `fn` on ColorScheme, base46 reloads and the options that change what a colour means.
+--- @param fn fun()
+--- @return fun() unsubscribe
+function M.subscribe(fn)
+  next_id = next_id + 1
+  local id = next_id
+  if next(subscribers) == nil then
+    local g = vim.api.nvim_create_augroup(GROUP, { clear = true })
+    vim.api.nvim_create_autocmd({ "ColorScheme" }, { group = g, callback = notify })
+    vim.api.nvim_create_autocmd("User", { group = g, pattern = { "Base46Reload", "NvThemeReload" }, callback = notify })
+    vim.api.nvim_create_autocmd(
+      "OptionSet",
+      { group = g, pattern = { "termguicolors", "background" }, callback = notify }
+    )
+  end
+  subscribers[id] = fn
+  return function()
+    subscribers[id] = nil
+    if next(subscribers) == nil then
+      pcall(vim.api.nvim_del_augroup_by_name, GROUP)
+    end
+  end
+end
+
+--- @return integer
+function M.subscriber_count()
+  local n = 0
+  for _ in pairs(subscribers) do
+    n = n + 1
+  end
+  return n
+end
+
+return M

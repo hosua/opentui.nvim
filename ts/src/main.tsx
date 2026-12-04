@@ -16,6 +16,7 @@ Commands:
   run <entry> [-- args...]   load a plugin app (.ts/.tsx) at runtime
   html2md [--url|--file|-]   convert HTML to markdown with mdream
   md view [--file|--url|-]   full-screen vim-like markdown viewer
+  host [--spec=...]          generic window host for Lua specs (see host --help)
   modules [--json]           import every bundled package and print ok/fail
   version                    print the version
 
@@ -228,6 +229,15 @@ async function main(argv: string[]): Promise<number> {
       return await cmdMd(rest);
     case "modules":
       return await cmdModules(rest);
+    case "host": {
+      const { runHost, HostUsage } = await import("./host/main.tsx");
+      try {
+        return await runHost(rest);
+      } catch (e) {
+        if (e instanceof HostUsage) throw new Usage(e.message);
+        throw e;
+      }
+    }
     default:
       throw new Usage(`unknown command "${cmd}"`);
   }

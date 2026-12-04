@@ -1,0 +1,344 @@
+{
+ "session": "s-1",
+ "messages": [
+  {
+   "name": "hello ok",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "hello",
+    "payload": {
+     "protocol": 1,
+     "binary_version": "0.1.0",
+     "kind": "list",
+     "chan": 4
+    }
+   }
+  },
+  {
+   "name": "hello without chan",
+   "valid": false,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "hello",
+    "payload": {
+     "protocol": 1,
+     "binary_version": "0.1.0",
+     "kind": "list"
+    }
+   }
+  },
+  {
+   "name": "event select",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "event",
+    "payload": {
+     "action": "select",
+     "row": "r1",
+     "section": "a",
+     "marked": [
+      "r1"
+     ],
+     "query": ""
+    }
+   }
+  },
+  {
+   "name": "event with value",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "event",
+    "payload": {
+     "action": "change",
+     "value": 3
+    }
+   }
+  },
+  {
+   "name": "event empty action",
+   "valid": false,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "event",
+    "payload": {
+     "action": ""
+    }
+   }
+  },
+  {
+   "name": "legend",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "legend",
+    "payload": {
+     "items": [
+      {
+       "key": "j/k",
+       "desc": "move",
+       "priority": 1
+      },
+      {
+       "key": "q",
+       "desc": "close",
+       "priority": 0
+      }
+     ],
+     "drop": [
+      "j/k"
+     ]
+    }
+   }
+  },
+  {
+   "name": "legend item without desc",
+   "valid": false,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "legend",
+    "payload": {
+     "items": [
+      {
+       "key": "j"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "closing",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "closing",
+    "payload": {
+     "reason": "quit"
+    }
+   }
+  },
+  {
+   "name": "mount",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "mount",
+    "payload": {
+     "spec": {
+      "kind": "list",
+      "id": "demo",
+      "title": "Demo",
+      "sections": [
+       {
+        "id": "a",
+        "title": "A",
+        "rows": [
+         {
+          "id": "r1",
+          "label": "one"
+         }
+        ]
+       }
+      ],
+      "keys": [],
+      "has_on_select": true
+     },
+     "theme": {
+      "tokens": {
+       "bg": "#1a1b26",
+       "fg": "#c0caf5"
+      },
+      "transparent": false,
+      "truecolor": true
+     },
+     "size": {
+      "width": 80,
+      "height": 24
+     },
+     "capabilities": {
+      "truecolor": true
+     }
+    }
+   }
+  },
+  {
+   "name": "mount with a bad theme",
+   "valid": false,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "mount",
+    "payload": {
+     "spec": {
+      "kind": "list",
+      "id": "demo",
+      "title": "Demo",
+      "sections": [
+       {
+        "id": "a",
+        "title": "A",
+        "rows": [
+         {
+          "id": "r1",
+          "label": "one"
+         }
+        ]
+       }
+      ],
+      "keys": [],
+      "has_on_select": true
+     },
+     "theme": {
+      "tokens": {},
+      "transparent": "no",
+      "truecolor": true
+     },
+     "size": {
+      "width": 80,
+      "height": 24
+     },
+     "capabilities": {
+      "truecolor": true
+     }
+    }
+   }
+  },
+  {
+   "name": "theme",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "theme",
+    "payload": {
+     "tokens": {
+      "bg": "#1a1b26",
+      "fg": "#c0caf5"
+     },
+     "transparent": false,
+     "truecolor": true
+    }
+   }
+  },
+  {
+   "name": "patch rows",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "patch",
+    "payload": {
+     "ops": [
+      {
+       "path": "sections.a.rows",
+       "value": [
+        {
+         "id": "r2",
+         "label": "two"
+        }
+       ]
+      },
+      {
+       "path": "title",
+       "value": "New"
+      },
+      {
+       "path": "marks",
+       "value": [
+        "r2"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "patch op without path",
+   "valid": false,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "patch",
+    "payload": {
+     "ops": [
+      {
+       "value": 1
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "close",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "close",
+    "payload": {
+     "reason": "replaced"
+    }
+   }
+  },
+  {
+   "name": "wrong protocol version",
+   "valid": false,
+   "message": {
+    "v": 2,
+    "session": "s-1",
+    "name": "close",
+    "payload": {
+     "reason": "x"
+    }
+   }
+  },
+  {
+   "name": "extra envelope field",
+   "valid": false,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "close",
+    "payload": {
+     "reason": "x"
+    },
+    "extra": 1
+   }
+  },
+  {
+   "name": "empty session",
+   "valid": false,
+   "message": {
+    "v": 1,
+    "session": "",
+    "name": "close",
+    "payload": {
+     "reason": "x"
+    }
+   }
+  },
+  {
+   "name": "unknown name",
+   "valid": false,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "evaluate",
+    "payload": {
+     "code": "os.exit()"
+    }
+   }
+  }
+ ]
+}

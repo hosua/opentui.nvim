@@ -7,3 +7,6 @@ vim.o.laststatus = 0
 vim.o.cmdheight = 1
 vim.cmd "runtime plugin/opentui.lua"
 require("opentui").setup { auto_build = false }
+if vim.env.OPENTUI_THEME and vim.env.OPENTUI_THEME ~= "" then
+  dofile(root .. "/docs/tapes/themes.lua")(vim.env.OPENTUI_THEME)
+end

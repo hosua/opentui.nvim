@@ -231,6 +231,7 @@ describe("table fill column", () => {
 
 // ---- review fixes: empty groups, tree ⏎ ----
 import { legendOf } from "../src/lib/ui/section_list/keytable.ts";
+import { stops } from "../src/lib/ui/section_list/model.ts";
 import { bindings as treeBindings } from "../src/lib/ui/tree/model.ts";
 
 describe("review fixes", () => {

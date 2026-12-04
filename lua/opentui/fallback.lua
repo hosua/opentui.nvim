@@ -47,7 +47,15 @@ function M.menu_spec(norm, ctx_of, on_close)
   end
   return {
     title = norm.title or "opentui",
-    header = norm.intro,
+    header = norm.intro and vim.tbl_map(function(l)
+      -- a styled line is plain text here: popup.list_menu does not draw segments
+      if type(l) == "table" then
+        return table.concat(vim.tbl_map(function(x)
+          return x.t
+        end, l.segs))
+      end
+      return l
+    end, norm.intro) or nil,
     groups = groups,
     keys = keys,
     border_legend = true,

@@ -5,7 +5,7 @@
 #   - an unknown handler, one that throws, one that returns a function or a cycle: the app gets an
 #     error and Lua stays up; `__index` is not a handler
 #   - a handler that waits 5 s with vim.wait does not freeze Neovim (it answers remote calls)
-#   - resize clamps (500x500 -> at most columns-2 by lines-cmdheight-3; 1x1 -> 20x5)
+#   - resize clamps (500x500 -> at most columns-2 by lines-cmdheight-3; 1x1 -> 28x6)
 #   - the app dying mid-call: Lua says so, on_close gets "error"/exit reason, nothing is left behind
 #   - on_close fires once
 # Usage: tests/live/ui_app_adversarial.sh [probe.tsx]   (default: tests/live/fixtures/probe_app.tsx)
@@ -110,7 +110,7 @@ smoke_screen | grep -E 'res:' | sed 's/^/        |/'
 check "500x500 is clamped to columns-2 by lines-cmdheight-3 (138x36)" bash -c "$(declare -f smoke_screen screen_has); SMOKE_SOCK=$SMOKE_SOCK; screen_has 'res: OK .*\"width\":138' && screen_has 'res: OK .*\"height\":36'"
 smoke_keys 9; sleep 1.5
 fh=$(rx 'luaeval("(function() for _, w in ipairs(vim.api.nvim_list_wins()) do local c = vim.api.nvim_win_get_config(w); if c.relative ~= \"\" then return c.height end end return -1 end)()")')
-check "1x1 is raised to 20x5: the float is 5 rows high (got $fh)" test "$fh" = 5
+check "1x1 is raised to 28x6: the float is 6 rows high (got $fh)" test "$fh" = 6
 smoke_screen | sed 's/^/        |/' | head -12
 
 smoke_keys 8; sleep 1.5

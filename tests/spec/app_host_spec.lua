@@ -203,7 +203,7 @@ describe("ui.app title, resize_request and log", function()
     ok(big.result.height <= vim.o.lines - vim.o.cmdheight, vim.inspect(big))
     eq({ big.result.width, big.result.height }, rec.resizes[2])
     local small = rec.peer(id, "resize_request", { width = 1, height = 1 })
-    eq({ 20, 5 }, { small.result.width, small.result.height })
+    eq({ 28, 6 }, { small.result.width, small.result.height })
     rec.done()
   end)
 

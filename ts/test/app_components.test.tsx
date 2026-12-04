@@ -8,7 +8,7 @@ import { testRender } from "@opentui/react/test-utils";
 import { act, type ReactNode, useState } from "react";
 import { AppHost } from "../src/host/App.tsx";
 import { AppWindow, MdView, type PriorityItem, SectionList, Tree } from "../src/lib/index.ts";
-import { type Handler, type Rpc } from "../src/lib/rpc.ts";
+import type { Handler, Rpc } from "../src/lib/rpc.ts";
 import { loadThemeFile } from "../src/lib/theme.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -46,7 +46,10 @@ afterEach(() => open?.renderer.destroy());
 
 async function run(main: () => ReactNode, size = { w: 70, h: 16 }) {
   const f = fakeRpc();
-  const setup = await testRender(<AppHost rpc={f.rpc} main={main} theme={theme} size={size} onExit={() => {}} />, { width: size.w, height: size.h });
+  const setup = await testRender(<AppHost rpc={f.rpc} main={main} theme={theme} size={size} onExit={() => {}} />, {
+    width: size.w,
+    height: size.h,
+  });
   open = setup;
   const tick = async () => {
     await act(async () => {
@@ -140,18 +143,30 @@ describe("MdView in an app", () => {
   });
 });
 
+function TreeApp({ effects }: { effects: unknown[] }) {
+  const [legend, setLegend] = useState<PriorityItem[]>([]);
+  return (
+    <AppWindow legend={legend}>
+      {(inner) => <Tree spec={fx("tree_demo.json")} size={inner} onEffect={(e) => effects.push(e)} onLegend={setLegend} />}
+    </AppWindow>
+  );
+}
+
+function ListApp() {
+  const [legend, setLegend] = useState<PriorityItem[]>([]);
+  return (
+    <AppWindow legend={legend}>
+      {(inner) => (
+        <SectionList spec={{ ...fx("list_preview.json"), preview: undefined }} size={inner} onEffect={() => {}} onLegend={setLegend} />
+      )}
+    </AppWindow>
+  );
+}
+
 describe("Tree and SectionList in an app", () => {
   test("a Tree takes keys, answers with effects and publishes its legend", async () => {
     const effects: unknown[] = [];
-    function App() {
-      const [legend, setLegend] = useState<PriorityItem[]>([]);
-      return (
-        <AppWindow legend={legend}>
-          {(inner) => <Tree spec={fx("tree_demo.json")} size={inner} onEffect={(e) => effects.push(e)} onLegend={setLegend} />}
-        </AppWindow>
-      );
-    }
-    const a = await run(() => <App />);
+    const a = await run(() => <TreeApp effects={effects} />);
     const f = await a.frame();
     expect(f).toContain("src");
     expect(f).toContain("main.ts");
@@ -161,16 +176,7 @@ describe("Tree and SectionList in an app", () => {
   });
 
   test("a SectionList draws its rows inside the app window", async () => {
-    const spec = fx("list_preview.json");
-    function App() {
-      const [legend, setLegend] = useState<PriorityItem[]>([]);
-      return (
-        <AppWindow legend={legend}>
-          {(inner) => <SectionList spec={{ ...spec, preview: undefined }} size={inner} onEffect={() => {}} onLegend={setLegend} />}
-        </AppWindow>
-      );
-    }
-    const a = await run(() => <App />);
+    const a = await run(() => <ListApp />);
     const f = await a.frame();
     expect(f.trim().length).toBeGreaterThan(20);
     expect(a.legend().some((i) => i.key === "q")).toBe(true);

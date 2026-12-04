@@ -73,6 +73,8 @@ export function bindings(
   spec: {
     multi?: boolean;
     search?: boolean;
+    /** `filter`: `/` narrows the list; there is no n/N and the words say filter. */
+    search_mode?: "filter";
     esc?: "close";
     keys?: KeySpec[];
     /** What ⏎ on a row does, in the legend (`load`); default `select`. */
@@ -104,10 +106,11 @@ export function bindings(
     binds.push({ label: "enter", desc: spec.select_desc ?? "select", priority: 1, keys: { return: "nav" } });
   else binds.push({ label: "", desc: "", priority: 0, keys: { return: "nav" }, hidden: true });
   if (spec.multi) binds.push({ label: "space", desc: "mark", priority: 1, keys: { space: "mark" } });
-  if (spec.search) binds.push({ label: "/", desc: "search", priority: 2, keys: { "/": "nav" } });
+  const filter = spec.search === true && spec.search_mode === "filter";
+  if (spec.search) binds.push({ label: "/", desc: filter ? "filter" : "search", priority: 2, keys: { "/": "nav" } });
   if (spec.search && hasQuery) {
-    binds.push({ label: "n/N", desc: "next match", priority: 2, keys: { n: "nav", N: "nav" } });
-    binds.push({ label: "esc", desc: "clear search", priority: 2, keys: { escape: "clear" } });
+    if (!filter) binds.push({ label: "n/N", desc: "next match", priority: 2, keys: { n: "nav", N: "nav" } });
+    binds.push({ label: "esc", desc: filter ? "clear filter" : "clear search", priority: 2, keys: { escape: "clear" } });
   }
   binds.push({ label: "l/h", desc: "open/close", priority: 4, keys: { l: "open", h: "close" } });
   binds.push({ label: "tab/za", desc: "fold", priority: 4, keys: { tab: "fold", za: "fold" } });
@@ -140,3 +143,17 @@ export const SEARCH_LEGEND: PriorityItem[] = [
   { key: "enter", desc: "search", priority: 1 },
   { key: "esc", desc: "cancel", priority: 0 },
 ];
+
+/** The legend while the `/` prompt of a filter list is open: the list follows what is typed. */
+export const FILTER_LEGEND: PriorityItem[] = [
+  { key: "type", desc: "filter", priority: 2 },
+  { key: "up/down", desc: "move", priority: 2 },
+  { key: "enter", desc: "keep", priority: 1 },
+  { key: "esc", desc: "cancel", priority: 0 },
+];
+
+/** The legend of a list now: the prompt's, or the key table's. */
+export function listLegend(spec: Parameters<typeof bindings>[0], nav: { searching: boolean; query: string }): PriorityItem[] {
+  if (nav.searching) return spec.search === true && spec.search_mode === "filter" ? FILTER_LEGEND : SEARCH_LEGEND;
+  return legendOf(bindings(spec, nav.query !== ""));
+}

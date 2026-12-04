@@ -1186,6 +1186,52 @@
    }
   },
   {
+   "name": "list that filters",
+   "kind": "list",
+   "valid": true,
+   "spec": {
+    "kind": "list",
+    "id": "l",
+    "search": true,
+    "search_mode": "filter",
+    "sections": [
+     {
+      "id": "s",
+      "title": "S",
+      "rows": [
+       {
+        "id": "a",
+        "label": "A"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "list with an unknown search mode",
+   "kind": "list",
+   "valid": false,
+   "spec": {
+    "kind": "list",
+    "id": "l",
+    "search": true,
+    "search_mode": "fuzzy",
+    "sections": [
+     {
+      "id": "s",
+      "title": "S",
+      "rows": [
+       {
+        "id": "a",
+        "label": "A"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
    "name": "table minimal",
    "kind": "table",
    "valid": true,

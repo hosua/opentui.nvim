@@ -62,6 +62,8 @@ export interface ListSpec {
   columns?: "auto" | 1 | 2;
   multi?: boolean;
   search?: boolean;
+  /** `filter`: `/` narrows the list as you type (query line, match count); absent: `/` jumps to matches. */
+  search_mode?: "filter";
   /** `"close"`: Esc closes the window (a transient picker); the default is q only. */
   esc?: "close";
   /** The row the cursor starts on (its section is opened when it was collapsed). */
@@ -164,8 +166,51 @@ export function sectionsOf(spec: ListSpec): Sect[] {
 export const isOpen = (st: ListState, id: string) => st.collapsed[id] !== true;
 export const rowsOf = (s: Sect): RowSpec[] => (Array.isArray(s.rows) ? s.rows : []);
 
+/** The text a search or a filter matches for one row. */
+export const rowText = (r: RowSpec): string => [r.mode, r.lhs, r.label, r.hint].filter(Boolean).join(" ");
+
+export const isFilter = (spec: { search?: boolean; search_mode?: string }): boolean =>
+  spec.search === true && spec.search_mode === "filter";
+
+/** What the list is narrowed to right now: the query being typed, else the one that was kept. "" when none (or not a filter list). */
+export const filterText = (st: ListState): string => (isFilter(st.spec) ? (st.nav.searching ? st.nav.input : st.nav.query) : "");
+
+/**
+ * The list as it looks under its filter: only the rows that match, only the sections and groups that
+ * still have rows, every section open, no intro. Without a filter it is `st` itself. Row ids are
+ * unchanged, so the cursor, the marks and every lookup by id work on either.
+ */
+export function shown(st: ListState): ListState {
+  const q = filterText(st);
+  if (q === "") return st;
+  const sections: SectionSpec[] = [];
+  for (const sec of st.spec.sections) {
+    if (!Array.isArray(sec.rows)) {
+      sections.push(sec);
+      continue;
+    }
+    const keep = (r: RowSpec) => score(q, rowText(r)) !== null;
+    const rows = sec.rows.filter(keep);
+    if (rows.length === 0) continue;
+    const grps = groupsOf(sec);
+    const groups = grps
+      ?.filter((g) => g.id !== "")
+      .map((g) => ({ id: g.id, title: g.title, count: g.rows.filter(keep).length }))
+      .filter((g) => g.count > 0);
+    sections.push({ ...sec, rows, groups: groups && groups.length > 0 ? groups : undefined });
+  }
+  return { ...st, spec: { ...st.spec, intro: undefined, sections }, collapsed: {} };
+}
+
+/** Rows that match the filter and rows there are, for the status line ("3 of 12"). */
+export function filterCounts(st: ListState): { shown: number; total: number } {
+  const count = (s: ListState) => s.spec.sections.reduce((n, sec) => n + (Array.isArray(sec.rows) ? sec.rows.length : 0), 0);
+  return { shown: count(shown(st)), total: count(st) };
+}
+
 /** Every place the cursor can stand; with `all` the rows of folded sections too (search jumps there). */
-export function stops(st: ListState, all = false): Stop[] {
+export function stops(state: ListState, all = false): Stop[] {
+  const st = shown(state);
   const out: Stop[] = [];
   for (const s of sectionsOf(st.spec)) {
     out.push({ section: s.id });
@@ -200,7 +245,7 @@ export function stopText(spec: ListSpec, stop: Stop): string {
   }
   if (!stop.row) return sectionsOf(spec).find((s) => s.id === stop.section)?.title ?? "";
   const r = findRow(spec, stop);
-  return r ? [r.mode, r.lhs, r.label, r.hint].filter(Boolean).join(" ") : "";
+  return r ? rowText(r) : "";
 }
 
 export function matches(st: ListState, query: string, all = false): number[] {
@@ -278,6 +323,7 @@ function toggleMark(st: ListState): { st: ListState; effects: Effect[] } {
 
 /** ⏎ on the cursor: a header folds, a row is selected. */
 function enter(st: ListState): { st: ListState; effects: Effect[] } {
+  if (st.cursor.section === "") return { st, effects: [] };
   if (!st.cursor.row) return { st: setFold(st, st.cursor.section, isOpen(st, st.cursor.section)), effects: [] };
   const row = findRow(st.spec, st.cursor);
   if (!row || row.disabled) return { st, effects: [] };
@@ -303,10 +349,59 @@ function applyNav(st: ListState, key: string): { st: ListState; effects: Effect[
   return { st: next, effects: [] };
 }
 
+/** After the filter changed: the cursor stays where it is when that stop is still listed, else goes to the first row. */
+function settle(st: ListState, top = false): ListState {
+  const list = stops(st);
+  if (!top && list.some((s) => same(s, st.cursor))) return st;
+  const first = list.find((s) => s.row !== undefined) ?? list[0];
+  return { ...st, cursor: first ?? { section: "" } };
+}
+
+/** Keys at the `/` prompt of a filter list: text edits the query, the list follows it at once. */
+function filterKey(st: ListState, k: string): { st: ListState; effects: Effect[] } {
+  const none = { st, effects: [] as Effect[] };
+  const nav = st.nav;
+  const edit = (input: string): { st: ListState; effects: Effect[] } => ({
+    st: settle({ ...st, nav: { ...nav, input, notFound: false } }, input !== ""),
+    effects: [],
+  });
+  switch (k) {
+    case "escape":
+      // abandon what was typed; the filter that was kept before `/` comes back
+      return { st: settle({ ...st, nav: { ...nav, searching: false, input: "" } }), effects: [] };
+    case "return":
+      return { st: settle({ ...st, nav: { ...nav, searching: false, input: "", query: nav.input } }), effects: [] };
+    case "backspace":
+      return edit([...nav.input].slice(0, -1).join(""));
+    case "space":
+      return edit(`${nav.input} `);
+    case "down":
+    case "C-n":
+    case "up":
+    case "C-p": {
+      const list = stops(st);
+      const at = stopIndex(list, st.cursor);
+      const next = list[Math.max(0, Math.min(list.length - 1, at + (k === "down" || k === "C-n" ? 1 : -1)))];
+      return next ? { st: { ...st, cursor: next }, effects: [] } : none;
+    }
+    default:
+      return [...k].length === 1 ? edit(nav.input + k) : none;
+  }
+}
+
 function key(st: ListState, k: string): { st: ListState; effects: Effect[] } {
   const none = { st, effects: [] as Effect[] };
   // The / prompt owns every key until Enter or Esc.
-  if (st.nav.searching) return applyNav(st, k);
+  if (st.nav.searching) return isFilter(st.spec) ? filterKey(st, k) : applyNav(st, k);
+  if (isFilter(st.spec)) {
+    // `/` starts from the kept filter, and there is no n/N: the list itself is the match list
+    if (k === "/")
+      return {
+        st: { ...st, nav: { ...st.nav, count: "", pending: "", searching: true, input: st.nav.query, notFound: false } },
+        effects: [],
+      };
+    if (k === "n" || k === "N") return none;
+  }
   const b = bindings(st.spec, st.nav.query !== "");
   const lookup = (name: string) => b.keys[name];
   if (st.z) {

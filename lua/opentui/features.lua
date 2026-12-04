@@ -32,6 +32,7 @@ M.table = {
   columns = true, -- list: one or two columns
   multi = true, -- list: marks with ␣
   search = true, -- `/`, `n`, `N`
+  search_filter = true, -- search = "filter": `/` narrows the list as you type, with a query line and a match count
   start = true, -- list: the row the cursor begins on
   esc = true, -- esc = "close"
   groups = true, -- section.groups: titled runs of rows inside a section (stops, folds, one block)

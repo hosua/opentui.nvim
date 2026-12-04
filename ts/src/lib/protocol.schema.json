@@ -274,6 +274,9 @@
         "search": {
           "type": "boolean"
         },
+        "search_mode": {
+          "enum": ["filter"]
+        },
         "start": {
           "type": "string",
           "minLength": 1

@@ -45,6 +45,9 @@ local PROBES = {
   search = function()
     spec.normalize(with(LIST, "search", true))
   end,
+  search_filter = function()
+    spec.normalize(with(LIST, "search", "filter"))
+  end,
   start = function()
     spec.normalize(with(LIST, "start", "r"))
   end,

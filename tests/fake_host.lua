@@ -9,7 +9,7 @@ local M = {}
 
 --- Install the fakes; returns the record and a `done()` that restores everything.
 function M.rig()
-  local rec = { sent = {}, legends = {}, titles = {}, launched = 0, mismatch = 0, notices = {} }
+  local rec = { sent = {}, legends = {}, titles = {}, resizes = {}, launched = 0, mismatch = 0, notices = {} }
   local saved = {
     launch = ui.launch,
     transport = rpc.transport,
@@ -36,6 +36,9 @@ function M.rig()
       end,
       set_title = function(t)
         rec.titles[#rec.titles + 1] = t
+      end,
+      resize = function(w, h)
+        rec.resizes[#rec.resizes + 1] = { w, h }
       end,
       size = function()
         return 40, 10

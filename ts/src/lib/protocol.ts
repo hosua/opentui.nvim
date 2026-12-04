@@ -6,9 +6,9 @@ export const SESSION_ENV = "OPENTUI_NVIM_SESSION";
 export const RPC_METHOD = "opentui";
 
 /** Names the TUI sends to Lua (the only ones `opentui.rpc.dispatch` accepts). */
-export const TUI_TO_LUA = ["hello", "event", "legend", "closing"] as const;
+export const TUI_TO_LUA = ["hello", "event", "legend", "closing", "title", "call", "resize_request", "log"] as const;
 /** Names Lua sends to the TUI. */
-export const LUA_TO_TUI = ["mount", "theme", "patch", "close"] as const;
+export const LUA_TO_TUI = ["mount", "theme", "patch", "close", "emit", "focus"] as const;
 export type TuiToLua = (typeof TUI_TO_LUA)[number];
 export type LuaToTui = (typeof LUA_TO_TUI)[number];
 
@@ -49,6 +49,39 @@ export interface LegendPayload {
 export interface ClosingPayload {
   reason: string;
   result?: unknown;
+}
+/** `title`: an app changes the float's title. */
+export interface TitlePayload {
+  text: string;
+}
+/** `call`: an app calls one of the handlers its `ui.app` declared. A request; Lua answers `CallResult`. */
+export interface CallPayload {
+  handler: string;
+  payload?: unknown;
+}
+/** What `opentui.rpc.dispatch` returns for a `call`: the handler's result, or why it did not run. */
+export type CallResult = { ok: true; result?: unknown } | { ok: false; error: string };
+/** `resize_request`: ask Lua to resize the float. A request; Lua answers with the size it granted. */
+export interface ResizeRequestPayload {
+  width: number;
+  height: number;
+}
+export type ResizeResult = { ok: true; result: { width: number; height: number } } | { ok: false; error: string };
+export const LOG_LEVELS = ["debug", "info", "warn", "error"] as const;
+export type LogLevel = (typeof LOG_LEVELS)[number];
+/** `log`: a line for the log file and `:OpenTUI log`. */
+export interface LogPayload {
+  level: LogLevel;
+  message: string;
+}
+/** `emit`: Lua sends a named event to an app (`h:emit(name, payload)`). */
+export interface EmitPayload {
+  name: string;
+  payload?: unknown;
+}
+/** `focus`: the window gained or lost the keyboard (a dialog opened on top of it). */
+export interface FocusPayload {
+  focused: boolean;
 }
 export interface MountPayload {
   spec: Record<string, unknown>;

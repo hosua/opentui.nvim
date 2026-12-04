@@ -29,6 +29,7 @@
 local specs = require "opentui.spec"
 local dialog = require "opentui.dialog"
 local pane = require "opentui.pane"
+local app = require "opentui.app"
 
 local M = {}
 
@@ -56,6 +57,8 @@ function Handle:_ops(patch)
   local kind = self.norm.kind or "list"
   if kind == "list" then
     return specs.patch_ops(self.norm, patch)
+  elseif kind == "app" then
+    return app.patch_ops(self.norm, patch)
   elseif vim.tbl_contains(dialog.KINDS, kind) then
     return dialog.patch_ops(self.norm, patch)
   end
@@ -95,8 +98,8 @@ function Handle:set_rows(a, b, c)
   local kind = self.norm.kind or "list"
   if kind == "list" then
     return self:update { sections = { [a] = { rows = b } } }
-  elseif vim.tbl_contains(dialog.KINDS, kind) then
-    error(("set_rows: a %s has no rows"):format(kind), 2)
+  elseif kind == "app" or vim.tbl_contains(dialog.KINDS, kind) then
+    error(("set_rows: a%s %s has no rows"):format(kind == "app" and "n" or "", kind), 2)
   end
   self:update(pane.rows_patch(self.norm, a, b, c))
 end
@@ -115,8 +118,8 @@ end
 --- @param id string
 function Handle:select(id)
   local kind = self.norm.kind or "list"
-  if vim.tbl_contains(dialog.KINDS, kind) then
-    error(("select: a %s has no rows"):format(kind), 2)
+  if kind == "app" or vim.tbl_contains(dialog.KINDS, kind) then
+    error(("select: a%s %s has no rows"):format(kind == "app" and "n" or "", kind), 2)
   end
   if kind == "tabs" then
     return self:update { tabs = { [self.norm.active] = { cursor = id } } }
@@ -131,6 +134,39 @@ function Handle:select_tab(id)
     error("select_tab: not a tabs window", 2)
   end
   self:update { active = id }
+end
+
+--- Send an event to an app: `name` (a non-empty string) and `payload` (JSON data). The app hears it
+--- with `useApp().on(name, fn)`. Before the app has drawn its first frame the events wait and are
+--- sent in order. Returns false when the window is not open.
+--- @param name string
+--- @param payload any
+--- @return boolean sent
+function Handle:emit(name, payload)
+  if self.norm.kind ~= "app" then
+    error("emit: only a ui.app window hears events (this one is a " .. (self.norm.kind or "list") .. ")", 2)
+  end
+  if type(name) ~= "string" or name == "" then
+    error("emit: the event name must be a non-empty string, got " .. vim.inspect(name), 2)
+  end
+  local ok, err = pcall(app.check_data, payload, "payload")
+  if not ok then
+    error("emit: " .. tostring(err), 2)
+  end
+  if self.closed then
+    return false
+  end
+  if self.session then
+    self.session:emit(name, payload)
+    return true
+  end
+  if self.pending then
+    -- still waiting for the binary to build: these are sent once the window opens
+    self.early = self.early or {}
+    self.early[#self.early + 1] = { name, payload }
+    return true
+  end
+  return false
 end
 
 --- Show a one-line loading status above the bottom border while a job runs; `h:idle()` clears it.
@@ -254,6 +290,10 @@ local function open_opentui(h)
     h:_forget()
   end
   h.session = session
+  for _, e in ipairs(h.early or {}) do
+    session:emit(e[1], e[2])
+  end
+  h.early = nil
 end
 
 local function open_popup(h)
@@ -293,6 +333,16 @@ local function open_norm(norm)
   local h = setmetatable({ norm = norm }, Handle)
   M.open_lists[norm.id] = h
   local choice, why = M.choose(norm, environment())
+  if norm.kind == "app" and choice == "popup" then
+    -- An app is TypeScript: there is nothing to draw it with when the binary is missing.
+    notify(("cannot open the app %q: %s"):format(norm.id, why or "it needs the opentui binary"), vim.log.levels.ERROR)
+    h.closed = true
+    h:_forget()
+    if norm.on_close then
+      pcall(norm.on_close, "error")
+    end
+    return h
+  end
   if why then
     notify(("using the popup renderer: %s"):format(why))
   end
@@ -307,6 +357,13 @@ local function open_norm(norm)
       end
       if ok then
         open_opentui(h)
+      elseif norm.kind == "app" then
+        notify(("cannot open the app %q: the binary could not be built"):format(norm.id), vim.log.levels.ERROR)
+        h.closed = true
+        h:_forget()
+        if norm.on_close then
+          pcall(norm.on_close, "error")
+        end
       else
         notify "using the popup renderer: the binary could not be built"
         open_popup(h)
@@ -325,6 +382,8 @@ function M.wire(norm)
   local kind = norm.kind or "list"
   if kind == "list" then
     return specs.wire(norm)
+  elseif kind == "app" then
+    return app.wire(norm)
   elseif vim.tbl_contains(dialog.KINDS, kind) then
     return dialog.wire(norm)
   end
@@ -364,6 +423,16 @@ end
 --- @return table handle
 function M.tabs(spec)
   return open_norm(pane.normalize("tabs", spec))
+end
+
+--- A plugin's own screen: `entry` is a `.tsx` file that exports a component taking the `args`
+--- object; `handlers` are the only Lua functions it can call; `h:emit(name, payload)` sends it an
+--- event. Apps have no popup fallback: without the binary the window does not open and says why.
+--- See docs/first-window.md.
+--- @param spec { id: string, title: string|nil, entry: string, args: table|nil, handlers: table<string, function>|nil, on_close: fun(reason: string)|nil, width: number|nil, height: number|nil }
+--- @return table handle
+function M.app(spec)
+  return open_norm(app.normalize(spec))
 end
 
 --- A question with a few choices. `spec.on_choice(key)` gets the key of the choice, or nil when

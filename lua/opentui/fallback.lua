@@ -51,7 +51,7 @@ function M.menu_spec(norm, ctx_of, on_close)
     groups = groups,
     keys = keys,
     border_legend = true,
-    select_desc = "select",
+    select_desc = norm.select_desc or "select",
     on_select = function(item)
       if norm.on_select and item and not item.disabled then
         norm.on_select(item, ctx_of(item))

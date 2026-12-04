@@ -29,6 +29,7 @@ local TOP = {
   start = true,
   preview = true,
   esc = true,
+  select_desc = true,
 }
 local SECTION = { id = true, title = true, collapsed = true, rows = true, items = true, hide_count = true }
 local ROW = {
@@ -267,6 +268,7 @@ function M.normalize(spec, opts)
   }
   norm.kind = "list"
   norm.esc = normalize_esc(spec.esc, "esc")
+  norm.select_desc = optional_string(spec.select_desc, "select_desc")
   norm.preview = normalize_preview(spec.preview, "preview")
   if not (norm.columns == "auto" or norm.columns == 1 or norm.columns == 2) then
     fail("columns", ('expected "auto", 1 or 2, got %s'):format(vim.inspect(norm.columns)))
@@ -422,6 +424,7 @@ function M.wire(norm)
     keys = ks,
     start = norm.start,
     esc = norm.esc,
+    select_desc = norm.select_desc,
     preview = M.wire_preview(norm.preview),
     has_on_select = norm.on_select ~= nil,
     has_on_action = norm.on_action ~= nil,

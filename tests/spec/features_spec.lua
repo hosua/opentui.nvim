@@ -51,6 +51,9 @@ local PROBES = {
   esc = function()
     spec.normalize(with(LIST, "esc", "close"))
   end,
+  select_desc = function()
+    spec.normalize(with(LIST, "select_desc", "load"))
+  end,
   modal = function()
     spec.normalize(with(LIST, "modal", true))
   end,

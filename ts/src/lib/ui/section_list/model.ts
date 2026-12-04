@@ -39,6 +39,10 @@ export interface ListSpec {
   keys?: KeySpec[];
   /** A preview pane beside or below the list (see ../preview). */
   preview?: { position?: "right" | "bottom"; has_on_preview?: boolean };
+  /** What ⏎ on a row does in the legend (`load`); default `select`. */
+  select_desc?: string;
+  /** False when Lua has no `on_select`: the legend does not list ⏎ on a row. */
+  has_on_select?: boolean;
 }
 
 /** Where the cursor can stop: a section header, or one of its rows. */

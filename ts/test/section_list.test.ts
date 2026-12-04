@@ -339,6 +339,26 @@ describe("the key table is the binding and the legend", () => {
     expect(labels(spec, true)).toContain("esc");
   });
 
+  test("⏎ says what it does: a custom word, and nothing at all where it does nothing", () => {
+    const enter = (s: ListSpec) => legendOf(bindings(s, false)).find((i) => i.key === "enter");
+    expect(enter(spec)?.desc).toBe("select");
+    expect(enter({ ...spec, select_desc: "load" })?.desc).toBe("load");
+    // a multi list with no on_select: ⏎ on a row does nothing, so it is not in the legend (rule 07)
+    expect(enter({ ...spec, multi: true, has_on_select: false })).toBeUndefined();
+    expect(enter({ ...spec, has_on_select: true })?.desc).toBe("select");
+    // a description of its own keeps it listed, even without on_select (it still selects: the plugin said so)
+    expect(enter({ ...spec, has_on_select: false, select_desc: "mark" })?.desc).toBe("mark");
+  });
+
+  test("with ⏎ unlisted it still folds a header, and the key table stays in step", () => {
+    const sp: ListSpec = { ...spec, multi: true, has_on_select: false };
+    const b = bindings(sp, false);
+    expect(b.keys.return).toBe("nav");
+    expect(b.binds.some((x) => x.hidden)).toBe(true);
+    const onHeader = press(["j", "return"], initState(sp, 20)); // intro header folds
+    expect(onHeader.state.collapsed.targets === true || onHeader.state.collapsed.intro === true).toBe(true);
+  });
+
   test("the plugin's own keys are listed after the standard ones, q close is last with priority 0", () => {
     const items = legendOf(bindings(spec, false));
     expect(items.slice(-3)).toEqual([

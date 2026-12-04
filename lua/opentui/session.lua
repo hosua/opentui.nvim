@@ -259,6 +259,10 @@ function Session:on_call(p)
     return { ok = false, error = "this window has no handlers (only ui.app windows can call)" }
   end
   local res = app.call(self.norm, p.handler, p.payload, { handle = self.api, session = self.id })
+  if self.state == "closed" then
+    -- the process died while the handler was working: nobody is waiting for the answer
+    return { ok = false, error = "the window closed while the handler was running" }
+  end
   if not res.ok then
     log.write("warn", self.norm.id, res.error)
   end
@@ -348,7 +352,8 @@ end
 --- entry. Then `on_close(reason)`.
 --- @param reason string|nil
 --- @param tail string[]|nil last lines the process printed, shown when it died
-function Session:teardown(reason, tail)
+--- @param code integer|nil the process's exit code
+function Session:teardown(reason, tail, code)
   if self.state == "closed" then
     return
   end
@@ -372,7 +377,14 @@ function Session:teardown(reason, tail)
   end
   sessions[self.id] = nil
   dialog.cancel(self)
-  if reason == "error" and tail and #tail > 0 then
+  if reason == "error" and code and code ~= 0 then
+    -- also with no output at all: a window that vanishes without a word is the worst answer
+    local msg = ("opentui: the window process stopped (exit %d)."):format(code)
+    if tail and #tail > 0 then
+      msg = msg .. " Last output:\n" .. table.concat(tail, "\n")
+    end
+    notify(msg, vim.log.levels.ERROR)
+  elseif reason == "error" and tail and #tail > 0 then
     notify("opentui: the window process stopped. Last output:\n" .. table.concat(tail, "\n"), vim.log.levels.ERROR)
   end
   self:call("on_close", reason)
@@ -390,7 +402,7 @@ function Session:exited(code, tail)
   if not reason then
     reason = code == 0 and "quit" or "error"
   end
-  self:teardown(reason, tail)
+  self:teardown(reason, tail, code)
 end
 
 --- @param norm table from opentui.spec

@@ -146,4 +146,59 @@ describe("ui.app with the real binary", function()
     session_mod.reset()
     ui.open_lists = {}
   end)
+
+  --- Open an app whose entry is `source`; returns what on_close got and every notice.
+  local function crash(source)
+    local path = tmpdir() .. "/crash.tsx"
+    vim.fn.writefile(vim.split(source, "\n"), path)
+    local closed, notices = nil, {}
+    local saved = vim.notify
+    vim.notify = function(msg, level)
+      notices[#notices + 1] = { msg = msg, level = level }
+    end
+    local h = ui.app {
+      id = "crash",
+      entry = path,
+      on_close = function(r)
+        closed = r
+      end,
+    }
+    local done = vim.wait(15000, function()
+      return closed ~= nil
+    end, 20)
+    vim.wait(500, function()
+      return #notices > 0
+    end, 20)
+    vim.notify = saved
+    session_mod.reset()
+    ui.open_lists = {}
+    return { closed = closed, done = done, notices = notices, handle = h }
+  end
+
+  for name, source in pairs {
+    ["a component that throws while rendering"] = 'export default function main() { throw new Error("render exploded"); }',
+    ["an exception in a timer after the first frame"] = 'export default function main() { setTimeout(() => { throw new Error("timer exploded"); }, 300); return null; }',
+    ["a promise nobody caught"] = 'export default function main() { setTimeout(() => { Promise.reject(new Error("rejected promise")); }, 300); return null; }',
+  } do
+    it(name .. " ends the window with on_close('error') and a notice that says why", function()
+      local r = crash(source)
+      ok(r.done, "the window never closed: an unclosable window")
+      eq("error", r.closed)
+      eq(false, r.handle:is_open())
+      local text = vim.inspect(r.notices)
+      ok(text:find("the window process stopped", 1, true), text)
+      ok(
+        text:find("exploded", 1, true) or text:find("rejected promise", 1, true),
+        "the error is in the notice: " .. text
+      )
+    end)
+  end
+
+  it("a process that exits non-zero with no output still says so, with the exit code", function()
+    local r = crash "export default function main() { process.exit(7); }"
+    ok(r.done)
+    eq("error", r.closed)
+    local text = vim.inspect(r.notices)
+    ok(text:find("exit 7", 1, true), text)
+  end)
 end)

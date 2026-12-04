@@ -243,6 +243,64 @@ describe("app host (live)", () => {
   });
 });
 
+const Boom = () => {
+  throw new Error("render exploded");
+};
+
+describe("an app that throws while rendering", () => {
+  const boom = () => <Boom />;
+
+  test("the host catches it, shows the error and reports the crash instead of staying up", async () => {
+    const f = fakeRpc();
+    const crashes: Error[] = [];
+    const reasons: string[] = [];
+    const setup = await testRender(
+      <AppHost
+        rpc={f.rpc}
+        main={boom}
+        args={{}}
+        theme={theme}
+        size={{ w: 60, h: 10 }}
+        onExit={(r) => reasons.push(r)}
+        onCrash={(e) => crashes.push(e)}
+      />,
+      { width: 60, height: 10 },
+    );
+    open = setup;
+    await act(async () => {
+      await setup.renderOnce();
+    });
+    expect(crashes.map((e) => e.message)).toEqual(["render exploded"]);
+    expect(setup.captureCharFrame()).toContain("render exploded");
+    expect(setup.captureCharFrame()).toContain("app crashed");
+    expect(reasons).toEqual([]);
+  });
+
+  test("without an onCrash the window ends with reason error", async () => {
+    const f = fakeRpc();
+    const reasons: string[] = [];
+    const setup = await testRender(
+      <AppHost rpc={f.rpc} main={boom} args={{}} theme={theme} size={{ w: 60, h: 10 }} onExit={(r) => reasons.push(r)} />,
+      {
+        width: 60,
+        height: 10,
+      },
+    );
+    open = setup;
+    await act(async () => {
+      await setup.renderOnce();
+    });
+    expect(reasons).toEqual(["error"]);
+  });
+
+  test("an app that renders fine does not trip the boundary", async () => {
+    const crashes: Error[] = [];
+    const a = await start();
+    expect(crashes).toEqual([]);
+    expect(await a.frame()).toContain("Hi there");
+  });
+});
+
 describe("app window size", () => {
   test("Lua never grants a window smaller than AppWindow can draw (schema limits = Window's MIN_SIZE)", () => {
     const schema = JSON.parse(readFileSync(join(import.meta.dir, "../src/lib/protocol.schema.json"), "utf8"));

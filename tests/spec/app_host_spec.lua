@@ -301,6 +301,81 @@ describe("ui.app emit and focus", function()
   end)
 end)
 
+describe("ui.app when the process dies", function()
+  it("a non-zero exit with no output still says so, with the exit code", function()
+    local rec = rig()
+    local closed
+    open_ready(
+      rec,
+      spec {
+        on_close = function(r)
+          closed = r
+        end,
+      }
+    )
+    rec.exit(3)
+    eq("error", closed)
+    vim.wait(500, function()
+      return #rec.notices > 0
+    end, 5)
+    local n = rec.notices[#rec.notices]
+    ok(n and n.msg:find("the window process stopped (exit 3)", 1, true), vim.inspect(rec.notices))
+    eq(vim.log.levels.ERROR, n.level)
+    rec.done()
+  end)
+
+  it("with output the notice has both the exit code and the last lines", function()
+    local rec = rig()
+    open_ready(rec)
+    rec.opts.on_exit(1, { "the app crashed", "error: boom" })
+    vim.wait(500, function()
+      return #rec.notices > 0
+    end, 5)
+    local n = rec.notices[#rec.notices]
+    ok(n.msg:find("exit 1", 1, true) and n.msg:find("Last output:\nthe app crashed\nerror: boom", 1, true), n.msg)
+    rec.done()
+  end)
+
+  it("a clean exit says nothing", function()
+    local rec = rig()
+    open_ready(rec)
+    rec.exit(0)
+    vim.wait(50)
+    eq({}, rec.notices)
+    rec.done()
+  end)
+
+  it("a crash while a handler is running tears the window down at once and drops the late result", function()
+    with_log(function()
+      local rec = rig()
+      local closed = {}
+      local later = {}
+      local s = spec {
+        on_close = function(r)
+          closed[#closed + 1] = r
+        end,
+        handlers = {
+          slow = function(_, ctx)
+            rec.exit(1) -- the app dies while this handler is still working
+            later.closed_inside = #closed
+            later.open_inside = ctx.handle:is_open()
+            return { late = true }
+          end,
+        },
+      }
+      local _, id = open_ready(rec, s)
+      local r = rec.peer(id, "call", { handler = "slow" })
+      eq({ 1 }, { later.closed_inside }, "torn down before the handler returned")
+      eq(false, later.open_inside)
+      eq({ "error" }, closed, "on_close once, with error")
+      eq(false, r.ok, "the late result is not sent on")
+      ok(r.result == nil)
+      eq(0, require("opentui.session").count())
+      rec.done()
+    end)
+  end)
+end)
+
 describe("ui.app teardown", function()
   it("leaves no window, buffer, autocmd or session behind", function()
     local rec = rig()

@@ -64,6 +64,17 @@ Search with `/`, then `n` and `N` for the next and previous match.
 
 `require("opentui.ui").list(spec)` opens a window of sections and rows. The plugin owns the data and the actions and never draws. The host in the binary draws it, and the float's title and key legend are Neovim's own border text.
 
+![`:OpenTUI demo` in the dark theme](docs/media/demo.gif)
+
+Dark theme: open, mark two rows, press `t`, search, fold a section, close.
+
+![`:OpenTUI demo` in the light theme](docs/media/demo-light.gif)
+
+Light theme: the same flow on the one_light palette.
+
+- The window follows the active base46 theme.
+- Every text colour keeps a contrast ratio of 4.5:1 or better against the window background. This includes the key legend and the selected row. See `ui.min_contrast`.
+
 ```lua
 local h = require("opentui.ui").list({
   id = "my.menu",                          -- one window per id: opening it again refocuses

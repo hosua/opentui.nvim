@@ -6,6 +6,7 @@
 // Script: [{ "key": "j" }, { "keys": ["j", "j"] }, { "wait": "idle" }, { "resize": [60, 20] }, { "frame": "after-move" }]
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { ReactNode } from "react";
 import { noRpc } from "../lib/rpc.ts";
 import type { Theme } from "../lib/theme.ts";
 import type { AnyEffect } from "../lib/ui/common.ts";
@@ -20,7 +21,10 @@ export type Step =
   | { click: [number, number] };
 
 export interface DriverOptions {
-  spec: AnySpec;
+  /** A window spec to draw with the generic host. */
+  spec?: AnySpec;
+  /** Or any element (an app's host): given the function that records how the window ended. */
+  node?: (onExit: (reason: string) => void) => ReactNode;
   script: Step[];
   framesDir: string;
   theme: Theme;
@@ -61,9 +65,12 @@ export async function runScript(o: DriverOptions): Promise<{ frames: string[]; e
   mkdirSync(o.framesDir, { recursive: true });
   const effects: AnyEffect[] = [];
   let exited: string | null = null;
-  const node = (
-    <HostApp rpc={noRpc()} spec={o.spec} theme={o.theme} debounce={0} observe={(e) => effects.push(e)} onExit={(r) => (exited = r)} />
-  );
+  const node =
+    o.node?.((r) => (exited = r)) ??
+    (o.spec ? (
+      <HostApp rpc={noRpc()} spec={o.spec} theme={o.theme} debounce={0} observe={(e) => effects.push(e)} onExit={(r) => (exited = r)} />
+    ) : null);
+  if (!node) throw new Error("runScript needs a spec or a node");
   const setup = await testRender(node, { width: o.size.w, height: o.size.h });
   // testRender switches React into act() mode; this driver has no act, it renders until quiet.
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false;

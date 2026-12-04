@@ -426,7 +426,42 @@ function M.tabs_spec(opts)
   }
 end
 
-M.KINDS = { "confirm", "input", "form", "tabs", "table", "tree", "preview" }
+--- Where the example app lives (ts/examples/hello-app/app.tsx next to this plugin's lua/ dir).
+M.APP_ENTRY = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h:h") .. "/ts/examples/hello-app/app.tsx"
+
+--- The demo app: a ui.app whose handler `greet` answers and then sends the app a `ping` event, so
+--- one key press shows both directions of the channel.
+--- @param opts { say: fun(msg: string)|nil, entry: string|nil }|nil
+--- @return table spec
+function M.app_spec(opts)
+  opts = opts or {}
+  local say = say_fn(opts)
+  local greeted = 0
+  return {
+    id = "opentui.demo.app",
+    title = "Hello app",
+    entry = opts.entry or M.APP_ENTRY,
+    args = { greeting = "Hello from Lua" },
+    handlers = {
+      greet = function(p, ctx)
+        greeted = greeted + 1
+        say(("greet #%d from %s"):format(greeted, p and p.from or "?"))
+        local n = greeted
+        vim.defer_fn(function()
+          if ctx.handle:is_open() then
+            ctx.handle:emit("ping", { n = n })
+          end
+        end, 30)
+        return { hello = "from Lua", n = greeted }
+      end,
+    },
+    on_close = function(reason)
+      say("closed (" .. tostring(reason) .. ")")
+    end,
+  }
+end
+
+M.KINDS = { "confirm", "input", "form", "tabs", "table", "tree", "preview", "app" }
 
 --- Open the demo: `:OpenTUI demo [confirm|input|form|tabs|table|tree|preview] [popup]`. `popup` forces the popup.nvim
 --- fallback.
@@ -442,7 +477,9 @@ function M.open(args)
     end
   end
   local ui = require "opentui.ui"
-  if kind == "confirm" then
+  if kind == "app" then
+    return ui.app(M.app_spec())
+  elseif kind == "confirm" then
     return ui.confirm(M.confirm_spec { renderer = renderer })
   elseif kind == "input" then
     return ui.input(M.input_spec { renderer = renderer })

@@ -46,9 +46,14 @@ M.subcommands = {
       })
     end)
   end,
-  --- :OpenTUI demo [confirm|input|form|tabs|table|tree|preview] [popup]  a window declared from Lua (a list by default); `popup` forces the fallback renderer
+  --- :OpenTUI demo [confirm|input|form|tabs|table|tree|preview|app] [popup]  a window declared from Lua (a list by default); `popup` forces the fallback renderer
   demo = function(args)
     require("opentui.demo").open(args)
+  end,
+  --- :OpenTUI log  show the tail of the log apps write to (stdpath("state")/opentui.log)
+  log = function()
+    require("opentui.theme").resolve()
+    require("opentui.log").show()
   end,
   --- :OpenTUI theme dump  print the colour tokens windows are drawn with (JSON)
   theme = function(args)
@@ -73,7 +78,8 @@ M.subcommands = {
 }
 
 --- @type table<string, string[]> second words per subcommand, for completion
-M.args = { demo = { "confirm", "input", "form", "tabs", "table", "tree", "preview", "popup" }, theme = { "dump" } }
+M.args =
+  { demo = { "confirm", "input", "form", "tabs", "table", "tree", "preview", "app", "popup" }, theme = { "dump" } }
 
 --- @param fargs string[]
 --- @param bang boolean

@@ -58,6 +58,8 @@ export interface ThemeMessage {
   tokens: Record<string, string>;
   transparent: boolean;
   truecolor: boolean;
+  /** The contrast the Lua guard enforces; the selection band applies it to meaning colours. Default 4.5. */
+  min_contrast?: number;
 }
 export interface PatchOp {
   path: string;

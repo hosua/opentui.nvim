@@ -72,10 +72,10 @@ describe("theme.compute", function()
 
   it("earlier groups in a chain win (a plugin-defined group over the fallback)", function()
     local g = vim.deepcopy(DARK)
-    g.OpenTUIMode = { fg = 0x010203 }
+    g.OpenTUIMode = { fg = 0x80c0ff }
     g.PopupBorder = { fg = 0x0a0b0c }
     local r = theme.compute(reader(g), { background = "dark", min_contrast = 4.5 })
-    eq("#010203", r.tokens.mode)
+    eq("#80c0ff", r.tokens.mode)
     eq("#0a0b0c", r.tokens.border)
   end)
 
@@ -96,6 +96,19 @@ describe("theme.compute", function()
     local r = theme.compute(reader(g), { background = "dark", min_contrast = 4.5 })
     ok(color.contrast(r.tokens.key, r.tokens.bg) >= 4.5, "key")
     ok(color.contrast(r.tokens.fg, r.tokens.bg) >= 4.5, "fg")
+  end)
+
+  it("guards the selection foreground on the selection background, not the page", function()
+    local g = vim.deepcopy(DARK)
+    g.PmenuSel = { fg = 0xeeeeee, bg = 0xffffff }
+    local r = theme.compute(reader(g), { background = "dark", min_contrast = 4.5 })
+    local ratio = color.contrast(r.tokens.select_fg, r.tokens.select_bg)
+    ok(ratio >= 4.5)
+    eq("select_fg", r.adjusted[#r.adjusted].token)
+    eq(ratio, r.adjusted[#r.adjusted].after)
+
+    g.PmenuSel.fg = 0x222222
+    eq("#222222", theme.compute(reader(g), { background = "dark", min_contrast = 4.5 }).tokens.select_fg)
   end)
 
   it("a group the user defined themselves is never adjusted", function()

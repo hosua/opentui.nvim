@@ -4,7 +4,16 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { rowText, type Seg } from "../src/lib/rows.ts";
-import { DEFAULT_THEME, DEFAULT_TOKENS, loadThemeFile, makeTheme, TOKEN_NAMES, themeFromMessage, tokenColor } from "../src/lib/theme.ts";
+import {
+  contrast,
+  DEFAULT_THEME,
+  DEFAULT_TOKENS,
+  loadThemeFile,
+  makeTheme,
+  TOKEN_NAMES,
+  themeFromMessage,
+  tokenColor,
+} from "../src/lib/theme.ts";
 import { nearest256, paint } from "../src/lib/truecolor.ts";
 import { initState, type ListSpec } from "../src/lib/ui/section_list/model.ts";
 import { render } from "../src/lib/ui/section_list/view.ts";
@@ -72,6 +81,36 @@ describe("what the list paints", () => {
     expect(rowText(first)).toHaveLength(60);
     const other = rows[1] as Seg[];
     expect(other.every((s) => s.bg === undefined || s.bg === pinned.tokens.bg)).toBe(true); // the window's own box carries the page colour
+  });
+
+  test("every segment of the selected header or item uses the selection pair", () => {
+    const sb = pinned.tokens.select_bg;
+    const theme = makeTheme({ ...pinned.tokens, danger: sb, warn: sb, ok: sb, info: sb });
+    const st = initState({ ...spec, columns: 1 });
+    for (const [cursor, label] of [
+      [{ section: "meaning" }, "▾ Meaning colours"],
+      [{ section: "meaning", row: "m1" }, "deletes, discards"],
+      [{ section: "keys", row: "k1" }, "<leader>gd"],
+    ] as const) {
+      const v = render({ ...st, cursor, marked: ["m1"] }, { w: 60, h: 30 }, theme);
+      const selected = v.rows[v.cursorLine] as Seg[];
+      expect(rowText(selected)).toContain(label);
+      expect(selected.every((s) => s.fg === theme.tokens.select_fg && s.bg === theme.tokens.select_bg)).toBe(true);
+    }
+  });
+
+  test("a meaning colour keeps its hue on the selected row only while it reads on the band", () => {
+    const st = { ...initState({ ...spec, columns: 1 }), cursor: { section: "meaning", row: "m1" } };
+    const label = (t: typeof pinned) => {
+      const v = render(st, { w: 60, h: 30 }, t);
+      return (v.rows[v.cursorLine] as Seg[]).find((s) => s.t.includes("danger")) as Seg;
+    };
+    expect(contrast(pinned.tokens.danger, pinned.tokens.select_bg)).toBeGreaterThanOrEqual(4.5);
+    expect(label(pinned).fg).toBe(pinned.tokens.danger);
+    const poor = makeTheme({ ...pinned.tokens, danger: "#3a4058" });
+    expect(label(poor).fg).toBe(poor.tokens.select_fg);
+    expect(label(makeTheme({ ...pinned.tokens, danger: "#3a4058" }, { minContrast: 1 })).fg).toBe("#3a4058");
+    expect((label(pinned) as Seg & { meaning?: boolean }).meaning).toBeUndefined();
   });
 
   test("transparent: no page background anywhere, the selection band is still drawn", () => {

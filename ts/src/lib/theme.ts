@@ -36,6 +36,8 @@ export interface Theme {
   /** True when the editor background is NONE: draw no background fill. */
   transparent: boolean;
   truecolor: boolean;
+  /** WCAG contrast a meaning colour needs on the selection band, else it is drawn in `select_fg`. */
+  minContrast: number;
 }
 
 /** The dark palette, built from the named colours. Used outside Neovim and for missing tokens. */
@@ -60,25 +62,40 @@ export const DEFAULT_TOKENS: Tokens = {
   info: c.blue400,
 };
 
-export const DEFAULT_THEME: Theme = { tokens: DEFAULT_TOKENS, transparent: false, truecolor: true };
+export const DEFAULT_THEME: Theme = { tokens: DEFAULT_TOKENS, transparent: false, truecolor: true, minContrast: 4.5 };
 
 /** Merge a (possibly partial) token map over the defaults; unknown names are ignored. */
-export function makeTheme(tokens: Record<string, string> | undefined, o: { transparent?: boolean; truecolor?: boolean } = {}): Theme {
+export function makeTheme(
+  tokens: Record<string, string> | undefined,
+  o: { transparent?: boolean; truecolor?: boolean; minContrast?: number } = {},
+): Theme {
   const out = { ...DEFAULT_TOKENS };
   for (const name of TOKEN_NAMES) {
     const v = tokens?.[name];
     if (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v)) out[name] = v;
   }
-  return { tokens: out, transparent: o.transparent ?? false, truecolor: o.truecolor ?? true };
+  return { tokens: out, transparent: o.transparent ?? false, truecolor: o.truecolor ?? true, minContrast: o.minContrast ?? 4.5 };
 }
 
-export const themeFromMessage = (m: ThemeMessage): Theme => makeTheme(m.tokens, { transparent: m.transparent, truecolor: m.truecolor });
+export const themeFromMessage = (m: ThemeMessage): Theme =>
+  makeTheme(m.tokens, { transparent: m.transparent, truecolor: m.truecolor, minContrast: m.min_contrast });
 
 /** A token file: `{ "tokens": {...}, "transparent": false, "truecolor": true }` or just the token map. */
 export function loadThemeFile(path: string): Theme {
   const data = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
   const tokens = (data.tokens && typeof data.tokens === "object" ? data.tokens : data) as Record<string, string>;
   return makeTheme(tokens, { transparent: data.transparent === true, truecolor: data.truecolor !== false });
+}
+
+const lin = (v: number) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+const luminance = (hex: string) => {
+  const n = Number.parseInt(hex.slice(1), 16);
+  return 0.2126 * lin(((n >> 16) & 255) / 255) + 0.7152 * lin(((n >> 8) & 255) / 255) + 0.0722 * lin((n & 255) / 255);
+};
+/** WCAG contrast ratio of two `#rrggbb` colours, 1 to 21. */
+export function contrast(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
+  return (hi + 0.05) / (lo + 0.05);
 }
 
 /** A token's colour, or a meaning name (`danger`, `warn`, `ok`, `info`, a row `hl`) resolved to a token. */

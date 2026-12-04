@@ -18,6 +18,7 @@ M.table = {
   table = true,
   tree = true,
   tabs = true,
+  form_tab = true, -- a tab whose spec has `fields`: a form as a tab body (on_change, on_submit)
   preview = true,
   confirm = true,
   input = true,

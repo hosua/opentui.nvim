@@ -195,6 +195,7 @@ describe("ui.features", function()
       table = true,
       tree = true,
       tabs = true,
+      form_tab = true,
       preview = true,
       confirm = true,
       input = true,

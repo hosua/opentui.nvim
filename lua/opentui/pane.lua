@@ -504,12 +504,14 @@ local function child_kind(t, path)
   local spec = t.spec
   local kind = t.kind or spec.kind
   if kind ~= nil then
-    if not vim.tbl_contains({ "list", "table", "tree" }, kind) then
-      fail(path .. ".kind", ('expected "list", "table" or "tree", got %s'):format(vim.inspect(kind)))
+    if not vim.tbl_contains({ "list", "table", "tree", "form" }, kind) then
+      fail(path .. ".kind", ('expected "list", "table", "tree" or "form", got %s'):format(vim.inspect(kind)))
     end
     return kind
   end
-  if spec.sections ~= nil or spec.groups ~= nil then
+  if spec.fields ~= nil then
+    return "form"
+  elseif spec.sections ~= nil or spec.groups ~= nil then
     return "list"
   elseif spec.columns ~= nil then
     return "table"
@@ -518,7 +520,7 @@ local function child_kind(t, path)
   end
   fail(
     path .. ".spec",
-    "cannot tell the kind of this tab: give `sections` (a list), `columns` (a table) or `rows` (a tree), or a `kind`"
+    "cannot tell the kind of this tab: give `sections` (a list), `columns` (a table), `rows` (a tree) or `fields` (a form), or a `kind`"
   )
 end
 
@@ -588,6 +590,10 @@ local function normalize_tabs(spec)
     local ok, res
     if kind == "list" then
       ok, res = pcall(specs.normalize, child_spec, { tabbed = true, default_id = id })
+    elseif kind == "form" then
+      -- a form tab takes the form's own fields; `esc` belongs to the window
+      child_spec.esc = nil
+      ok, res = pcall(require("opentui.dialog").normalize, "form", child_spec)
     else
       ok, res = pcall(normalize_body, kind, child_spec, { child = true, tabbed = true, default_id = id })
     end
@@ -654,6 +660,8 @@ end
 function M.wire_body(norm)
   if norm.kind == "list" then
     return specs.wire(norm)
+  elseif norm.kind == "form" then
+    return require("opentui.dialog").wire(norm)
   end
   local out = {
     kind = norm.kind,
@@ -728,7 +736,9 @@ function M.find_row(body, id)
   if id == nil then
     return nil
   end
-  if body.kind == "list" then
+  if body.kind == "form" then
+    return nil
+  elseif body.kind == "list" then
     return specs.find_row(body, id)
   elseif body.kind == "table" then
     if body.rows ~= "loading" then
@@ -753,7 +763,9 @@ end
 --- @return table<string, boolean>
 local function ids_of(body)
   local out = {}
-  if body.kind == "list" then
+  if body.kind == "form" then
+    return out
+  elseif body.kind == "list" then
     for _, s in ipairs(body.sections) do
       if s.rows ~= "loading" then
         for _, r in ipairs(s.rows) do
@@ -793,6 +805,9 @@ local function set_marks(body, ids, path)
 end
 
 local function body_ops(body, patch, path)
+  if body.kind == "form" then
+    return require("opentui.dialog").patch_ops(body, patch)
+  end
   local ops = {}
   if patch.title ~= nil then
     body.title = u.expect_string(patch.title, path .. ".title", { empty = true })
@@ -843,6 +858,7 @@ end
 
 local BODY_PATCH = { title = true, rows = true, sort = true, marks = true, cursor = true }
 local LIST_PATCH = { title = true, sections = true, marks = true, cursor = true }
+local FORM_PATCH = { title = true, values = true }
 
 --- Ops for `handle:update(patch)` of a table, tree or tabs window, applied to the local copy.
 --- Table and tree: `{ title, rows, sort, marks, cursor }`. Tabs: `{ title, active, tabs = { [id] = <body patch> } }`.
@@ -886,7 +902,11 @@ function M.patch_ops(norm, patch)
       if type(tp) ~= "table" then
         fail("patch.tabs." .. id, "expected a table, got " .. typename(tp))
       end
-      u.reject_unknown(tp, body.kind == "list" and LIST_PATCH or BODY_PATCH, "patch.tabs." .. id)
+      u.reject_unknown(
+        tp,
+        body.kind == "list" and LIST_PATCH or (body.kind == "form" and FORM_PATCH or BODY_PATCH),
+        "patch.tabs." .. id
+      )
       for _, op in ipairs(body_ops(body, tp, "patch.tabs." .. id)) do
         ops[#ops + 1] = { path = prefix_of(norm, id) .. op.path, value = op.value }
       end
@@ -1243,6 +1263,49 @@ end
 --- (the `ready` event is the session's own).
 --- @param session table
 --- @param p table the event payload
+local function form_event(session, body, tab_id, p)
+  local dialog = require "opentui.dialog"
+  local ctx = { handle = session.api, tab = tab_id }
+  if p.action == "change" then
+    local field
+    for _, f in ipairs(body.fields) do
+      if f.id == p.row then
+        field = f
+      end
+    end
+    if not field then
+      error(("no field %s"):format(vim.inspect(p.row)))
+    end
+    local ok, res = dialog.coerce(field, p.value)
+    if not ok then
+      error(("field %s: %s"):format(field.id, res))
+    end
+    field.value = res
+    if body.on_change then
+      local ok2, err = pcall(body.on_change, field.id, res, ctx)
+      if not ok2 then
+        report(session, "on_change", err)
+      end
+    end
+  elseif p.action == "submit" then
+    local values, err = dialog.clean_values(body, p.value)
+    if not values then
+      error(err)
+    end
+    for _, f in ipairs(body.fields) do
+      f.value = values[f.id]
+    end
+    if body.on_submit then
+      local ok2, err2 = pcall(body.on_submit, values, ctx)
+      if not ok2 then
+        report(session, "on_submit", err2)
+      end
+    end
+  else
+    error(("unknown form action %q"):format(tostring(p.action)))
+  end
+end
+
 function M.on_event(session, p)
   local norm = session.norm
   local body, tab = M.body(norm, p.tab)
@@ -1260,6 +1323,9 @@ function M.on_event(session, p)
   end
   if p.action == "preview" then
     return request_preview(session, body, tab_id, p)
+  end
+  if body.kind == "form" then
+    return form_event(session, body, tab_id, p)
   end
   if p.marked then
     body.marked = vim.deepcopy(p.marked)
@@ -1307,7 +1373,11 @@ end
 
 local function estimate_body(body)
   local w, h = 24, 0
-  if body.kind == "list" then
+  if body.kind == "form" then
+    -- the dialog's estimate counts its border (and a tab's body is drawn without one)
+    local dw, dh = require("opentui.dialog").estimate(body)
+    return dw - 2, dh + 1
+  elseif body.kind == "list" then
     w, h = specs.estimate(body)
   elseif body.kind == "table" then
     local total, n = 4, #body.columns

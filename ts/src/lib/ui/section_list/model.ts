@@ -31,8 +31,12 @@ export interface ListSpec {
   columns?: "auto" | 1 | 2;
   multi?: boolean;
   search?: boolean;
+  /** The row the cursor starts on (its section is opened when it was collapsed). */
+  start?: string;
   sections: SectionSpec[];
   keys?: KeySpec[];
+  /** A preview pane beside or below the list (see ../preview). */
+  preview?: { position?: "right" | "bottom"; has_on_preview?: boolean };
 }
 
 /** Where the cursor can stop: a section header, or one of its rows. */
@@ -59,6 +63,9 @@ export interface EventOut {
   section?: string;
   marked: string[];
   query: string;
+  /** The tab the event came from, inside a tabs window. */
+  tab?: string;
+  value?: unknown;
 }
 export type Effect = { type: "event"; event: EventOut } | { type: "quit" };
 
@@ -134,8 +141,12 @@ export function initState(spec: ListSpec, page = 20): ListState {
     if (s.collapsed) collapsed[s.id] = true;
     if (Array.isArray(s.rows)) for (const r of s.rows) if (r.marked && !marked.includes(r.id)) marked.push(r.id);
   }
+  // The start row's section must be open for the cursor to stand on it.
+  const startSec =
+    spec.start === undefined ? undefined : spec.sections.find((s) => Array.isArray(s.rows) && s.rows.some((r) => r.id === spec.start));
+  if (startSec) delete collapsed[startSec.id];
   const st: ListState = { spec, collapsed, marked, cursor: { section: "" }, nav: initNav(), z: false, page };
-  const first = stops(st)[0];
+  const first = startSec ? { section: startSec.id, row: spec.start } : stops(st)[0];
   return { ...st, cursor: first ?? { section: "" } };
 }
 

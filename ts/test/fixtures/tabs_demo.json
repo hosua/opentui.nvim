@@ -1,0 +1,242 @@
+{
+ "kind": "tabs",
+ "id": "mgr",
+ "title": "Session manager",
+ "has_on_tab": true,
+ "tabs": [
+  {
+   "id": "sessions",
+   "title": "Sessions",
+   "spec": {
+    "kind": "list",
+    "id": "sessions",
+    "search": true,
+    "keys": [
+     {
+      "key": "n",
+      "desc": "new",
+      "action": "new",
+      "priority": 2
+     }
+    ],
+    "sections": [
+     {
+      "id": "here",
+      "title": "This project",
+      "rows": [
+       {
+        "id": "default",
+        "label": "default",
+        "hint": "main 14 buffers",
+        "hl": "ok"
+       },
+       {
+        "id": "rewrite",
+        "label": "opentui-rewrite",
+        "hint": "6 buffers"
+       }
+      ]
+     },
+     {
+      "id": "all",
+      "title": "All projects",
+      "rows": [
+       {
+        "id": "poke",
+        "label": "pokemon-unbound",
+        "hint": "saved 1d ago"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "processes",
+   "title": "Processes",
+   "spec": {
+    "kind": "table",
+    "id": "procs",
+    "columns": [
+     {
+      "id": "pid",
+      "title": "pid",
+      "align": "right"
+     },
+     {
+      "id": "session",
+      "title": "session"
+     },
+     {
+      "id": "mem",
+      "title": "memory",
+      "align": "right"
+     },
+     {
+      "id": "up",
+      "title": "uptime"
+     },
+     {
+      "id": "state",
+      "title": "state",
+      "sort": false
+     }
+    ],
+    "multi": true,
+    "search": true,
+    "sort": {
+     "column": "mem",
+     "dir": "desc"
+    },
+    "keys": [
+     {
+      "key": "x",
+      "desc": "kill",
+      "action": "kill",
+      "priority": 3,
+      "danger": true
+     }
+    ],
+    "rows": [
+     {
+      "id": "p48213",
+      "cells": {
+       "pid": "48213",
+       "session": "default",
+       "mem": "912 MB",
+       "up": "6h 12m",
+       "state": "this instance"
+      },
+      "sort": {
+       "mem": 912
+      }
+     },
+     {
+      "id": "p51877",
+      "cells": {
+       "pid": "51877",
+       "session": "tui-apps",
+       "mem": "488 MB",
+       "up": "2d 3h",
+       "state": ""
+      },
+      "sort": {
+       "mem": 488
+      }
+     },
+     {
+      "id": "p60114",
+      "cells": {
+       "pid": "60114",
+       "session": "pokemon-unbound",
+       "mem": "402 MB",
+       "up": "1d 1h",
+       "state": ""
+      },
+      "sort": {
+       "mem": 402
+      }
+     },
+     {
+      "id": "p61230",
+      "cells": {
+       "pid": "61230",
+       "session": "(no session)",
+       "mem": "96 MB",
+       "up": "14m",
+       "state": "headless"
+      },
+      "sort": {
+       "mem": 96
+      },
+      "hl": "warn"
+     },
+     {
+      "id": "p70001",
+      "cells": {
+       "pid": "70001",
+       "session": "scratch",
+       "mem": "1.9 GB",
+       "up": "3m",
+       "state": ""
+      },
+      "sort": {
+       "mem": 1900
+      },
+      "hl": "danger"
+     }
+    ]
+   }
+  },
+  {
+   "id": "cleanup",
+   "title": "Cleanup",
+   "spec": {
+    "kind": "tree",
+    "id": "cleanup",
+    "multi": true,
+    "search": true,
+    "keys": [
+     {
+      "key": "o",
+      "desc": "open",
+      "action": "open",
+      "priority": 2
+     }
+    ],
+    "rows": [
+     {
+      "id": "src",
+      "label": "src",
+      "hint": "4 files",
+      "expanded": true,
+      "children": [
+       {
+        "id": "src/main.ts",
+        "label": "main.ts",
+        "hint": "M"
+       },
+       {
+        "id": "src/lib",
+        "label": "lib",
+        "expanded": true,
+        "children": [
+         {
+          "id": "src/lib/rpc.ts",
+          "label": "rpc.ts",
+          "hint": "A",
+          "hl": "ok"
+         },
+         {
+          "id": "src/lib/old.ts",
+          "label": "old.ts",
+          "hint": "D",
+          "hl": "danger"
+         }
+        ]
+       },
+       {
+        "id": "src/empty",
+        "label": "empty",
+        "children": []
+       }
+      ]
+     },
+     {
+      "id": "vendor",
+      "label": "vendor",
+      "lazy": true
+     },
+     {
+      "id": "README.md",
+      "label": "README.md"
+     }
+    ],
+    "preview": {
+     "position": "bottom",
+     "has_on_preview": true
+    }
+   }
+  }
+ ]
+}

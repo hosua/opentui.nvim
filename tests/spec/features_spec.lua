@@ -174,6 +174,8 @@ describe("ui.features", function()
       notice = true,
       confirm_sync = true,
       toast_on_close = true,
+      toast_top_right = true,
+      toast_stack = true,
       notice_wait = true,
       notice_on_close = true,
       app_emit = true,

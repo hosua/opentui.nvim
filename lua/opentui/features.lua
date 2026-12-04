@@ -58,6 +58,8 @@ M.table = {
   form_toggle = true,
 
   -- messages
+  toast_top_right = true, -- ui.toast position "top_right"
+  toast_stack = true, -- toasts in a corner stack instead of overlapping
   toast_on_close = true,
   notice_wait = true,
   notice_on_close = true,

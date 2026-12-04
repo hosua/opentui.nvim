@@ -103,11 +103,12 @@ export function sectionsOf(spec: ListSpec): Sect[] {
 export const isOpen = (st: ListState, id: string) => st.collapsed[id] !== true;
 export const rowsOf = (s: Sect): RowSpec[] => (Array.isArray(s.rows) ? s.rows : []);
 
-export function stops(st: ListState): Stop[] {
+/** Every place the cursor can stand; with `all` the rows of folded sections too (search jumps there). */
+export function stops(st: ListState, all = false): Stop[] {
   const out: Stop[] = [];
   for (const s of sectionsOf(st.spec)) {
     out.push({ section: s.id });
-    if (isOpen(st, s.id) && !s.intro) for (const r of rowsOf(s)) out.push({ section: s.id, row: r.id });
+    if ((all || isOpen(st, s.id)) && !s.intro) for (const r of rowsOf(s)) out.push({ section: s.id, row: r.id });
   }
   return out;
 }
@@ -131,10 +132,10 @@ export function stopText(spec: ListSpec, stop: Stop): string {
   return r ? [r.mode, r.lhs, r.label, r.hint].filter(Boolean).join(" ") : "";
 }
 
-export function matches(st: ListState, query: string): number[] {
+export function matches(st: ListState, query: string, all = false): number[] {
   if (query === "") return [];
   const out: number[] = [];
-  stops(st).forEach((s, i) => {
+  stops(st, all).forEach((s, i) => {
     if (score(query, stopText(st.spec, s)) !== null) out.push(i);
   });
   return out;
@@ -214,11 +215,17 @@ function enter(st: ListState): { st: ListState; effects: Effect[] } {
 const NAV_KEYS = new Set(["j", "k", "g", "G", "/", "n", "N", "return", "q"]);
 
 function applyNav(st: ListState, key: string): { st: ListState; effects: Effect[] } {
-  const list = stops(st);
-  const ctx = { total: list.length, page: st.page, matches: (q: string) => matches(st, q) };
+  // A search jump (⏎ at the prompt, n, N) looks at every row, folded sections included, and opens the
+  // section it lands in; every other key moves over what is on screen.
+  const jump = st.nav.searching ? key === "return" : (key === "n" || key === "N") && st.nav.pending === "";
+  const list = stops(st, jump);
+  const ctx = { total: list.length, page: st.page, matches: (q: string) => matches(st, q, jump) };
   const r = navKey({ ...st.nav, cursor: stopIndex(list, st.cursor) }, key, ctx);
   const at = list[r.nav.cursor] ?? st.cursor;
-  const next: ListState = { ...st, nav: r.nav, cursor: at, z: false };
+  const moved = jump && r.nav.cursor !== stopIndex(list, st.cursor) && !r.nav.notFound;
+  const collapsed = moved && at.row !== undefined && st.collapsed[at.section] ? { ...st.collapsed, [at.section]: false } : st.collapsed;
+  if (collapsed !== st.collapsed) delete (collapsed as Record<string, boolean | undefined>)[at.section];
+  const next: ListState = { ...st, nav: r.nav, cursor: at, collapsed, z: false };
   if (r.action === "quit") return { st: next, effects: [{ type: "quit" }] };
   if (r.action === "select") return enter(next);
   return { st: next, effects: [] };

@@ -7,6 +7,75 @@ local LEVELS = { ok = "PopupOk", info = "PopupInfo", warn = "PopupWarn", error =
 
 M.TOAST_MS = 2500
 
+--- Where a toast may go. popup.nvim places `center` and `bottom_right`; `top_right` is popup's
+--- centre placement moved here, because popup.nvim has no such position.
+M.POSITIONS = { "center", "top_right", "bottom_right" }
+
+--- Open toasts of the corners, oldest first, so a second one lands under (top) or over (bottom)
+--- the first instead of on it. Closed ones leave and the rest slide into the gap.
+--- @type table<string, integer[]>
+local stacks = { top_right = {}, bottom_right = {} }
+
+local GAP = 0
+
+--- Put every open toast of `position` in its corner, newest farthest from the corner.
+--- @param position "top_right"|"bottom_right"
+local function layout(position)
+  local live = {}
+  for _, w in ipairs(stacks[position]) do
+    if vim.api.nvim_win_is_valid(w) then
+      live[#live + 1] = w
+    end
+  end
+  stacks[position] = live
+  local used = 0
+  for _, w in ipairs(live) do
+    local cfg = vim.api.nvim_win_get_config(w)
+    local outer_w, outer_h = cfg.width + 2, cfg.height + 2
+    local row
+    if position == "top_right" then
+      -- under the tabline when there is one
+      local tabline = (vim.o.showtabline == 2 or (vim.o.showtabline == 1 and #vim.api.nvim_list_tabpages() > 1)) and 1
+        or 0
+      row = tabline + used
+    else
+      -- over the status line and the command line, as popup.nvim's own bottom_right
+      row = vim.o.lines - outer_h - 2 - used
+    end
+    pcall(vim.api.nvim_win_set_config, w, {
+      relative = "editor",
+      row = math.max(0, row),
+      col = math.max(0, vim.o.columns - outer_w - 1),
+    })
+    used = used + outer_h + GAP
+  end
+end
+
+--- Join a toast to its corner's stack; it leaves when its window is gone.
+--- @param win integer
+--- @param position "top_right"|"bottom_right"
+local function stack(win, position)
+  table.insert(stacks[position], win)
+  layout(position)
+  vim.api.nvim_create_autocmd("WinClosed", {
+    pattern = tostring(win),
+    once = true,
+    callback = function()
+      vim.schedule(function()
+        layout(position)
+      end)
+    end,
+  })
+end
+
+--- The open toasts of a corner, oldest first (for tests).
+--- @param position "top_right"|"bottom_right"
+--- @return integer[]
+function M.stacked(position)
+  layout(position)
+  return vim.deepcopy(stacks[position])
+end
+
 local function fail(path, msg)
   error(("%s: %s"):format(path, msg), 3)
 end
@@ -76,7 +145,7 @@ local function on_gone(win, fn)
 end
 
 --- @param lines string|string[]
---- @param opts { level: string|nil, timeout_ms: integer|nil, position: "center"|"bottom_right"|nil, close_on_activity: boolean|nil, on_close: fun()|nil }|nil
+--- @param opts { level: string|nil, timeout_ms: integer|nil, position: "center"|"top_right"|"bottom_right"|nil, close_on_activity: boolean|nil, on_close: fun()|nil }|nil
 --- @return { win: integer, close: fun(), is_open: fun(): boolean }
 function M.toast(lines, opts)
   lines = lines_of(lines)
@@ -92,15 +161,25 @@ function M.toast(lines, opts)
   if opts.timeout_ms ~= nil and (type(opts.timeout_ms) ~= "number" or opts.timeout_ms <= 0) then
     fail("opts.timeout_ms", "expected a number > 0, got " .. vim.inspect(opts.timeout_ms))
   end
+  if opts.position ~= nil and not vim.tbl_contains(M.POSITIONS, opts.position) then
+    fail(
+      "opts.position",
+      ('expected "center", "top_right" or "bottom_right", got %s'):format(vim.inspect(opts.position))
+    )
+  end
   local win = require("popup.float").toast(lines, {
     timeout_ms = opts.timeout_ms or M.TOAST_MS,
-    position = opts.position,
+    -- popup.nvim knows center and bottom_right; top_right starts as its centre and is moved below
+    position = opts.position == "bottom_right" and "bottom_right" or nil,
     -- false: only the timeout closes it (a message that must outlive the cursor moves its own
     -- cause triggers). popup.nvim from b28266f; an older copy ignores the field.
     close_on_activity = opts.close_on_activity,
     winhl = "NormalFloat:PopupNormal,FloatBorder:" .. group,
   })
   on_gone(win, opts.on_close)
+  if opts.position == "top_right" or opts.position == "bottom_right" then
+    stack(win, opts.position)
+  end
   return {
     win = win,
     is_open = function()

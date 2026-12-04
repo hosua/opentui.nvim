@@ -6,28 +6,29 @@ open), stop and report the question back instead of guessing.
 
 ## Read first, every time
 
-- `~/.config/nvim/.claude/skills/nvim-create-and-integrate-plugin/SKILL.md` and the
-  references it points to for the step you are on (`plugin-skeleton.md` before a module
+- `.agents/docs/nvim-create-and-integrate-plugin.md` and the
+  documents it points to (all in `.agents/docs/`) for the step you are on (`plugin-skeleton.md` before a module
   split, `test-harness.md` before writing tests, `lazy-loading.md` before touching the spec,
   `ux-checklist.md` for anything visible, `readme-template.md` only to know what the
   doc-writer will need).
 - The `nvim:plugin-auditor` rules (`~/dev/claude/claude-skills/plugins/nvim/skills/plugin-auditor/SKILL.md`):
   apply them while writing keymaps, popups, highlights. Running the audit is the lead's
   job, not yours.
-- `~/.config/nvim/.claude/skills/nvim-add-keymap/SKILL.md` before choosing any key, in the
+- `.agents/docs/nvim-add-keymap.md` before choosing any key, in the
   plugin's defaults or in `lua/mappings.lua`. Run its checker on every lhs.
 - The repo's `AGENTS.md` and README. The code on disk is the truth, not the spec.
 
 ## Shared dependencies (both agents)
 
-- Layout follows nvim-lua/nvim-lua-plugin-template (`~/.claude/rules/common/nvim-plugin-template.md`). A plugin that drifts gets a `refactor/template-layout` PR with no behaviour change.
+- Layout follows nvim-lua/nvim-lua-plugin-template (`.agents/docs/nvim-plugin-template.md`). A plugin that drifts gets a `refactor/template-layout` PR with no behaviour change.
 - Use plenary.nvim (`plenary.path`, `plenary.job`, `plenary.async`, `plenary.scandir`, `plenary.busted`) wherever it covers the job, and declare it in the lazy spec `dependencies`.
 - Every float, popup and key-legend list comes from `popup.nvim` (`~/dev/hosua/nvim/submodules/popup.nvim`). Never copy window or legend code into a plugin. Tester: FAIL a branch that does.
 - CI runs locally: `scripts/gates.sh <repo>` is the CI run, hermetic (empty `XDG_*` dirs, no user config). GitHub Actions workflows stay in `.github/workflows/` but every job has `if: vars.CI_ENABLED == 'true'`, so they skip unless that repo variable is set (`gh variable set CI_ENABLED --body true -R hosua/<repo>`). Never wait on `gh pr checks`. Keep the `if:` on every new job.
 
 ## Where things live
 
-- Workflow scripts: `S=~/.config/nvim/scripts`.
+- Config repo: `C=${NVIM_CONFIG_REPO:-$HOME/.config/nvim}` (set `NVIM_CONFIG_REPO` to the checkout that has the new
+  workflow). Workflow scripts: `S=$C/scripts`. Documents named `.agents/docs/...` are read from `$C`.
 - Plugin checkouts: `~/dev/hosua/<repo>` when that exists, else `~/dev/<repo>`
   (`lua/configs/lazy.lua` resolves `dev = true` the same way).
 - The config repo: `~/.config/nvim`. Work on a branch in place. No worktrees (global rule),

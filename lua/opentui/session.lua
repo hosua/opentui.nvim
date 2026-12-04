@@ -3,6 +3,7 @@
 --- looked up by the id the TUI carries in every message (`OPENTUI_NVIM_SESSION`).
 local rpc = require "opentui.rpc"
 local specs = require "opentui.spec"
+local dialog = require "opentui.dialog"
 
 local M = {}
 
@@ -100,6 +101,14 @@ function Session:context(payload)
   }
 end
 
+--- The wire form of this window's spec, whatever its kind.
+function Session:wire()
+  if (self.norm.kind or "list") == "list" then
+    return specs.wire(self.norm)
+  end
+  return dialog.wire(self.norm)
+end
+
 function Session:send(name, payload)
   return rpc.send(self, name, payload)
 end
@@ -136,14 +145,30 @@ function Session:on_hello(p)
     width, height = self.term.size()
   end
   self:send("mount", {
-    spec = specs.wire(self.norm),
+    spec = self:wire(),
     theme = theme,
     size = { width = width, height = height },
     capabilities = { truecolor = theme.truecolor },
   })
 end
 
+--- The TUI drew its first frame: send what was patched before that.
+function Session:mark_ready()
+  self.ready = true
+  self.ready_at = vim.uv.hrtime()
+  for _, ops in ipairs(self.queue) do
+    self:send("patch", { ops = ops })
+  end
+  self.queue = {}
+  if self.on_ready then
+    self.on_ready(self)
+  end
+end
+
 function Session:on_event(p)
+  if (self.norm.kind or "list") ~= "list" then
+    return dialog.on_event(self, p)
+  end
   if p.marked then
     self.marked = vim.deepcopy(p.marked)
   end
@@ -151,15 +176,7 @@ function Session:on_event(p)
     self.query = p.query
   end
   if p.action == "ready" then
-    self.ready = true
-    self.ready_at = vim.uv.hrtime()
-    for _, ops in ipairs(self.queue) do
-      self:send("patch", { ops = ops })
-    end
-    self.queue = {}
-    if self.on_ready then
-      self.on_ready(self)
-    end
+    self:mark_ready()
   elseif p.action == "marks" then
     return
   elseif p.action == "select" then
@@ -248,6 +265,7 @@ function Session:teardown(reason, tail)
     self.term.close_float()
   end
   sessions[self.id] = nil
+  dialog.cancel(self)
   if reason == "error" and tail and #tail > 0 then
     notify("opentui: the window process stopped. Last output:\n" .. table.concat(tail, "\n"), vim.log.levels.ERROR)
   end
@@ -286,7 +304,7 @@ function M.new(norm, o)
       return require("opentui.theme").message()
     end,
   }, Session)
-  for _, s in ipairs(norm.sections) do
+  for _, s in ipairs(norm.sections or {}) do
     if s.rows ~= "loading" then
       for _, r in ipairs(s.rows) do
         if r.marked then
@@ -303,10 +321,12 @@ function M.new(norm, o)
   end)
   -- Default size: fit the content, never more than 92% of the editor (the float is widened to its
   -- legend once the TUI publishes it).
-  local ew, eh = specs.estimate(norm)
+  local estimate = (norm.kind or "list") == "list" and specs.estimate or dialog.estimate
+  local ew, eh = estimate(norm)
   local ok, term = pcall(o.launch, {
     args = { "host" },
     title = norm.title or "opentui",
+    danger = norm.danger,
     env = { OPENTUI_NVIM_SESSION = id },
     width = norm.width or math.min(ew, math.floor(vim.o.columns * 0.92)),
     height = norm.height or math.min(eh, math.floor(vim.o.lines * 0.92)),

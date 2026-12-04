@@ -711,6 +711,231 @@
      ]
     }
    }
+  },
+  {
+   "name": "title ok",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "title",
+    "payload": {
+     "text": "Diff: HEAD"
+    }
+   }
+  },
+  {
+   "name": "title without text",
+   "valid": false,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "title",
+    "payload": {}
+   }
+  },
+  {
+   "name": "call with payload",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "call",
+    "payload": {
+     "handler": "open_file",
+     "payload": {
+      "path": "a.lua",
+      "line": 3
+     }
+    }
+   }
+  },
+  {
+   "name": "call without payload",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "call",
+    "payload": {
+     "handler": "refresh"
+    }
+   }
+  },
+  {
+   "name": "call without handler",
+   "valid": false,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "call",
+    "payload": {
+     "payload": {}
+    }
+   }
+  },
+  {
+   "name": "call with an empty handler name",
+   "valid": false,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "call",
+    "payload": {
+     "handler": ""
+    }
+   }
+  },
+  {
+   "name": "resize_request ok",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "resize_request",
+    "payload": {
+     "width": 60,
+     "height": 14
+    }
+   }
+  },
+  {
+   "name": "resize_request with a zero height",
+   "valid": false,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "resize_request",
+    "payload": {
+     "width": 60,
+     "height": 0
+    }
+   }
+  },
+  {
+   "name": "resize_request without width",
+   "valid": false,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "resize_request",
+    "payload": {
+     "height": 10
+    }
+   }
+  },
+  {
+   "name": "log info",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "log",
+    "payload": {
+     "level": "info",
+     "message": "loaded 3 files"
+    }
+   }
+  },
+  {
+   "name": "log with an unknown level",
+   "valid": false,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "log",
+    "payload": {
+     "level": "fatal",
+     "message": "x"
+    }
+   }
+  },
+  {
+   "name": "log without message",
+   "valid": false,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "log",
+    "payload": {
+     "level": "warn"
+    }
+   }
+  },
+  {
+   "name": "emit with payload",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "emit",
+    "payload": {
+     "name": "files",
+     "payload": {
+      "count": 3
+     }
+    }
+   }
+  },
+  {
+   "name": "emit without payload",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "emit",
+    "payload": {
+     "name": "refresh"
+    }
+   }
+  },
+  {
+   "name": "emit without name",
+   "valid": false,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "emit",
+    "payload": {
+     "payload": {}
+    }
+   }
+  },
+  {
+   "name": "focus true",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "focus",
+    "payload": {
+     "focused": true
+    }
+   }
+  },
+  {
+   "name": "focus false",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "focus",
+    "payload": {
+     "focused": false
+    }
+   }
+  },
+  {
+   "name": "focus not a boolean",
+   "valid": false,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "focus",
+    "payload": {
+     "focused": "yes"
+    }
+   }
   }
  ],
  "specs": [
@@ -1079,6 +1304,56 @@
        "rows": []
       }
      }
+    ]
+   }
+  },
+  {
+   "name": "app ok",
+   "kind": "app",
+   "valid": true,
+   "spec": {
+    "kind": "app",
+    "id": "demo.app",
+    "title": "Demo",
+    "entry": "/p/examples/app.tsx",
+    "args": {
+     "target": "HEAD"
+    },
+    "handlers": [
+     "greet",
+     "open_file"
+    ]
+   }
+  },
+  {
+   "name": "app minimal",
+   "kind": "app",
+   "valid": true,
+   "spec": {
+    "kind": "app",
+    "id": "demo.app",
+    "entry": "/p/app.tsx"
+   }
+  },
+  {
+   "name": "app without entry",
+   "kind": "app",
+   "valid": false,
+   "spec": {
+    "kind": "app",
+    "id": "demo.app"
+   }
+  },
+  {
+   "name": "app args as a list",
+   "kind": "app",
+   "valid": false,
+   "spec": {
+    "kind": "app",
+    "id": "demo.app",
+    "entry": "/p/app.tsx",
+    "args": [
+     "--target=HEAD"
     ]
    }
   }

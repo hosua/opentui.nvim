@@ -4,8 +4,8 @@
   "description": "Source of truth for the messages between Lua (opentui.rpc) and the TUI (lib/rpc.ts). Both test suites validate test/fixtures/protocol_messages.json against it. Validators support: type, required, properties, additionalProperties, items, enum, const, minLength, minimum, $ref (a #/ pointer). `specs` below are the `mount.payload.spec` shapes of the dialog kinds (the list spec is described in lua/opentui/spec.lua `wire`); fixtures/protocol_messages.json `specs` check them from both sides. patch paths understood by the list host: `title`, `marks` (value: row ids), `sections.<section id>.rows` (value: rows or \"loading\"). Dialog hosts understand: confirm none; input `error` (value `{ text, message }`: the validation of that text, message \"\" clears it) and `completions` (value `{ base, items }`: candidates for that text); form `values` (value `{ [field id]: value }`). Dialog events (TUI to Lua, `event`): confirm `choice` (value: the choice key); input `change` and `submit` (value: the text) and `complete` (value: the text); form `change` (row: field id, value) and `submit` (value: `{ [field id]: value }`). Lua answers input events with `patch`, and a confirm, input or form submit with `close` reason `select`.",
   "protocol": 1,
   "directions": {
-    "tui_to_lua": ["hello", "event", "legend", "closing"],
-    "lua_to_tui": ["mount", "theme", "patch", "close"]
+    "tui_to_lua": ["hello", "event", "legend", "closing", "title", "call", "resize_request", "log"],
+    "lua_to_tui": ["mount", "theme", "patch", "close", "emit", "focus"]
   },
   "envelope": {
     "type": "object",
@@ -29,6 +29,37 @@
     }
   },
   "specs": {
+    "app": {
+      "type": "object",
+      "required": ["kind", "id", "entry"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "app"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string"
+        },
+        "entry": {
+          "type": "string",
+          "minLength": 1
+        },
+        "args": {
+          "type": "object"
+        },
+        "handlers": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
     "confirm": {
       "type": "object",
       "required": ["kind", "id", "choices"],
@@ -553,6 +584,78 @@
           "minLength": 1
         },
         "result": {}
+      }
+    },
+    "title": {
+      "type": "object",
+      "required": ["text"],
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "type": "string"
+        }
+      }
+    },
+    "call": {
+      "type": "object",
+      "required": ["handler"],
+      "additionalProperties": false,
+      "properties": {
+        "handler": {
+          "type": "string",
+          "minLength": 1
+        },
+        "payload": {}
+      }
+    },
+    "resize_request": {
+      "type": "object",
+      "required": ["width", "height"],
+      "additionalProperties": false,
+      "properties": {
+        "width": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "log": {
+      "type": "object",
+      "required": ["level", "message"],
+      "additionalProperties": false,
+      "properties": {
+        "level": {
+          "enum": ["debug", "info", "warn", "error"]
+        },
+        "message": {
+          "type": "string"
+        }
+      }
+    },
+    "emit": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "payload": {}
+      }
+    },
+    "focus": {
+      "type": "object",
+      "required": ["focused"],
+      "additionalProperties": false,
+      "properties": {
+        "focused": {
+          "type": "boolean"
+        }
       }
     },
     "mount": {

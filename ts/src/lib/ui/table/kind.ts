@@ -1,7 +1,7 @@
 import type { Kind } from "../kind.ts";
 import { SEARCH_LEGEND as SEARCH } from "../section_list/keytable.ts";
-import { bindings, initState, reduce, type TableAction, type TableSpec, type TableState } from "./model.ts";
-import { render } from "./view.ts";
+import { bindings, initState, reduce, rowList, type TableAction, type TableSpec, type TableState } from "./model.ts";
+import { naturalWidth, render } from "./view.ts";
 
 export const tableKind: Kind<TableState> = {
   init: (spec: TableSpec, size) => initState(spec, Math.max(1, size.h - 1)),
@@ -28,4 +28,11 @@ export const tableKind: Kind<TableState> = {
   capturing: (s) => s.nav.searching,
   row: (s) => s.cursor,
   pending: () => undefined,
+  // a row's name is its first column
+  label: (s) => {
+    const first = s.spec.columns[0];
+    const r = rowList(s.spec).find((x) => x.id === s.cursor);
+    return first && r ? r.cells[first.id] || undefined : undefined;
+  },
+  natural: (s) => naturalWidth(s),
 };

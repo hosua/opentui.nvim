@@ -985,6 +985,9 @@
         },
         "sort": {
           "type": "boolean"
+        },
+        "fill": {
+          "type": "boolean"
         }
       },
       "required": ["id", "title"]

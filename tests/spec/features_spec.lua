@@ -54,6 +54,9 @@ local PROBES = {
   select_desc = function()
     spec.normalize(with(LIST, "select_desc", "load"))
   end,
+  table_fill = function()
+    pane.normalize("table", with(TABLE, "columns", { { id = "c", title = "C", fill = true } }))
+  end,
   modal = function()
     spec.normalize(with(LIST, "modal", true))
   end,
@@ -175,6 +178,12 @@ describe("ui.features", function()
       confirm_sync = true,
       toast_on_close = true,
       toast_top_right = true,
+      preview_title = true,
+      preview_yields = true,
+      search_reveal = true,
+      legend_select_desc = true,
+      confirm_key_case = true,
+      danger_hue = true,
       toast_stack = true,
       notice_wait = true,
       notice_on_close = true,

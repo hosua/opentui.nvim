@@ -32,10 +32,20 @@ export interface PvState {
   pending?: string;
   content?: PreviewContent;
   scroll: number;
+  /** The cursor row's label, for the pane title until the preview brings its own (never the raw id). */
+  label?: string;
+  /** The width the body wants (its natural width, capped): the pane gives way when the body would shrink below it. */
+  want?: number;
 }
 
 /** Smallest list width / pane width / heights for each layout; below them the pane is dropped. */
 export const MIN = { listW: 30, paneW: 26, listH: 6, paneH: 5, bottomW: 24 };
+
+/** The most width a body may ask for before the pane gives way to it: past this the pane wins. */
+export const WANT_CAP = 56;
+
+/** The pane's title: the preview's own, else the row's label, else a plain word. Never the row id. */
+export const titleOf = (pv: PvState): string => pv.content?.title ?? pv.label ?? "Preview";
 
 export const initPv = (spec: PreviewSpec): PvState => ({ spec, visible: true, scroll: 0 });
 
@@ -49,17 +59,19 @@ export interface Layout {
 }
 
 /** Whether a window of `size` has room for the pane at all. */
-export function fits(spec: PreviewSpec, size: Size): boolean {
-  if (positionOf(spec) === "right") return size.w >= MIN.listW + MIN.paneW + 1;
+export function fits(spec: PreviewSpec, size: Size, want = 0): boolean {
+  if (positionOf(spec) === "right") return size.w >= Math.max(MIN.listW, Math.min(want, WANT_CAP)) + MIN.paneW + 1;
   return size.w >= MIN.bottomW && size.h >= MIN.listH + MIN.paneH + 1;
 }
 
 export function layout(pv: PvState, size: Size): Layout {
-  if (!pv.visible || !fits(pv.spec, size)) return { inner: size };
+  if (!pv.visible || !fits(pv.spec, size, pv.want)) return { inner: size };
   const pos = positionOf(pv.spec);
   const frac = Math.min(0.7, Math.max(0.2, pv.spec.size ?? (pos === "right" ? 0.45 : 0.4)));
   if (pos === "right") {
-    const paneW = Math.max(MIN.paneW, Math.min(size.w - MIN.listW - 1, Math.floor(size.w * frac)));
+    // The body keeps what it wants (up to the cap): the pane takes the rest, never less than its minimum.
+    const keep = Math.max(MIN.listW, Math.min(pv.want ?? 0, WANT_CAP));
+    const paneW = Math.max(MIN.paneW, Math.min(size.w - keep - 1, Math.floor(size.w * frac)));
     return { inner: { w: size.w - paneW - 1, h: size.h }, pane: { size: { w: paneW, h: size.h }, position: pos } };
   }
   const paneH = Math.max(MIN.paneH, Math.min(size.h - MIN.listH - 1, Math.floor(size.h * frac)));

@@ -4,7 +4,7 @@
 import { score } from "../../fuzzy.ts";
 import { balance, GUTTER, MIN_DESC, ncols, type Size, scrollTop } from "../../layout.ts";
 import { clip, fit, pad, type Row, rowText, type Seg, width } from "../../rows.ts";
-import { type Theme, tokenColor } from "../../theme.ts";
+import { DEFAULT_THEME, type Theme, tokenColor } from "../../theme.ts";
 import { bandRow } from "../common.ts";
 import { isOpen, type ListState, type RowSpec, rowsOf, type Sect, type Stop, sectionsOf } from "./model.ts";
 
@@ -118,6 +118,20 @@ function statusRow(st: ListState, t: Theme, w: number): Row | null {
     );
   }
   return null;
+}
+
+/** The width the open rows want in one column, unclipped (a preview pane leaves the list this much). */
+export function naturalWidth(st: ListState): number {
+  let w = 20;
+  for (const s of sectionsOf(st.spec)) {
+    if (!isOpen(st, s.id)) continue;
+    for (const r of rowsOf(s))
+      w = Math.max(
+        w,
+        rowSegs(r, st, DEFAULT_THEME, columnsOf([r]), "", 10_000).reduce((n, g) => n + width(g.t), 0),
+      );
+  }
+  return w;
 }
 
 export function render(st: ListState, size: Size, theme: Theme): View {

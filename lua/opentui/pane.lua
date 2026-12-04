@@ -1507,9 +1507,6 @@ local function row_name(row)
   return row.id
 end
 
---- How many marked rows a confirm names before it says "and N more".
-M.CONFIRM_NAMED = 8
-
 --- The marked rows of a window, named for a confirm: a row's name, or its id when the row is gone.
 --- @param ids string[] the marked row ids
 --- @param find fun(id: string): table|nil
@@ -1523,7 +1520,7 @@ function M.marked_names(ids, find)
 end
 
 --- The lines of a danger confirm. One row: its name. Marked rows (when the key acts on marks, which
---- is the default): how many, each by name up to CONFIRM_NAMED, then "and N more". Pure.
+--- is the default): how many, then every one by name (the confirm scrolls its body when they do not fit). Pure.
 --- @param key table the danger key
 --- @param row table|nil the cursor row
 --- @param marked string[]|nil names of the marked rows
@@ -1537,11 +1534,8 @@ function M.confirm_lines(key, row, marked)
     return { marked[1], risk }
   end
   local lines = { ("%d marked rows:"):format(#marked) }
-  for i = 1, math.min(#marked, M.CONFIRM_NAMED) do
+  for i = 1, #marked do
     lines[#lines + 1] = "• " .. marked[i]
-  end
-  if #marked > M.CONFIRM_NAMED then
-    lines[#lines + 1] = ("… and %d more"):format(#marked - M.CONFIRM_NAMED)
   end
   lines[#lines + 1] = risk
   return lines

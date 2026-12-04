@@ -148,10 +148,12 @@ class Host(unittest.TestCase):
         try:
             tmux("resize-window", "-x", "48", "-y", "42")
             until(screen, lambda f: len(max(f.splitlines(), key=len)) <= 48 and "Verdigris" in f)
-            advertised = "S reverse" in footer()
+            # Expected behaviour (lead decision, rule 07 / legendDropOrder): at a narrow width the
+            # legend may drop lower-priority entries such as `S reverse`; the key stays active.
+            # So this does not require the footer to advertise S, only that S works.
             press("S")
             frame = screen()
-            self.assertEqual(advertised, frame.index("Verdigris") < frame.index("Amber"))
+            self.assertLess(frame.index("Verdigris"), frame.index("Amber"), "S must reverse the order whether or not the footer lists it")
         finally:
             tmux("resize-window", "-x", "190", "-y", "42")
 

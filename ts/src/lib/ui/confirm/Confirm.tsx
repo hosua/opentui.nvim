@@ -1,5 +1,5 @@
 // Confirm as a React component: keys and the mouse go to the reducer, the rows are drawn.
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { useTheme } from "../../theme.ts";
 import { Line } from "../../ui.tsx";
 import { type DialogProps, useDialog } from "../useDialog.ts";
@@ -9,11 +9,15 @@ import { render } from "./view.ts";
 export function Confirm({ spec, size, ...p }: DialogProps<ConfirmSpec>) {
   const theme = useTheme();
   const { state, dispatch } = useDialog<ConfirmState, ConfirmAction>(
-    () => initState(spec),
+    () => initState(spec, size.h),
     reduce,
-    (s) => legendOf(s.spec),
+    (s) => legendOf(s.spec, s.page),
     p,
   );
+  // the window was resized: the lines share its rows with the choices
+  useEffect(() => {
+    dispatch({ type: "page", rows: size.h });
+  }, [size.h, dispatch]);
   const view = useMemo(() => render(state, size, theme), [state, size, theme]);
   return (
     <>

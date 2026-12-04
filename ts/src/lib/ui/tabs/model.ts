@@ -85,7 +85,8 @@ function removeTab(st: TabsState, id: string): TabsState {
 function select(st: TabsState, id: string): R {
   if (id === st.active || !tabOf(st, id)) return { state: st, effects: [] };
   const next = { ...st, active: id };
-  const fx: Effect[] = st.spec.has_on_tab ? [{ type: "event", event: { action: "tab", tab: id, marked: [], query: "" } }] : [];
+  // always told to Lua, which keeps the active tab for h:marks() and calls on_tab only if there is one
+  const fx: Effect[] = [{ type: "event", event: { action: "tab", tab: id, marked: [], query: "" } }];
   return { state: next, effects: fx };
 }
 

@@ -33,6 +33,7 @@ async function mount(w: number, h: number, props: Partial<MdViewProps> = {}) {
         const named: Record<string, KeyInput> = { return: "RETURN", escape: "ESCAPE", backspace: "BACKSPACE", tab: "TAB" };
         if (k === "S-tab") setup.mockInput.pressKey("TAB", { shift: true });
         else if (k.startsWith("C-")) setup.mockInput.pressKey(k.slice(2), { ctrl: true });
+        else if (k.startsWith("A-")) setup.mockInput.pressKey(k.slice(2), { meta: true });
         else setup.mockInput.pressKey(named[k] ?? k);
       });
       await act(async () => {
@@ -44,7 +45,8 @@ async function mount(w: number, h: number, props: Partial<MdViewProps> = {}) {
     }
   };
   await frame();
-  return { frame, press };
+  const lines = () => setup.captureCharFrame().match(/Paragraph \d+\./g) ?? [];
+  return { frame, press, lines };
 }
 
 describe("md view", () => {
@@ -124,6 +126,8 @@ const PAGE = [
   "",
   "The end, with [last](last.md).",
 ].join("\n");
+
+const DOC_LONG = Array.from({ length: 80 }, (_, i) => `Paragraph ${i + 1}.\n`).join("\n");
 
 describe("md links", () => {
   test("extractLinks reads inline links and autolinks, never code", () => {
@@ -259,9 +263,33 @@ describe("md keys and history", () => {
   });
 
   test("the legend lists every plugin key and the link keys, quit last, none empty", () => {
-    const l = mdLegend({ links: true, keys: [{ key: "s", desc: "source", run: () => {} }] });
+    const l = mdLegend({ links: true, selected: true, keys: [{ key: "s", desc: "source", run: () => {} }] });
     expect(l.at(-1)?.key).toBe("q/Esc");
     expect(l.map((i) => i.key)).toEqual(expect.arrayContaining(["tab/S-tab", "enter", "s"]));
     for (const i of l) expect(i.desc).not.toBe("");
+  });
+});
+
+describe("md view: ⏎ and unbound Alt keys", () => {
+  test("⏎ follow is listed only once Tab has chosen a link", async () => {
+    const seen: PriorityItem[][] = [];
+    const { press } = await mount(100, 20, { content: PAGE, onLink: () => {}, onLegend: (i) => seen.push(i) });
+    const has = (k: string) => seen.at(-1)?.some((i) => i.key === k);
+    expect(has("tab/S-tab")).toBe(true);
+    expect(has("enter")).toBe(false);
+    await press("tab");
+    expect(has("enter")).toBe(true);
+    expect(mdLegend({ links: true }).some((i) => i.key === "enter")).toBe(false);
+  });
+
+  test("an unbound Alt key does not touch a pending count or a pending g", async () => {
+    const a = await mount(100, 20, { content: DOC_LONG });
+    await a.press("5", "A-j", "j");
+    const five = a.lines();
+    await a.press("g", "g");
+    await a.press("5", "j");
+    expect(a.lines()).toEqual(five);
+    expect(five.length).toBeGreaterThan(0);
+    expect(five[0]).not.toBe("Paragraph 1.");
   });
 });

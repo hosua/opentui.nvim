@@ -1,6 +1,7 @@
 // Wave D: a form as the body of a tab (session-mgr's Settings tab).
 import { describe, expect, test } from "bun:test";
 import { windowKind } from "../src/lib/ui/kinds.ts";
+import type { Effect } from "../src/lib/ui/section_list/model.ts";
 import type { TabsSpec } from "../src/lib/ui/tabs/model.ts";
 import { events, frame, press, theme } from "./helpers/wave_b.ts";
 
@@ -108,8 +109,8 @@ describe("a form tab", () => {
     const first = click();
     expect(first).not.toBeNull();
     w = (first as { state: unknown }).state;
-    expect(events((first as { effects: never[] }).effects)).toEqual([]);
+    expect(events((first as unknown as { effects: Effect[] }).effects)).toEqual([]);
     const second = click();
-    expect(events((second as { effects: never[] }).effects).map((e) => e.row)).toEqual(["mode"]);
+    expect(events((second as unknown as { effects: Effect[] }).effects).map((e) => e.row)).toEqual(["mode"]);
   });
 });

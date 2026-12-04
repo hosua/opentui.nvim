@@ -63,10 +63,22 @@ local function explicit(group)
   return ok and type(h) == "table" and h.link == nil and h.fg ~= nil
 end
 
+local legend_groups = { key = "OpenTUILegendKey", desc = "OpenTUILegendDesc" }
+
+-- Stable default links keep user overrides intact without guessing who set a
+-- concrete foreground. Only the private targets are rewritten on theme changes.
+local function apply_legend(legend)
+  for group, hl in pairs(legend) do
+    local target = group .. "Default"
+    vim.api.nvim_set_hl(0, target, hl)
+    vim.api.nvim_set_hl(0, group, { default = true, link = target })
+  end
+end
+
 --- Pure given an `attr(group, attr) -> integer|nil` reader: tokens from groups.
 --- @param read fun(group: string, attr: string): integer|nil
 --- @param o { background: string, min_contrast: number, is_explicit: (fun(group: string): boolean)|nil }
---- @return { tokens: table<string,string>, transparent: boolean, adjusted: table[] }
+--- @return { tokens: table<string,string>, transparent: boolean, adjusted: table[], legend: table }
 function M.compute(read, o)
   local tokens = {}
   for name, src in pairs(M.SOURCES) do
@@ -111,6 +123,18 @@ function M.compute(read, o)
   tokens.select_fg = tokens.select_fg or text
   tokens.select_bg = tokens.select_bg or color.blend(page, text, 0.15)
 
+  -- Border text is painted by Neovim, not the host. Start from the original theme
+  -- colour: a foreground that fails on the page may already pass on the border.
+  -- A transparent border reveals the editor (Normal), not the float's interior.
+  local bg = read("PopupFooter", "bg") or read("FloatFooter", "bg") or read("PopupBorder", "bg") or read("Normal", "bg")
+  local footer = bg and color.from_int(bg) or page
+  local legend = {}
+  for token, name in pairs(legend_groups) do
+    local source = M.GUARDED[token]
+    local fg, changed = color.guard(tokens[token], footer, text, o.min_contrast)
+    legend[name] = changed and not (o.is_explicit and o.is_explicit(source)) and { fg = fg } or { link = source }
+  end
+
   local adjusted = {}
   for token, group in pairs(M.GUARDED) do
     local before = tokens[token]
@@ -135,7 +159,7 @@ function M.compute(read, o)
   if transparent then
     tokens.bg = nil
   end
-  return { tokens = tokens, transparent = transparent, adjusted = adjusted }
+  return { tokens = tokens, transparent = transparent, adjusted = adjusted, legend = legend }
 end
 
 --- The tokens for the current colour scheme, as the `theme` and `mount` messages carry them.
@@ -149,6 +173,7 @@ function M.resolve()
     min_contrast = cfg.ui.min_contrast,
     is_explicit = explicit,
   })
+  apply_legend(r.legend)
   r.truecolor = vim.o.termguicolors
   return r
 end
@@ -177,8 +202,7 @@ local function notify()
   end
 end
 
---- Call `fn` when the colours change: ColorScheme, `User Base46Reload` (fired by the config
---- when base46 reloads its highlights), and the options that change what a colour means.
+--- Call `fn` on ColorScheme, base46 reloads and the options that change what a colour means.
 --- @param fn fun()
 --- @return fun() unsubscribe
 function M.subscribe(fn)
@@ -187,7 +211,7 @@ function M.subscribe(fn)
   if next(subscribers) == nil then
     local g = vim.api.nvim_create_augroup(GROUP, { clear = true })
     vim.api.nvim_create_autocmd({ "ColorScheme" }, { group = g, callback = notify })
-    vim.api.nvim_create_autocmd("User", { group = g, pattern = "Base46Reload", callback = notify })
+    vim.api.nvim_create_autocmd("User", { group = g, pattern = { "Base46Reload", "NvThemeReload" }, callback = notify })
     vim.api.nvim_create_autocmd(
       "OptionSet",
       { group = g, pattern = { "termguicolors", "background" }, callback = notify }

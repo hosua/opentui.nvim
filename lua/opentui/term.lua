@@ -1,6 +1,7 @@
 --- The binary's UI commands in a floating terminal. The float, its geometry and the key
 --- legend all come from popup.nvim; this only starts the job in the float's buffer.
 local M = {}
+local legend_hl = { key_hl = "OpenTUILegendKey", desc_hl = "OpenTUILegendDesc" }
 
 --- popup.nvim from e078ff7 on has `legend.footer`; older copies crash the legend code.
 M.MIN_POPUP = "e078ff7"
@@ -84,7 +85,7 @@ function M.trim(entries, width, drop)
       end
     end
   end
-  local chunks = hint_mod.chunks(hints, width, { key_hl = "PopupKey", action_hl = "PopupFooter" })
+  local chunks = hint_mod.chunks(hints, width, { key_hl = legend_hl.key_hl, action_hl = legend_hl.desc_hl })
   local used = 0
   for _, c in ipairs(chunks) do
     used = used + vim.fn.strdisplaywidth(c[1])
@@ -143,7 +144,7 @@ function M.open(opts)
   local function rect()
     local r = geometry.fractional(geometry.env(), opts.width or cfg.float.width, opts.height or cfg.float.height)
     if entries then
-      local _, legend_w = legend.footer(entries)
+      local _, legend_w = legend.footer(entries, legend_hl)
       if r.width < legend_w + 2 then
         r.width = math.min(legend_w + 2, vim.o.columns - 2)
         r.col = math.max(0, math.floor((vim.o.columns - r.width - 2) / 2))
@@ -152,6 +153,13 @@ function M.open(opts)
     return r
   end
   local r0 = rect()
+  -- Hosted lists already resolve and subscribe when they mount. Standalone commands
+  -- (including apps that publish their first legend later) have no host session.
+  local standalone = not (opts.env and opts.env.OPENTUI_NVIM_SESSION)
+  local theme = require "opentui.theme"
+  if standalone then
+    theme.resolve()
+  end
   local chunks = entries and M.trim(entries, r0.width, drop) or nil
   local f = float.open {
     rect = r0,
@@ -171,6 +179,7 @@ function M.open(opts)
     float.configure(f, r, title, entries and M.trim(entries, r.width, drop) or nil, { footer_pos = "center" })
   end
   local legend_file = vim.fn.tempname()
+  local unsubscribe
   local feed = require "opentui.legend_feed"
   local stop_feed = feed.watch(legend_file, function(published)
     entries = published
@@ -181,6 +190,9 @@ function M.open(opts)
     term = true,
     on_exit = function(_, code)
       vim.schedule(function()
+        if unsubscribe then
+          unsubscribe()
+        end
         stop_feed()
         vim.fn.delete(legend_file)
         -- What the process printed last, before the window and its buffer go: shown when it died.
@@ -208,6 +220,9 @@ function M.open(opts)
       vim.log.levels.ERROR
     )
     return nil
+  end
+  if standalone then
+    unsubscribe = theme.subscribe(theme.resolve)
   end
   float.on_resize(f, refresh)
   vim.cmd "startinsert"

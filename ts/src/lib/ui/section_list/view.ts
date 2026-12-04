@@ -4,7 +4,7 @@
 import { score } from "../../fuzzy.ts";
 import { balance, GUTTER, MIN_DESC, ncols, type Size, scrollTop } from "../../layout.ts";
 import { clip, fit, pad, type Row, rowText, type Seg, width } from "../../rows.ts";
-import { DEFAULT_THEME, mix, type Theme, tokenColor } from "../../theme.ts";
+import { contrast, DEFAULT_THEME, mix, type Theme, tokenColor } from "../../theme.ts";
 import { bandRow } from "../common.ts";
 import { wrapIntro } from "./intro.ts";
 import { type Grp, type IntroSeg, isOpen, type ListState, type RowSpec, rowsOf, type Sect, type Stop, sectionsOf } from "./model.ts";
@@ -36,6 +36,21 @@ interface Block {
 }
 
 const MEANING = ["danger", "warn", "ok", "info"];
+
+/**
+ * The quiet band behind a selected section or group: the page moved toward the selection colour as
+ * far as every text colour still reads on it (the guard's ratio). A theme where no step is quiet
+ * enough gets no scope band, and the cursor row alone.
+ */
+export function scopeBg(t: Theme): string | undefined {
+  const k = t.tokens;
+  const texts = [k.label, k.desc, k.key, k.mode, k.section];
+  for (const step of [0.5, 0.4, 0.3, 0.2, 0.12]) {
+    const bg = mix(k.bg, k.select_bg, step);
+    if (texts.every((c) => contrast(c, bg) >= t.minContrast)) return bg;
+  }
+  return undefined;
+}
 const same = (a: Stop | undefined, b: Stop) => a !== undefined && a.section === b.section && a.row === b.row && a.group === b.group;
 const bgOf = (t: Theme) => (t.transparent ? undefined : t.tokens.bg);
 
@@ -330,14 +345,14 @@ export function render(st: ListState, size: Size, theme: Theme): View {
   const cur = st.cursor;
   // (only in the inline style and in sections that have groups: a plain list keeps one band)
   const grouped = secs.some((x) => x.id === cur.section && x.groups !== undefined);
-  const scopeBg = cur.row === undefined && (inline || grouped) ? mix(theme.tokens.bg, theme.tokens.select_bg, 0.5) : undefined;
+  const scopeBgColor = cur.row === undefined && (inline || grouped) ? scopeBg(theme) : undefined;
   const scoped = (line: Line): boolean =>
-    scopeBg !== undefined && line.sec === cur.section && (cur.group === undefined || (line.grp === cur.group && line.row.length > 0));
+    scopeBgColor !== undefined && line.sec === cur.section && (cur.group === undefined || (line.grp === cur.group && line.row.length > 0));
   const band = (line: Line, w: number): Row => {
     const selected = same(cur, line.stop ?? { section: "\u0000" }) && line.stop !== undefined;
     const row = inline ? fit(line.row, w - edge) : line.row;
     const out = bandRow(row, selected, w, theme);
-    return !selected && scoped(line) ? out.map((x) => ({ ...x, bg: scopeBg })) : out;
+    return !selected && scoped(line) ? out.map((x) => ({ ...x, bg: scopeBgColor })) : out;
   };
 
   const rightW = inline ? colW : size.w - colW - GUTTER;

@@ -160,3 +160,35 @@ describe("legend drift on a grouped, inline list", () => {
     expect(bindings(sp, false).binds.find((b) => b.label === "enter")?.desc).toBe("jump");
   });
 });
+
+import { contrast, makeTheme } from "../src/lib/theme.ts";
+import { scopeBg } from "../src/lib/ui/section_list/view.ts";
+
+describe("the scope band stays readable", () => {
+  test("every text token reads on it at the guard's ratio, on a theme where select_bg is loud", () => {
+    const loud = makeTheme({ ...theme.tokens, bg: "#191828", select_bg: "#62816e", select_fg: "#000000" });
+    const bg = scopeBg(loud);
+    for (const c of [loud.tokens.label, loud.tokens.desc, loud.tokens.key, loud.tokens.mode, loud.tokens.section]) {
+      if (bg) expect(contrast(c, bg)).toBeGreaterThanOrEqual(loud.minContrast);
+    }
+  });
+
+  test("a theme with no quiet step gets no band at all", () => {
+    const stark = makeTheme({
+      ...theme.tokens,
+      bg: "#000000",
+      label: "#777777",
+      desc: "#777777",
+      key: "#777777",
+      mode: "#777777",
+      section: "#777777",
+      dim: "#777777",
+      select_bg: "#ffffff",
+    });
+    expect(scopeBg(stark)).toBeUndefined();
+  });
+
+  test("the pinned theme gets one", () => {
+    expect(scopeBg(theme)).toBeDefined();
+  });
+});

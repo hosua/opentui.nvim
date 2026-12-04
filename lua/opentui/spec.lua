@@ -277,7 +277,10 @@ local function normalize_seg(seg, path)
   if hl ~= nil then
     expect_string(hl, path .. (named and ".hl" or "[2]"))
     if not vim.tbl_contains(M.ROW_HL, hl) then
-      fail(path .. (named and ".hl" or "[2]"), ("unknown token %q (use one of %s)"):format(hl, table.concat(M.ROW_HL, ", ")))
+      fail(
+        path .. (named and ".hl" or "[2]"),
+        ("unknown token %q (use one of %s)"):format(hl, table.concat(M.ROW_HL, ", "))
+      )
     end
   end
   optional_bool(sep, path .. (named and ".sep" or "[3]"))

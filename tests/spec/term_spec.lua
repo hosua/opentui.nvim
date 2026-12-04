@@ -66,6 +66,55 @@ describe("term", function()
     eq(0, out.code)
   end)
 
+  it("set_title swaps the title group between normal and danger without touching the rest", function()
+    local build = require "opentui.build"
+    local real = build.bin
+    build.bin = function()
+      return "sleep"
+    end
+    local _, ctl = term.open { args = { "5" }, title = "Diff" }
+    build.bin = real
+    ok(ctl, "a float")
+    local function wh()
+      return vim.wo[ctl.float.win].winhighlight
+    end
+    ok(wh():find("FloatTitle:OpenTUITitle", 1, true) and not wh():find("OpenTUITitleDanger", 1, true), wh())
+    local before = wh():gsub("FloatTitle:%w+", "")
+    ctl.set_title("Discard?", true)
+    ok(wh():find("FloatTitle:OpenTUITitleDanger", 1, true), wh())
+    eq(before, (wh():gsub("FloatTitle:%w+", "")))
+    ok(vim.api.nvim_win_get_config(ctl.float.win).title[1][1]:find("Discard?", 1, true))
+    -- nil keeps the colour, false clears it, the title text is kept when nil
+    ctl.set_title("Still", nil)
+    ok(wh():find("OpenTUITitleDanger", 1, true), wh())
+    ctl.set_title(nil, false)
+    ok(not wh():find("OpenTUITitleDanger", 1, true), wh())
+    ok(vim.api.nvim_win_get_config(ctl.float.win).title[1][1]:find("Still", 1, true))
+    ctl.stop()
+    -- the job's exit closes the float and drops its theme subscription
+    vim.wait(3000, function()
+      return not require("popup.float").is_open(ctl.float)
+    end)
+  end)
+
+  it("a window opened as danger starts with the danger title", function()
+    local build = require "opentui.build"
+    local real = build.bin
+    build.bin = function()
+      return "sleep"
+    end
+    local _, ctl = term.open { args = { "5" }, title = "Delete", danger = true }
+    build.bin = real
+    ok(vim.wo[ctl.float.win].winhighlight:find("FloatTitle:OpenTUITitleDanger", 1, true))
+    ctl.set_title(nil, false)
+    ok(not vim.wo[ctl.float.win].winhighlight:find("OpenTUITitleDanger", 1, true))
+    ctl.stop()
+    -- the job's exit closes the float and drops its theme subscription
+    vim.wait(3000, function()
+      return not require("popup.float").is_open(ctl.float)
+    end)
+  end)
+
   local function text(chunks)
     local t = {}
     for _, c in ipairs(chunks) do

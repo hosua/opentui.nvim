@@ -18,6 +18,7 @@ M.table = {
   table = true,
   tree = true,
   tabs = true,
+  form_tab = true, -- a tab whose spec has `fields`: a form as a tab body (on_change, on_submit)
   preview = true,
   confirm = true,
   input = true,
@@ -33,12 +34,30 @@ M.table = {
   search = true, -- `/`, `n`, `N`
   start = true, -- list: the row the cursor begins on
   esc = true, -- esc = "close"
+  groups = true, -- section.groups: titled runs of rows inside a section (stops, folds, one block)
+  subtitle = true, -- section.subtitle: `▾ Title (N)  ·  subtitle` with section_style = "inline"
+  section_style = true, -- "inline": keymap-helper's headers, blocks and spacing
+  intro_title = true,
+  intro_collapsed = true,
+  intro_segs = true, -- styled intro lines that wrap at their separators
+  row_columns = true, -- mode padded, one shared key column capped at lhs_max
+  label_min = true, -- columns = "auto" keeps this much of a label before falling to one column
+  max_width = true, -- the window is sized to its content up to this many cells per column
+  close_restores_focus = true, -- h:close() returns the cursor to the window the list was opened from, at once
+  select_desc = true, -- list, table, tree: the word for ⏎ in the legend; no `⏎ select` when there is no on_select
   modal = true,
   size = true, -- width and height
   renderer = true, -- "auto" | "opentui" | "popup"
   preview_pane = true, -- preview = { position, size, on_preview } on a list, table or tree
   on_expand = true, -- tree: lazy nodes
   sort = true, -- table: `s`
+  table_fill = true, -- table: a column with fill = true takes the width the others leave
+  preview_title = true, -- the pane is titled with the row's label, not its id
+  preview_yields = true, -- the pane gives way when the list would shrink below its content (56 cells at most)
+  search_reveal = true, -- / n N jump into folded sections and open them
+  legend_select_desc = true, -- no `⏎ select` in the legend where ⏎ does nothing
+  confirm_key_case = true, -- ui.confirm rows show Y/N as written
+  danger_hue = true, -- the contrast guard keeps a danger title red; dim and disabled rows reach 4.5:1
 
   -- keys = { { key, desc, action, … } }
   key_priority = true,
@@ -57,6 +76,8 @@ M.table = {
   form_toggle = true,
 
   -- messages
+  toast_top_right = true, -- ui.toast position "top_right"
+  toast_stack = true, -- toasts in a corner stack instead of overlapping
   toast_on_close = true,
   notice_wait = true,
   notice_on_close = true,
@@ -65,6 +86,7 @@ M.table = {
   app_handlers = true,
   app_emit = true, -- h:emit(name, payload)
   app_resize = true, -- the app may ask for a size
+  app_danger_title = true, -- h:set_title(text, { danger = true }), and an app's setTitle(text, { danger })
   app_log = true, -- the app's log lines and :OpenTUI log
 
   -- the handle

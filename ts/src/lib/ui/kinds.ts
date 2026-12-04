@@ -1,5 +1,6 @@
 // Which Kind draws a spec: the body for its `kind`, with a preview pane when it asks for one, and
 // always the busy line around the whole window.
+import { formKind } from "./form/kind.ts";
 import type { AnyKind } from "./kind.ts";
 import { withPreview } from "./preview/with_preview.ts";
 import { listKind } from "./section_list/kind.ts";
@@ -17,8 +18,17 @@ export function kindFor(spec: { kind: string; preview?: unknown }): AnyKind {
   const key = `${spec.kind}${spec.preview ? "+preview" : ""}`;
   let k = cache.get(key);
   if (!k) {
-    const base: AnyKind = spec.kind === "list" ? listKind : spec.kind === "table" ? tableKind : spec.kind === "tree" ? treeKind : tabsKind;
-    k = spec.preview && spec.kind !== "tabs" ? withPreview(base) : base;
+    const base: AnyKind =
+      spec.kind === "list"
+        ? listKind
+        : spec.kind === "table"
+          ? tableKind
+          : spec.kind === "tree"
+            ? treeKind
+            : spec.kind === "form"
+              ? formKind
+              : tabsKind;
+    k = spec.preview && spec.kind !== "tabs" && spec.kind !== "form" ? withPreview(base) : base;
     cache.set(key, k);
   }
   return k;

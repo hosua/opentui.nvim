@@ -75,6 +75,31 @@ require("opentui.ui").list({spec})                    returns a handle
         Without the binary, or with renderer = "popup", the same spec opens
         through popup.list_menu.
 
+                                                      *opentui-ui-layout*
+A list laid out like a keymap table
+
+        - sections[].groups = { { id, title, rows } } instead of rows: titled
+          runs; a title is a cursor stop and a J/K stop, <CR> on it folds the
+          section. h:set_rows({section_id}, {groups}) replaces them.
+        - sections[].subtitle and section_style = "inline": `▾ Title (N)  ·
+          subtitle`, blank lines between blocks, cells clipped one cell short.
+        - intro_title, intro_collapsed; intro lines are strings or
+          { segs = { { text, token, sep } }, hang = n }: wrapped at the
+          separators, continuation lines hang under the label.
+        - row_columns = { mode = 5, lhs_max = 22 }: modes padded, one key
+          column for every open section. label_min, max_width.
+        - select_desc: the word for <CR> in the legend (list, table, tree);
+          without on_select the legend omits <CR>.
+        - table column fill = true takes the remaining width.
+        - a tab with `fields` is a form: on_change(id, value, ctx),
+          on_submit(values, ctx).
+        - ui.toast position "top_right"; toasts in a corner stack.
+        - ui.app: h:set_title({text}, { danger = true }).
+        - h:close() returns the cursor to the window the list came from.
+        ui.features names each of these (groups, subtitle, section_style,
+        intro_segs, row_columns, form_tab, select_desc, toast_top_right,
+        toast_stack, app_danger_title, close_restores_focus, ...).
+
                                                       *opentui-ui-confirm*
 require("opentui.ui").confirm({spec})                 returns a handle
 require("opentui.ui").confirm.sync({spec})            blocks, returns the key

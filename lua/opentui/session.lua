@@ -248,8 +248,10 @@ end
 --- The app (or any window) changed its title.
 function Session:on_title(p)
   self.norm.title = p.text
+  -- `danger` absent means the normal title: an app that stops warning just sets a plain title
+  self.norm.danger = p.danger == true
   if self.term and self.term.set_title then
-    self.term.set_title(p.text)
+    self.term.set_title(p.text, self.norm.danger)
   end
 end
 
@@ -319,6 +321,29 @@ function Session:is_open()
   return self.state ~= "closed"
 end
 
+--- Is the cursor in this window's float?
+function Session:in_float()
+  local f = self.term and self.term.float
+  return f ~= nil and f.win ~= nil and vim.api.nvim_win_is_valid(f.win) and vim.api.nvim_get_current_win() == f.win
+end
+
+--- Put the cursor back in the window that was current when the list opened, if it still exists and
+--- the cursor is still in the float: a plugin that closes the list with `ctx.handle:close("select")`
+--- can open a file in the very next line. The float is hidden at once; the process exits behind it.
+function Session:restore_focus()
+  local origin = self.origin
+  if not (origin and vim.api.nvim_win_is_valid(origin)) then
+    return
+  end
+  if self:in_float() then
+    pcall(vim.api.nvim_set_current_win, origin)
+  end
+  local f = self.term and self.term.float
+  if f and f.win and vim.api.nvim_win_is_valid(f.win) and vim.api.nvim_get_current_win() ~= f.win then
+    pcall(vim.api.nvim_win_set_config, f.win, { hide = true })
+  end
+end
+
 --- Ask the TUI to exit; stop the job if it does not.
 --- @param reason string|nil "quit" (default), "select", "replaced" or "error"
 function Session:close(reason)
@@ -329,6 +354,7 @@ function Session:close(reason)
   self.close_reason = self.close_reason or reason
   local polite = self.state == "mounted" and self.chan ~= nil
   self.state = "closing"
+  self:restore_focus()
   if polite then
     self:send("close", { reason = reason })
   end
@@ -372,8 +398,16 @@ function Session:teardown(reason, tail, code)
     self.unsubscribe()
     self.unsubscribe = nil
   end
+  local had_focus = self:in_float()
   if self.term and self.term.close_float then
     self.term.close_float()
+  end
+  if had_focus then
+    -- whichever window Neovim lands on after the float, the cursor goes back to where the list was opened
+    local origin = self.origin
+    if origin and vim.api.nvim_win_is_valid(origin) and vim.api.nvim_get_current_win() ~= origin then
+      pcall(vim.api.nvim_set_current_win, origin)
+    end
   end
   sessions[self.id] = nil
   dialog.cancel(self)
@@ -432,6 +466,8 @@ function M.new(norm, o)
     end
   end
   sessions[id] = session
+  -- where the cursor goes back to when the window closes
+  session.origin = vim.api.nvim_get_current_win()
   session.unsubscribe = require("opentui.theme").subscribe(function()
     if session.chan and session.state == "mounted" then
       session:send("theme", session.theme_message())

@@ -11,7 +11,7 @@ import type { Effect } from "../section_list/model.ts";
 export interface TabSpec {
   id: string;
   title: string;
-  spec: { kind: "list" | "table" | "tree"; preview?: unknown };
+  spec: { kind: "list" | "table" | "tree" | "form"; preview?: unknown };
 }
 export interface TabsSpec {
   kind: "tabs";

@@ -35,8 +35,14 @@ function M.rig()
       set_legend = function(items, drop)
         rec.legends[#rec.legends + 1] = { items = items, drop = drop }
       end,
-      set_title = function(t)
-        rec.titles[#rec.titles + 1] = t
+      set_title = function(t, danger)
+        if t ~= nil then
+          rec.titles[#rec.titles + 1] = t
+        end
+        -- the danger flag as the host last heard it (nil = never set)
+        if danger ~= nil then
+          rec.title_danger = danger
+        end
       end,
       resize = function(w, h)
         rec.resizes[#rec.resizes + 1] = { w, h }

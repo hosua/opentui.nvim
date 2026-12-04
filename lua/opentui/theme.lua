@@ -56,6 +56,8 @@ M.GUARDED = {
   change = "Changed",
   hunk = "DiffText",
   title = "PopupTitle",
+  -- dim and disabled rows: NonText is a theme group (catppuccin: 1.5:1 on the page)
+  dim = "NonText",
 }
 
 --- Guarded tokens judged against another token than the page.
@@ -106,7 +108,7 @@ local legend_groups = {
 
 --- Diff tokens are read from groups every theme sets (Added, DiffText, ...), so a theme setting them is
 --- not a user overriding opentui: they are guarded like any other colour.
-M.THEME_OWNED = { add = true, remove = true, change = true, hunk = true }
+M.THEME_OWNED = { add = true, remove = true, change = true, hunk = true, dim = true }
 
 -- Stable default links keep user overrides intact without guessing who set a
 -- concrete foreground. Only the private targets are rewritten on theme changes.
@@ -180,7 +182,9 @@ function M.compute(read, o)
     local source = M.GUARDED[token]
     -- the title sits on the top border row, which may have its own background
     local on = (token == "title" or token == "danger") and title_bg and color.from_int(title_bg) or footer
-    local fg, changed = color.guard(tokens[token], on, text, o.min_contrast)
+    -- the danger title keeps its hue (a red stays red); the others blend toward the text colour
+    local guard = token == "danger" and color.guard_hue or color.guard
+    local fg, changed = guard(tokens[token], on, text, o.min_contrast)
     legend[name] = changed and not (o.is_explicit and o.is_explicit(source)) and { fg = fg } or { link = source }
   end
 
@@ -190,7 +194,8 @@ function M.compute(read, o)
     local skip = o.is_explicit and not M.THEME_OWNED[token] and o.is_explicit(group)
     if not skip then
       local on = M.GUARDED_ON[token] and tokens[M.GUARDED_ON[token]] or page
-      local after, changed = color.guard(before, on, text, o.min_contrast)
+      local guard = token == "danger" and color.guard_hue or color.guard
+      local after, changed = guard(before, on, text, o.min_contrast)
       if changed then
         tokens[token] = after
         adjusted[#adjusted + 1] = {

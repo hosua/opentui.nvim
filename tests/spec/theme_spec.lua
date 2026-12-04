@@ -37,7 +37,8 @@ describe("theme.compute", function()
     eq("#7aa2f7", by_token(r, "border"))
     eq("#2f3549", by_token(r, "select_bg"))
     eq("#ffffff", by_token(r, "select_fg"))
-    eq("#565f89", by_token(r, "dim"))
+    -- NonText is 3:1 on the page: raised to 4.5:1 like every guarded token, same hue family
+    ok(color.contrast(by_token(r, "dim"), "#1a1b26") >= 4.5, by_token(r, "dim"))
     eq("#e0af68", by_token(r, "title"))
     eq("#e0af68", by_token(r, "section"))
     eq("#ff9e64", by_token(r, "mode"))
@@ -83,8 +84,13 @@ describe("theme.compute", function()
     local r = theme.compute(reader(DARK), { background = "dark", min_contrast = 4.5 })
     ok(color.contrast(r.tokens.desc, r.tokens.bg) >= 4.5, r.tokens.desc)
     ok(r.tokens.desc ~= "#3b4261")
-    eq(1, #r.adjusted)
-    eq("desc", r.adjusted[1].token)
+    -- desc (Comment) and dim (NonText) are both below the ratio in this fixture
+    eq(
+      { "desc", "dim" },
+      vim.tbl_map(function(a)
+        return a.token
+      end, r.adjusted)
+    )
     eq("#3b4261", r.adjusted[1].from)
     ok(r.adjusted[1].before < 4.5 and r.adjusted[1].after >= 4.5)
   end)
@@ -120,7 +126,13 @@ describe("theme.compute", function()
       end,
     })
     eq("#3b4261", r.tokens.desc)
-    eq(0, #r.adjusted)
+    -- only dim (NonText, a theme group) is still adjusted
+    eq(
+      { "dim" },
+      vim.tbl_map(function(a)
+        return a.token
+      end, r.adjusted)
+    )
   end)
 
   it("min_contrast = 0 turns the guard off", function()
@@ -384,5 +396,52 @@ describe("theme.subscribe", function()
     ok(#vim.api.nvim_get_autocmds { group = "OpenTUITheme" } >= 3)
     b()
     eq(0, theme.subscriber_count())
+  end)
+end)
+
+describe("theme guard: danger keeps its hue, dim is guarded", function()
+  local function groups(extra)
+    local g = {
+      PopupNormal = { fg = 0xc0caf5, bg = 0x1a1b26 },
+      PopupFooter = { bg = 0x1a1b26 },
+    }
+    for k, v in pairs(extra) do
+      g[k] = v
+    end
+    return g
+  end
+  local function run(g)
+    return theme.compute(function(group, attr)
+      return g[group] and g[group][attr]
+    end, {
+      background = "dark",
+      min_contrast = 4.5,
+      is_explicit = function()
+        return false
+      end,
+    })
+  end
+  local function is_reddish(hex)
+    local r, g, b = color.parse(hex)
+    return r > g * 1.4 and r > b * 1.4
+  end
+
+  it("a dark red danger title is lightened, not turned pink", function()
+    local r = run(groups { DiagnosticError = { fg = 0x7a1f2b } })
+    local d = r.legend.OpenTUITitleDanger
+    ok(d and d.fg, vim.inspect(d))
+    ok(color.contrast(d.fg, "#1a1b26") >= 4.5, d.fg)
+    ok(is_reddish(d.fg), d.fg)
+    ok(is_reddish(r.tokens.danger), r.tokens.danger)
+  end)
+
+  it("the dim token (NonText) is raised to the ratio on the page", function()
+    local r = run(groups { NonText = { fg = 0x3b4261 } })
+    ok(color.contrast(r.tokens.dim, "#1a1b26") >= 4.5, r.tokens.dim)
+  end)
+
+  it("a dim colour that already reads is left alone", function()
+    local r = run(groups { NonText = { fg = 0x9aa5ce } })
+    eq("#9aa5ce", r.tokens.dim)
   end)
 end)

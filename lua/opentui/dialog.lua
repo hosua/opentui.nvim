@@ -422,6 +422,8 @@ local function coerce(f, value)
   return true, value
 end
 
+M.coerce = coerce
+
 --- The values a submit carries, checked against the fields: every field present, each of its type.
 --- @param norm table
 --- @param values table

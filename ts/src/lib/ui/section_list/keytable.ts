@@ -46,6 +46,8 @@ export interface Bind {
   /** Key name (as keys.ts names them, `za` for the two-key chords) -> internal action. */
   keys: Record<string, string>;
   danger?: boolean;
+  /** Bound but not listed: the key works (⏎ folds a header) and the legend leaves it out. */
+  hidden?: boolean;
 }
 
 export interface Bindings {
@@ -67,7 +69,19 @@ const labelOf = (nvimKey: string): string => {
 };
 
 /** What the keys do right now. `hasQuery` adds the keys that only matter after a search. */
-export function bindings(spec: { multi?: boolean; search?: boolean; esc?: "close"; keys?: KeySpec[] }, hasQuery: boolean): Bindings {
+export function bindings(
+  spec: {
+    multi?: boolean;
+    search?: boolean;
+    esc?: "close";
+    keys?: KeySpec[];
+    /** What ⏎ on a row does, in the legend (`load`); default `select`. */
+    select_desc?: string;
+    /** False when Lua has no `on_select`: ⏎ on a row does nothing, so the legend does not list it. */
+    has_on_select?: boolean;
+  },
+  hasQuery: boolean,
+): Bindings {
   const binds: Bind[] = [
     { label: "j/k", desc: "move", priority: 2, keys: { j: "nav", k: "nav", down: "nav", up: "nav" } },
     {
@@ -83,8 +97,12 @@ export function bindings(spec: { multi?: boolean; search?: boolean; esc?: "close
         "S-up": "header-prev",
       },
     },
-    { label: "enter", desc: "select", priority: 1, keys: { return: "nav" } },
   ];
+  // ⏎ folds a header and selects a row. With no on_select (and no description of its own) the row
+  // half does nothing, and a key that does nothing is not in the legend (rule 07).
+  if (spec.has_on_select !== false || spec.select_desc)
+    binds.push({ label: "enter", desc: spec.select_desc ?? "select", priority: 1, keys: { return: "nav" } });
+  else binds.push({ label: "", desc: "", priority: 0, keys: { return: "nav" }, hidden: true });
   if (spec.multi) binds.push({ label: "space", desc: "mark", priority: 1, keys: { space: "mark" } });
   if (spec.search) binds.push({ label: "/", desc: "search", priority: 2, keys: { "/": "nav" } });
   if (spec.search && hasQuery) {
@@ -113,7 +131,8 @@ export function bindings(spec: { multi?: boolean; search?: boolean; esc?: "close
 }
 
 /** The legend of the normal mode, one entry per bind, `q close` last. */
-export const legendOf = (b: Bindings): PriorityItem[] => b.binds.map((x) => ({ key: x.label, desc: x.desc, priority: x.priority }));
+export const legendOf = (b: Bindings): PriorityItem[] =>
+  b.binds.filter((x) => !x.hidden).map((x) => ({ key: x.label, desc: x.desc, priority: x.priority }));
 
 /** The legend while the `/` prompt is open. */
 export const SEARCH_LEGEND: PriorityItem[] = [

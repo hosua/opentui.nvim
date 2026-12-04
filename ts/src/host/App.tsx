@@ -3,7 +3,7 @@
 // and turns the other messages into what the app sees: `emit` into events, `focus` into
 // `useApp().focused`, `patch` of `busy` into `useApp().busy`, `theme` into new tokens.
 import { useTerminalDimensions } from "@opentui/react";
-import { Component, createElement, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { Component, createElement, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type AppContextValue, type AppMain, AppProvider, makeBus, useRpcHelpers } from "../lib/app.tsx";
 import { type PatchPayload, PROTOCOL } from "../lib/protocol.ts";
 import type { Rpc } from "../lib/rpc.ts";
@@ -62,7 +62,12 @@ export function AppHost(p: AppHostProps) {
   const size = useMemo(() => ({ w, h }), [w, h]);
   const rpc = p.rpc;
   const [args, setArgs] = useState<Record<string, unknown> | null>(p.args ?? null);
-  const [title, setTitle] = useState(p.title ?? "");
+  const [title, setTitleText] = useState(p.title ?? "");
+  const [titleDanger, setTitleDanger] = useState(false);
+  const setTitle = useCallback((text: string, danger = false) => {
+    setTitleText(text);
+    setTitleDanger(danger);
+  }, []);
   const [theme, setTheme] = useState<Theme>(p.theme ?? DEFAULT_THEME);
   const [focused, setFocused] = useState(true);
   const [busy, setBusy] = useState<string | undefined>(undefined);
@@ -89,7 +94,8 @@ export function AppHost(p: AppHostProps) {
       rpc.on("patch", (m) => {
         for (const op of (m as unknown as PatchPayload).ops) {
           if (op.path === "busy") setBusy(typeof op.value === "string" && op.value !== "" ? op.value : undefined);
-          else if (op.path === "title" && typeof op.value === "string") setTitle(op.value);
+          else if (op.path === "title" && typeof op.value === "string") setTitleText(op.value);
+          else if (op.path === "danger") setTitleDanger(op.value === true);
         }
       }),
       rpc.on("close", (m) => exit.current(String(m.reason ?? "close"))),
@@ -99,7 +105,7 @@ export function AppHost(p: AppHostProps) {
     return () => {
       for (const f of off) f();
     };
-  }, [rpc, bus]);
+  }, [rpc, bus, setTitle]);
 
   // `ready` goes after the first frame, so the app's own effects (its event subscriptions) are in
   // place before Lua sends the events it queued.
@@ -113,8 +119,8 @@ export function AppHost(p: AppHostProps) {
 
   const helpers = useRpcHelpers(rpc, setTitle, close);
   const ctx: AppContextValue = useMemo(
-    () => ({ args: args ?? {}, rpc, theme, size, focused, title, busy, bus, ...helpers }),
-    [args, rpc, theme, size, focused, title, busy, bus, helpers],
+    () => ({ args: args ?? {}, rpc, theme, size, focused, title, titleDanger, busy, bus, ...helpers }),
+    [args, rpc, theme, size, focused, title, titleDanger, busy, bus, helpers],
   );
   if (!args) return <box />;
   return (

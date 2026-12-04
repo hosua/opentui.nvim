@@ -28,9 +28,11 @@ local function wait(what, cond, ms)
 end
 
 local function screen(h, text)
-  wait("`" .. text .. "` on screen", function()
+  if not vim.wait(15000, function()
     return term_text(h):find(text, 1, true)
-  end)
+  end, 20) then
+    error(("timed out waiting for `%s` on screen:\n%s"):format(text, term_text(h)), 2)
+  end
 end
 
 local function with_app(spec, fn)
@@ -67,15 +69,21 @@ describe("ui.app with the real binary", function()
     local saved_log = log.file
     log.file = tmpdir() .. "/opentui.log"
     local said = {}
-    local spec = demo.app_spec { say = function(m) said[#said + 1] = m end }
+    local spec = demo.app_spec {
+      say = function(m)
+        said[#said + 1] = m
+      end,
+    }
     local job = with_app(spec, function(h)
       screen(h, "Hello from Lua")
       screen(h, '"greeting":"Hello from Lua"')
       eq("Hello app", h.norm.title)
       -- c: call greet -> Lua answers, then pings the app
       send(h, "c")
-      screen(h, '{"hello":"from Lua","n":1}')
-      screen(h, '{"n":1}')
+      -- a Lua table has no key order, so the reply is matched by its parts
+      screen(h, "reply: {")
+      screen(h, '"hello":"from Lua"')
+      screen(h, 'heard: {"n":1}')
       eq({ "greet #1 from app" }, said)
       -- x: an unknown handler is refused, the app shows the reason
       send(h, "x")
@@ -123,7 +131,13 @@ describe("ui.app with the real binary", function()
     local path = dir .. "/broken.tsx"
     vim.fn.writefile({ "export default 42" }, path)
     local closed
-    local h = ui.app { id = "broken", entry = path, on_close = function(r) closed = r end }
+    local h = ui.app {
+      id = "broken",
+      entry = path,
+      on_close = function(r)
+        closed = r
+      end,
+    }
     wait("the window to close", function()
       return closed ~= nil
     end)

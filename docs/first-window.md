@@ -13,7 +13,7 @@ Both open in a `popup.nvim` float with the title in the top border and the key l
 local ui = require("opentui.ui")
 
 local function branch_rows()
-  local names = vim.fn.systemlist("git branch --format=%(refname:short)")
+  local names = vim.fn.systemlist({ "git", "branch", "--format=%(refname:short)" })
   return vim.tbl_map(function(name)
     return { id = name, label = name }
   end, names)
@@ -51,6 +51,7 @@ h:idle()
 Ask before you rely on a field a newer copy has:
 
 ```lua
+local ui = require("opentui.ui")
 local spec = { id = "my.pick", title = "Pick", sections = { { id = "a", title = "A", rows = { { id = "x", label = "x" } } } } }
 if ui.features.esc then spec.esc = "close" end      -- transient picker: Esc closes
 ui.list(spec)

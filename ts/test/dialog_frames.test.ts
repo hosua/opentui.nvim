@@ -91,6 +91,13 @@ describe("input frames", () => {
   });
 });
 
+describe("too small", () => {
+  test("a dialog asks for room below its own minimum, which is smaller than a list's", async () => {
+    expect(await frame(input, [18, 6])).toContain("need 20x3");
+    expect(await frame(confirm, [30, 4])).not.toContain("too small");
+  });
+});
+
 describe("form frames", () => {
   test("normal: one row per field, the cursor on the first", async () => {
     expect(await frame(form, [44, 8])).toMatchSnapshot();

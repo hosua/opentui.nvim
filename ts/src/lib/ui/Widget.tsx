@@ -46,7 +46,11 @@ export function Widget({ spec, size, onEffect, onLegend, apiRef, active = true, 
   useEffect(() => {
     for (const e of effectsRef.current.splice(0)) onEffect(e);
   });
+  // The kind was built for this size; only a change (a resize) is told to it.
+  const sized = useRef({ w: size.w, h: size.h });
   useEffect(() => {
+    if (sized.current.w === size.w && sized.current.h === size.h) return;
+    sized.current = { w: size.w, h: size.h };
     dispatch({ type: "size", size: { w: size.w, h: size.h } });
   }, [size.w, size.h]);
   useEffect(() => {

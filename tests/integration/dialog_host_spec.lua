@@ -35,6 +35,21 @@ local function footer(h)
   return vim.inspect(vim.api.nvim_win_get_config(h.session.term.float.win).footer)
 end
 
+--- Ask every open window to close (the host exits by itself, as it does for a user), and only then
+--- stop what is left. Stopping a host in the middle of a frame can leave Neovim's terminal channel
+--- spinning in its event loop (seen with the table/tree/tabs host), so a test ends a window the way
+--- a user does.
+local function close_politely()
+  for _, w in pairs(ui.open_lists) do
+    if w:is_open() then
+      pcall(w.close, w)
+    end
+  end
+  vim.wait(2000, function()
+    return session_mod.count() == 0
+  end, 10)
+end
+
 --- Open with `open(spec)`, run `fn(h)`, and always stop what was started.
 local function with_window(open, spec, fn)
   local h = open(spec)
@@ -48,6 +63,7 @@ local function with_window(open, spec, fn)
     end)
     fn(h)
   end)
+  close_politely()
   session_mod.reset()
   if job then
     pcall(vim.fn.jobstop, job)

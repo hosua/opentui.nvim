@@ -20,7 +20,7 @@ COMMANDS                                              *opentui-commands*
         View a markdown file in a float. j k, gg G, ^d ^u, / n N, q.
 
                                                       *:OpenTUI-demo*
-:OpenTUI demo [confirm|input|form] [popup]
+:OpenTUI demo [confirm|input|form|tabs|table|tree|preview|app] [popup]
         A list window declared from Lua (see |opentui-ui-list|): an intro,
         a collapsed section, keymap-style rows, meaning colours, marks,
         search and two extra keys. Selections, actions and marks are
@@ -29,6 +29,11 @@ COMMANDS                                              *opentui-commands*
         "confirm", "input" and "form" open the dialogs below instead
         (|opentui-ui-confirm|, |opentui-ui-input|, |opentui-ui-form|); each
         reports its answer the same way, and "popup" forces their fallbacks.
+        "app" opens the example ui.app (|opentui-ui-app|).
+
+:OpenTUI log                                          *:OpenTUI-log*
+        Show the tail of the log apps write to (stdpath("state")/
+        opentui.log, rotated at 512 KB) in a read-only float. q closes.
 
 :OpenTUI theme dump
         Print the colour tokens windows are drawn with, as JSON.
@@ -84,9 +89,10 @@ require("opentui.ui").confirm.sync({spec})            blocks, returns the key
           (Esc, q, closed, replaced)
         - on_close(reason), width, height, renderer
         The key of a choice answers at once; <CR> answers the selected
-        choice; j k move; Esc and q cancel. confirm.sync waits (with
-        vim.wait, so it is safe in headless tests) and returns the key or
-        nil. Fallback: popup.confirm in menu mode.
+        choice; j k move; Esc and q cancel. confirm.sync waits (vim.wait
+        slices; headless it only waits) and returns the key or nil. With
+        a UI it redraws the window and hands the keys you type to it each
+        slice, so it works from a mapping or :lua too; <C-c> cancels. Fallback: popup.confirm in menu mode.
 
                                                       *opentui-ui-input*
 require("opentui.ui").input({spec})                   returns a handle
@@ -130,10 +136,12 @@ require("opentui.ui").notice({lines}, {opts})
         Messages that start no process: thin wrappers over popup.nvim's
         float.toast and float.note. `lines` is a string or a list of
         strings. opts.level is "ok", "info" (default), "warn" or "error" and
-        colours the border. toast also takes timeout_ms (default 2500) and
-        position; notice stays until the cursor moves, or with wait = true
-        (and an optional title) it is a one-choice dialog that waits for
-        <CR>. Both return { win, close(), is_open() }.
+        colours the border. toast also takes timeout_ms (default 2500), position
+        and close_on_activity = false (only the timeout closes it; needs
+        popup.nvim b28266f). notice stays until the cursor moves, or with
+        wait = true (and an optional title) it is a one-choice dialog that
+        waits for <CR>. Both take on_close(), run once when the window is
+        gone, and return { win, close(), is_open() }.
 
                                                       *opentui-ui-table*
 require("opentui.ui").table({spec})                   returns a handle
@@ -206,6 +214,35 @@ Options of a list, table and tree:
         Digits are Vim counts in a list, table and tree (in tabs they pick
         a tab); zR opens only what is loaded.
 
+                                                      *opentui-ui-app*
+require("opentui.ui").app({spec})                     returns a handle
+
+        A plugin's own screen. spec: id and entry (a .ts or .tsx file) are
+        required; title, args (one table of named JSON values, passed to
+        the app as an object), handlers (name = function(payload, ctx):
+        the only Lua functions the app may call; ctx.handle is the
+        window's handle), on_close(reason), width, height. The host is
+        `opentui-nvim app <entry>`; the entry's default export is a
+        function of the args that returns the screen (README, "Apps").
+        The app calls a handler with useApp().call(name, payload): Lua
+        answers with the return value or an error (an unknown name is
+        refused and logged). h:emit({name}, {payload}) sends the app an
+        event (useAppEvent). The app can set its title, ask for a size
+        (clamped to the screen) and write log lines (|:OpenTUI-log|).
+        h:set_title, h:busy, h:idle and h:focus work as in other windows;
+        set_rows, select and update{rows} do not exist for an app. There
+        is no popup fallback: without the binary the window does not open
+        and on_close("error") runs.
+
+                                                      *opentui-ui-features*
+require("opentui.ui").features
+
+        A read-only table of booleans, one per optional field and window
+        (esc, start, search, multi, preview_pane, app, app_emit,
+        confirm_sync, toast_close_on_activity, key_when = false, ...).
+        require("opentui.features").list() returns them all. An unknown
+        name is false.
+
                                                       *opentui-ui-handle*
 Handle methods added with these windows:
 
@@ -213,6 +250,7 @@ Handle methods added with these windows:
         h:idle()            clears it
         h:select({id})      moves the cursor to a row
         h:select_tab({id})  shows another tab
+        h:emit({name}, {payload})   an event for an app
 
 ==============================================================================
 HEALTH                                                *opentui-health*

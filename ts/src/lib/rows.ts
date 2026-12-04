@@ -10,6 +10,8 @@ export interface Seg {
   bold?: boolean;
   italic?: boolean;
   underline?: boolean;
+  /** A danger/warn/ok/info colour: the selection band keeps it only where it stays readable. */
+  meaning?: boolean;
 }
 export type Row = Seg[];
 

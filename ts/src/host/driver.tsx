@@ -1,0 +1,94 @@
+// The deterministic driver: `opentui-nvim host --script=keys.json --frames=dir --spec=spec.json`.
+// Runs the host without Neovim in OpenTUI's test renderer, applies the scripted steps and writes
+// one character frame per `frame` step, then the effects the window asked for (what Lua would
+// have received) to effects.json. No terminal, no sleeps: `wait: "idle"` renders until quiet.
+//
+// Script: [{ "key": "j" }, { "keys": ["j", "j"] }, { "wait": "idle" }, { "resize": [60, 20] }, { "frame": "after-move" }]
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { noRpc } from "../lib/rpc.ts";
+import type { Theme } from "../lib/theme.ts";
+import type { Effect, ListSpec } from "../lib/ui/section_list/model.ts";
+import { HostApp } from "./Host.tsx";
+
+export type Step =
+  | { key: string }
+  | { keys: string[] }
+  | { wait: "idle" }
+  | { resize: [number, number] }
+  | { frame: string }
+  | { click: [number, number] };
+
+export interface DriverOptions {
+  spec: ListSpec;
+  script: Step[];
+  framesDir: string;
+  theme: Theme;
+  size: { w: number; h: number };
+}
+
+type Named = "RETURN" | "ESCAPE" | "TAB" | "BACKSPACE" | "ARROW_UP" | "ARROW_DOWN";
+const NAMED: Record<string, Named> = {
+  return: "RETURN",
+  escape: "ESCAPE",
+  tab: "TAB",
+  backspace: "BACKSPACE",
+  up: "ARROW_UP",
+  down: "ARROW_DOWN",
+};
+
+export async function runScript(o: DriverOptions): Promise<{ frames: string[]; effects: Effect[] }> {
+  const { testRender } = await import("@opentui/react/test-utils");
+  mkdirSync(o.framesDir, { recursive: true });
+  const effects: Effect[] = [];
+  let exited: string | null = null;
+  const node = <HostApp rpc={noRpc()} spec={o.spec} theme={o.theme} observe={(e) => effects.push(e)} onExit={(r) => (exited = r)} />;
+  const setup = await testRender(node, { width: o.size.w, height: o.size.h });
+  // testRender switches React into act() mode; this driver has no act, it renders until quiet.
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false;
+  const passes = async (n = 3) => {
+    for (let i = 0; i < n; i++) await setup.renderOnce();
+  };
+  const press = async (key: string) => {
+    {
+      const mods: { ctrl?: boolean; shift?: boolean } = {};
+      let k = key;
+      if (k.startsWith("C-")) {
+        mods.ctrl = true;
+        k = k.slice(2);
+      } else if (k.startsWith("S-")) {
+        mods.shift = true;
+        k = k.slice(2);
+      }
+      if (k === "space") k = " ";
+      setup.mockInput.pressKey(NAMED[k] ?? k, mods);
+    }
+    await passes();
+  };
+  const frames: string[] = [];
+  try {
+    await passes();
+    for (const step of o.script) {
+      if (exited) break;
+      if ("key" in step) await press(step.key);
+      else if ("keys" in step) for (const k of step.keys) await press(k);
+      else if ("wait" in step) await passes(4);
+      else if ("resize" in step) {
+        setup.resize(step.resize[0], step.resize[1]);
+        await passes();
+      } else if ("click" in step) {
+        await setup.mockMouse.click(step.click[0], step.click[1]);
+        await passes();
+      } else if ("frame" in step) {
+        await passes(1);
+        const text = setup.captureCharFrame().replace(/\n$/, "");
+        frames.push(step.frame);
+        writeFileSync(join(o.framesDir, `${step.frame}.txt`), `${text}\n`);
+      }
+    }
+    writeFileSync(join(o.framesDir, "effects.json"), `${JSON.stringify({ exited, effects }, null, 1)}\n`);
+  } finally {
+    setup.renderer.destroy();
+  }
+  return { frames, effects };
+}

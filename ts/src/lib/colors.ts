@@ -10,6 +10,7 @@ export const navy850 = "#111A2E";
 export const navy950 = "#0B1220";
 export const blue900 = "#1E3A5F";
 export const blue950 = "#162B4A";
+export const cursorBg = "#243653";
 
 export const blue400 = "#60A5FA";
 export const sky400 = "#38BDF8";

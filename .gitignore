@@ -5,3 +5,5 @@ doc/tags
 *.tmp
 ts/node_modules/
 .memory/MEMORY.db*
+build/
+__pycache__/

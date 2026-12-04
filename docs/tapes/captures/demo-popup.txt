@@ -1,0 +1,36 @@
+
+~
+~
+~
+~
+~
+~                   ╭───────────────────────────────── OpenTUI demo ─────────────────────────────────╮
+~                   │Declared in Lua: this table is the whole window.                                │
+~                   │j/k move, enter selects, space marks, / searches, q closes.                     │
+~                   │Callbacks run in Neovim and report through vim.notify.                          │
+~                   │                                                                                │
+~                   │Targets (3)                                                                     │
+~                   │  •    working tree (3 files changed)                                           │
+~                   │  •    origin/main (2 ahead, 1 behind)                                          │
+~                   │  •    another branch…                                                          │
+~                   │                                                                                │
+~                   │Keymaps (3)                                                                     │
+~                   │  •    diff against a target (git-gud)                                          │
+~                   │  •    preview the hunk                                                         │
+~                   │  •    keymap list (keymap-helper)                                              │
+~                   │                                                                                │
+~                   │Meaning colours (4)                                                             │
+~                   │  •    danger (deletes, discards)                                               │
+~                   │  •    warning (conflicts, diverged)                                            │
+~                   │  •    success (staged, pushed)                                                 │
+~                   │  •    notice (fetched, unchanged)                                              │
+~                   │                                                                                │
+~                   │Archived (collapsed) (2)                                                        │
+~                   │  •    old thing                                                                │
+~                   │  •    older thing                                                              │
+~                   │                                                                                │
+~                   ╰ j/k/↑/↓ move  gg/G first/last  Enter select  t tag  D discard  q/<Esc> dismiss ╯
+~
+~
+[No Name]                                                                                             0,0-1          All
+:OpenTUI demo popup                                                                                   6,1           All

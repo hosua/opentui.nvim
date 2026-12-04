@@ -132,3 +132,7 @@ export function usePublishLegend(items: readonly LegendItem[]): void {
     publishLegend(items);
   }, [key]);
 }
+
+export { SectionList } from "./ui/section_list/SectionList.tsx";
+// The window widgets, importable from the same specifier as the pieces above.
+export { Window } from "./ui/Window.tsx";

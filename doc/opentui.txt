@@ -135,6 +135,80 @@ require("opentui.ui").notice({lines}, {opts})
         (and an optional title) it is a one-choice dialog that waits for
         <CR>. Both return { win, close(), is_open() }.
 
+                                                      *opentui-ui-table*
+require("opentui.ui").table({spec})                   returns a handle
+
+        Rows in columns. Spec fields:
+        - id, title
+        - columns (required): { id, title, width, align, sort } with align
+          "left", "right" or "center"; sort = false keeps a column out of
+          the `s` cycle.
+        - rows: { id, cells = { [column id] = text }, sort = { [column id]
+          = number }, hl, marked, disabled, data }, or "loading"
+        - sort = { column, dir }: the sort the window starts with
+        - multi, search, keys, on_select(row, ctx), on_action(action, ctx),
+          on_close(reason), preview, empty, width, height, renderer
+        `s` cycles the sort: each sortable column ascending then
+        descending, then none. Handle: set_rows(rows), update({title, rows,
+        sort, marks, cursor}), select(id).
+
+                                                      *opentui-ui-tree*
+require("opentui.ui").tree({spec})                    returns a handle
+
+        Nested rows. Spec fields as for a table, with rows: { id, label,
+        hint, hl, marked, disabled, data, children, lazy, expanded }.
+        - on_expand(node, cb): fills a lazy node; cb(children) or cb(nil,
+          message). The node shows a loading row until then; no answer in
+          5 s is an error under the node.
+        l and h open and close (and step into and out of a node), <Tab> and
+        za fold, zR and zM open and close all that is loaded, J and K jump
+        between top-level nodes, <CR> folds a branch and selects a leaf.
+
+                                                      *opentui-ui-tabs*
+require("opentui.ui").tabs({spec})                    returns a handle
+
+        Tabs over lists, tables and trees. Spec fields:
+        - id, title, active (a tab id), on_tab(id), on_close(reason)
+        - tabs (required, 1 to 9): { id, title, spec }; spec is a list,
+          table or tree spec (kind from `kind`, `sections`, `columns` or
+          `rows`). A tab id cannot contain a dot.
+        1-9, [ and ] switch; each tab keeps its cursor, folds, marks and
+        sort; the legend is the active tab's. Handle: select_tab(id),
+        set_rows(tab_id, rows) or set_rows(tab_id, section_id, rows),
+        select(id), update({tabs = { [id] = patch }}).
+
+                                                      *opentui-ui-preview*
+require("opentui.ui").preview({spec})                 returns a handle
+
+        A flat list of rows with a pane that is always there. Spec fields:
+        rows (as for a tree), position ("right" or "bottom"), size (0.2 to
+        0.7), on_preview(row, cb). A list, table or tree takes the same as
+        `preview = { position, size, on_preview }`.
+        cb gets: a string or a list of lines; { lines, lang, title };
+        { file = path } (first 400 lines, coloured by filetype); { diff =
+        text } (added green, removed red, hunk headers blue); or nil and a
+        message. `p` shows or hides the pane, <C-f> and <C-b> scroll it. A
+        terminal too narrow for the pane draws the body alone. The popup
+        fallback has no pane.
+
+                                                      *opentui-ui-esc*
+Options of a list, table and tree:
+
+        start = {row id}    the row the cursor begins on (list)
+        search = true       / n N search; in tabs the digits and brackets
+                            are typed into the query
+        esc = "close"       Esc closes the window with reason "quit", as q
+                            does; the legend shows q/Esc. With a search
+                            active Esc clears it first. Default: q only.
+
+                                                      *opentui-ui-handle*
+Handle methods added with these windows:
+
+        h:busy({text})      a loading line above the bottom border
+        h:idle()            clears it
+        h:select({id})      moves the cursor to a row
+        h:select_tab({id})  shows another tab
+
 ==============================================================================
 HEALTH                                                *opentui-health*
 

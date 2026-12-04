@@ -3,7 +3,7 @@
 // change the state or ask for an effect must be exactly the legend's keys (and the arrow aliases of
 // j and k). Digits are counts in table and tree (a count is not an action) and tab selectors in tabs.
 import { describe, expect, test } from "bun:test";
-import type { PriorityItem } from "../src/lib/legend.ts";
+import { footerFit, legendDropOrder, type PriorityItem } from "../src/lib/legend.ts";
 import type { AnyKind } from "../src/lib/ui/kind.ts";
 import { windowKind } from "../src/lib/ui/kinds.ts";
 import type { ListSpec } from "../src/lib/ui/section_list/model.ts";
@@ -36,6 +36,7 @@ const DIGITS = new Set("0123456789");
 const NAMES: Record<string, string[]> = {
   enter: ["return"],
   esc: ["escape"],
+  Esc: ["escape"],
   tab: ["tab"],
   space: ["space"],
   gg: ["g"],
@@ -184,5 +185,66 @@ describe("tabs: the keys that do something are the active tab's legend plus the 
     const searching = press(kind, first, ["/"]).state;
     expect(kind.capturing(searching as never)).toBe(true);
     expect(kind.legend(searching as never).map((i) => i.key)).toEqual(["type", "enter", "esc"]);
+  });
+});
+
+describe('esc = "close": a transient picker closes on Esc, and the legend says so', () => {
+  const specs: [string, unknown][] = [
+    ["list", { ...list, esc: "close" }],
+    ["table", { ...table, esc: "close" }],
+    ["tree", { ...tree, esc: "close" }],
+    ["list with a pane", { ...list, esc: "close", preview: { position: "right", has_on_preview: true } }],
+  ];
+  for (const [name, spec] of specs) {
+    const kind = windowKind(spec as never);
+    const first = kind.init(spec as never, SIZE);
+    test(`${name}: Esc quits, the legend has q/Esc last, and it never drops`, () => {
+      const r = press(kind, first, ["escape"]);
+      expect(r.effects).toEqual([{ type: "quit" }]);
+      const keys = kind.legend(first as never).map((i) => i.key);
+      expect(keys[keys.length - 1]).toBe("q/Esc");
+      expect(legendDropOrder(kind.legend(first as never))).not.toContain("q/Esc");
+      expect(
+        footerFit(
+          kind.legend(first as never).map((i) => [i.key, i.desc] as const),
+          24,
+        ).map(([k]) => k),
+      ).toContain("q/Esc");
+    });
+    test(`${name}: with a search active Esc clears it first, and q alone is listed`, () => {
+      if (!(spec as { search?: boolean }).search) return;
+      const found = press(kind, first, ["/", "e", "return"]).state;
+      expect(kind.legend(found as never).map((i) => i.key)).toContain("esc");
+      expect(kind.legend(found as never).map((i) => i.key)).not.toContain("q/Esc");
+      const cleared = press(kind, found, ["escape"]);
+      expect(cleared.effects).toEqual([]);
+      expect(press(kind, cleared.state, ["escape"]).effects).toEqual([{ type: "quit" }]);
+    });
+  }
+  {
+    // a list also needs a row under the cursor (space marks) and a collapsed header (l opens it)
+    const spec = { ...list, esc: "close" };
+    const kind = windowKind(spec as never);
+    const first = kind.init(spec as never, SIZE);
+    const states = [...variants(kind, spec), press(kind, first, ["j", "j"]).state, press(kind, first, ["G", "k"]).state];
+    drift("list", kind, states, { counts: true });
+  }
+  drift(
+    "table",
+    windowKind({ ...table, esc: "close" } as never),
+    variants(windowKind({ ...table, esc: "close" } as never), { ...table, esc: "close" }),
+    { counts: true },
+  );
+  drift(
+    "tree",
+    windowKind({ ...tree, esc: "close" } as never),
+    variants(windowKind({ ...tree, esc: "close" } as never), { ...tree, esc: "close" }),
+    { counts: true },
+  );
+  test("without the option Esc does nothing in a main window", () => {
+    for (const spec of [list, table, tree]) {
+      const kind = windowKind(spec as never);
+      expect(press(kind, kind.init(spec as never, SIZE), ["escape"]).effects).toEqual([]);
+    }
   });
 });

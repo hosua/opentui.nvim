@@ -58,6 +58,6 @@ export const noEffects: Effect[] = [];
 /** `q close` stays last; entries are inserted before it. */
 export function beforeQuit(legend: PriorityItem[], ...items: PriorityItem[]): PriorityItem[] {
   const last = legend[legend.length - 1];
-  if (last && last.key === "q") return [...legend.slice(0, -1), ...items, last];
+  if (last && (last.key === "q" || last.key === "q/Esc")) return [...legend.slice(0, -1), ...items, last];
   return [...legend, ...items];
 }

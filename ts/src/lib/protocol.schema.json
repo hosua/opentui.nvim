@@ -259,6 +259,9 @@
         },
         "has_on_close": {
           "type": "boolean"
+        },
+        "esc": {
+          "enum": ["close"]
         }
       },
       "required": ["kind", "id", "sections"]
@@ -325,6 +328,9 @@
         },
         "sort": {
           "$ref": "#/defs/sort"
+        },
+        "esc": {
+          "enum": ["close"]
         }
       },
       "required": ["kind", "id", "columns", "rows"]
@@ -385,6 +391,9 @@
         },
         "has_on_expand": {
           "type": "boolean"
+        },
+        "esc": {
+          "enum": ["close"]
         }
       },
       "required": ["kind", "id", "rows"]

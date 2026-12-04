@@ -195,3 +195,21 @@ exports[`preview frames the cursor on a row asks for its preview after the debou
 ╰───── j/k move  J/K header  ⏎ select  ␣ mark  / search  t tag  D discard  p preview  q close ─────╯
 "
 `;
+
+exports[`search reaches every window through the host a table finds a row by any cell 1`] = `
+"╭─────────────────────────────── Processes ────────────────────────────────╮
+│      pid  session          memory ▾  uptime  state                       │
+│    70001  scratch            1.9 GB  3m                                  │
+│    48213  default            912 MB  6h 12m  this instance               │
+│    51877  tui-apps           488 MB  2d 3h                               │
+│    60114  pokemon-unbound    402 MB  1d 1h                               │
+│    61230  (no session)        96 MB  14m     headless                    │
+│                                                                          │
+│                                                                          │
+│                                                                          │
+│                                                                          │
+│                                                                          │
+│/poke  n/N next                                                           │
+╰───── j/k move  ⏎ select  ␣ mark  / search  n/N next match  q close ──────╯
+"
+`;

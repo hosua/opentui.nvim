@@ -27,6 +27,7 @@ export interface TreeSpec {
   rows: TreeNode[] | "loading";
   multi?: boolean;
   search?: boolean;
+  esc?: "close";
   empty?: string;
   keys?: KeySpec[];
   preview?: PreviewSpec;
@@ -259,6 +260,8 @@ function run(st: TreeState, act: string): R {
       return setAll(base, true);
     case "close-all":
       return setAll(base, false);
+    case "esc-close":
+      return { st: base, effects: [{ type: "quit" }] };
     case "mark":
       return toggleMark(base);
     case "clear":

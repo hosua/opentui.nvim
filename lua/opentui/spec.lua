@@ -28,6 +28,7 @@ local TOP = {
   modal = true,
   start = true,
   preview = true,
+  esc = true,
 }
 local SECTION = { id = true, title = true, collapsed = true, rows = true, items = true, hide_count = true }
 local ROW = {
@@ -194,6 +195,20 @@ local function callback(v, path)
   return v
 end
 
+--- `esc = "close"`: Esc closes the window as `q` does (a transient picker). Default: q only.
+--- @param v any
+--- @param path string
+--- @return "close"|nil
+local function normalize_esc(v, path)
+  if v == nil then
+    return nil
+  end
+  if v ~= "close" then
+    fail(path, ('expected "close", got %s'):format(vim.inspect(v)))
+  end
+  return v
+end
+
 --- The inline `preview = { position, size, on_preview }` of a list, table or tree.
 --- @param v table|nil
 --- @param path string
@@ -250,6 +265,7 @@ function M.normalize(spec, opts)
     on_close = callback(spec.on_close, "on_close"),
   }
   norm.kind = "list"
+  norm.esc = normalize_esc(spec.esc, "esc")
   norm.preview = normalize_preview(spec.preview, "preview")
   if not (norm.columns == "auto" or norm.columns == 1 or norm.columns == 2) then
     fail("columns", ('expected "auto", 1 or 2, got %s'):format(vim.inspect(norm.columns)))
@@ -404,6 +420,7 @@ function M.wire(norm)
     sections = sections,
     keys = ks,
     start = norm.start,
+    esc = norm.esc,
     preview = M.wire_preview(norm.preview),
     has_on_select = norm.on_select ~= nil,
     has_on_action = norm.on_action ~= nil,
@@ -554,6 +571,7 @@ end
 --- The validation helpers, for the specs of the other window kinds (opentui.dialog).
 M.util = {
   normalize_key = normalize_key,
+  normalize_esc = normalize_esc,
   normalize_preview = normalize_preview,
   fail = fail,
   typename = typename,

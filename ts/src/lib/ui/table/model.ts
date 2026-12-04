@@ -35,6 +35,7 @@ export interface TableSpec {
   sort?: SortState;
   multi?: boolean;
   search?: boolean;
+  esc?: "close";
   /** Shown when there are no rows (default "No rows"). */
   empty?: string;
   keys?: KeySpec[];
@@ -159,6 +160,8 @@ function key(st: TableState, k: string): { st: TableState; effects: Effect[] } {
       const sort = nextSort(st.spec.columns, st.sort);
       return { st: { ...base, sort }, effects: [] };
     }
+    case "esc-close":
+      return { st: base, effects: [{ type: "quit" }] };
     case "mark":
       return toggleMark(base);
     case "clear":

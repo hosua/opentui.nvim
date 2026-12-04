@@ -354,6 +354,7 @@ local FIELDS = {
     sort = true,
     multi = true,
     search = true,
+    esc = true,
     empty = true,
     keys = true,
     preview = true,
@@ -364,6 +365,7 @@ local FIELDS = {
     rows = true,
     multi = true,
     search = true,
+    esc = true,
     empty = true,
     keys = true,
     preview = true,
@@ -371,12 +373,13 @@ local FIELDS = {
     on_action = true,
     on_expand = true,
   },
-  tabs = { tabs = true, active = true, on_tab = true },
+  tabs = { tabs = true, active = true, on_tab = true, esc = true },
   -- ui.preview: a flat list of rows with a pane that is always there
   preview = {
     rows = true,
     multi = true,
     search = true,
+    esc = true,
     empty = true,
     keys = true,
     position = true,
@@ -448,6 +451,7 @@ local function normalize_body(kind, spec, opts)
     title = u.optional_string(spec.title, "title"),
     multi = u.optional_bool(spec.multi, "multi") or false,
     search = u.optional_bool(spec.search, "search") or false,
+    esc = u.normalize_esc(spec.esc, "esc"),
     empty = u.optional_string(spec.empty, "empty"),
     modal = u.optional_bool(spec.modal, "modal"),
     renderer = spec.renderer == nil and "auto" or spec.renderer,
@@ -519,6 +523,7 @@ end
 
 local function normalize_tabs(spec)
   u.reject_unknown(spec, vim.tbl_extend("force", COMMON, FIELDS.tabs), "spec")
+  u.normalize_esc(spec.esc, "esc")
   local norm = {
     kind = "tabs",
     id = u.expect_string(spec.id, "id"),
@@ -562,6 +567,10 @@ local function normalize_tabs(spec)
     -- A shallow copy: callbacks stay the plugin's own functions.
     local child_spec = vim.tbl_extend("force", {}, t.spec)
     child_spec.kind = nil
+    -- `esc` on the tabs window is the default of every tab
+    if child_spec.esc == nil then
+      child_spec.esc = spec.esc
+    end
     local ok, res
     if kind == "list" then
       ok, res = pcall(specs.normalize, child_spec, { tabbed = true, default_id = id })
@@ -638,6 +647,7 @@ function M.wire_body(norm)
     title = norm.title,
     multi = norm.multi,
     search = norm.search,
+    esc = norm.esc,
     empty = norm.empty,
     keys = wire_keys(norm),
     preview = specs.wire_preview(norm.preview),
@@ -1250,19 +1260,33 @@ local function estimate_body(body)
   return w, h
 end
 
+--- The narrowest float worth opening: the host asks for 28 cells inside the border.
+M.MIN_WIDTH = 34
+
 --- Rough size of the content in cells, for a window that fits its content.
 --- @param norm table
 --- @return integer width, integer height
 function M.estimate(norm)
+  local w, h
   if norm.kind ~= "tabs" then
-    return estimate_body(norm)
+    w, h = estimate_body(norm)
+    -- a list's estimate counts its border, a table's and a tree's do not
+    w = w + (norm.kind == "list" and 0 or 2)
+  else
+    w, h = 24, 0
+    for _, t in ipairs(norm.tabs) do
+      local tw, th = estimate_body(t.spec)
+      w, h = math.max(w, tw + (t.spec.kind == "list" and 0 or 2)), math.max(h, th)
+    end
+    h = h + 2
+    -- the strip: every title with its number
+    local strip = 2
+    for i, t in ipairs(norm.tabs) do
+      strip = strip + #tostring(i) + 1 + wid(t.title) + 2
+    end
+    w = math.max(w, strip + 2)
   end
-  local w, h = 24, 0
-  for _, t in ipairs(norm.tabs) do
-    local tw, th = estimate_body(t.spec)
-    w, h = math.max(w, tw), math.max(h, th)
-  end
-  return w + 2, h + 2
+  return math.max(w, M.MIN_WIDTH), h
 end
 
 return M

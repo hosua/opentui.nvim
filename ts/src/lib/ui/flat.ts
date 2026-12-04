@@ -5,12 +5,13 @@
 import { score } from "../fuzzy.ts";
 import { fromNvimKey } from "../keys.ts";
 import { type Nav, type NavAction, navKey } from "../nav.ts";
-import type { Bind, Bindings, KeySpec } from "./section_list/keytable.ts";
+import { type Bind, type Bindings, type KeySpec, quitBind } from "./section_list/keytable.ts";
 import type { Effect, EventOut } from "./section_list/model.ts";
 
 export interface FlatKeys {
   multi?: boolean;
   search?: boolean;
+  esc?: "close";
   keys?: KeySpec[];
 }
 
@@ -52,7 +53,7 @@ export function flatBinds(spec: FlatKeys, hasQuery: boolean, middle: Bind[] = []
         danger: k.danger,
       });
   }
-  binds.push({ label: "q", desc: "close", priority: 0, keys: { q: "nav" } });
+  binds.push(quitBind(spec.esc === "close" && !hasQuery));
   const keys: Record<string, string> = {};
   for (const b of binds) Object.assign(keys, b.keys);
   return { binds, keys };

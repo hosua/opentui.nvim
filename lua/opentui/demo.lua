@@ -378,7 +378,7 @@ function M.tabs_spec(opts)
       shuffled = not shuffled
       h:set_rows("processes", process_rows(shuffled))
       h:idle()
-    end, opts.delay or 600)
+    end, opts.delay or 1200)
   end
   return {
     id = "opentui.demo.tabs",

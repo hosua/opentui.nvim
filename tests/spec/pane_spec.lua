@@ -329,6 +329,65 @@ describe("list preview and start", function()
   end)
 end)
 
+describe("search and esc are forwarded to the host", function()
+  local function list(extra)
+    local spec = vim.tbl_extend("force", {
+      id = "l",
+      sections = { { id = "s", title = "S", rows = { { id = "a", label = "A" } } } },
+    }, extra or {})
+    if spec.id == false then
+      spec.id = nil
+    end
+    return spec
+  end
+
+  it("search = true reaches the host for a list, a table, a tree and every tab", function()
+    eq(true, specs.wire(specs.normalize(list { search = true })).search)
+    eq(false, specs.wire(specs.normalize(list())).search)
+    eq(true, pane.wire(pane.normalize("table", table_spec { search = true })).search)
+    eq(true, pane.wire(pane.normalize("tree", tree_spec { search = true })).search)
+    local tabs = pane.wire(pane.normalize("tabs", {
+      id = "m",
+      tabs = {
+        { id = "a", title = "A", spec = list { id = false, search = true } },
+        { id = "b", title = "B", spec = table_spec { id = false, search = true } },
+        { id = "c", title = "C", spec = tree_spec { id = false, search = true } },
+      },
+    }))
+    eq(
+      { true, true, true },
+      vim.tbl_map(function(t)
+        return t.spec.search
+      end, tabs.tabs)
+    )
+  end)
+
+  it('esc = "close" is in the wire of a list, a table and a tree; anything else is refused', function()
+    eq("close", specs.wire(specs.normalize(list { esc = "close" })).esc)
+    eq("close", pane.wire(pane.normalize("table", table_spec { esc = "close" })).esc)
+    eq("close", pane.wire(pane.normalize("tree", tree_spec { esc = "close" })).esc)
+    eq(nil, specs.wire(specs.normalize(list())).esc)
+    valid("table", pane.wire(pane.normalize("table", table_spec { esc = "close" })))
+    valid("tree", pane.wire(pane.normalize("tree", tree_spec { esc = "close" })))
+    valid("list", specs.wire(specs.normalize(list { esc = "close" })))
+    local ok_, e = pcall(specs.normalize, list { esc = "quit" })
+    ok(not ok_ and tostring(e):find 'esc: expected "close"', tostring(e))
+    ok(err_of("table", table_spec { esc = true }):find 'esc: expected "close"')
+  end)
+
+  it("esc on the tabs window is the default of every tab, and a tab may say otherwise", function()
+    local tabs = pane.normalize("tabs", {
+      id = "m",
+      esc = "close",
+      tabs = {
+        { id = "a", title = "A", spec = list { id = false } },
+        { id = "b", title = "B", spec = table_spec { id = false } },
+      },
+    })
+    eq({ "close", "close" }, { tabs.tabs[1].spec.esc, tabs.tabs[2].spec.esc })
+  end)
+end)
+
 describe("preview content", function()
   local c = pane.content
 

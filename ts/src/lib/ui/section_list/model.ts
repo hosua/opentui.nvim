@@ -31,6 +31,8 @@ export interface ListSpec {
   columns?: "auto" | 1 | 2;
   multi?: boolean;
   search?: boolean;
+  /** `"close"`: Esc closes the window (a transient picker); the default is q only. */
+  esc?: "close";
   /** The row the cursor starts on (its section is opened when it was collapsed). */
   start?: string;
   sections: SectionSpec[];
@@ -257,6 +259,8 @@ function run(st: ListState, act: string, _key: string): { st: ListState; effects
       return { st: foldAll(base, false), effects: [] };
     case "close-all":
       return { st: foldAll(base, true), effects: [] };
+    case "esc-close":
+      return { st: base, effects: [{ type: "quit" }] };
     case "mark":
       return toggleMark(base);
     case "clear":

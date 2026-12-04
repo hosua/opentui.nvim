@@ -136,12 +136,15 @@ export interface PriorityItem {
   priority?: number;
 }
 
+/** The close entry: `q`, or `q/Esc` in a window that also closes on Esc. It never drops. */
+export const isQuit = (key: string): boolean => key === "q" || key === "q/Esc";
+
 // TODO(owner): decide which keys disappear first when the window is narrow
 /** Keys in the order they leave a legend that does not fit, first to go first. Never `q`/priority 0. */
 export function legendDropOrder(items: readonly PriorityItem[]): string[] {
   return items
     .map((it, i) => ({ key: it.key, p: it.priority ?? 1, i }))
-    .filter((x) => x.p > 0 && x.key !== "q")
+    .filter((x) => x.p > 0 && !isQuit(x.key))
     .sort((a, b) => b.p - a.p || b.i - a.i)
     .map((x) => x.key);
 }
@@ -155,7 +158,7 @@ export function legendDropOrder(items: readonly PriorityItem[]): string[] {
  */
 export function footerFit(items: readonly LegendItem[], cols: number, dropOrder: readonly string[] = []): LegendItem[] {
   const budget = Math.max(0, cols - 4);
-  const keep = (i: number) => i === items.length - 1 || items[i]?.[0] === "q";
+  const keep = (i: number) => i === items.length - 1 || isQuit(items[i]?.[0] ?? "");
   const order = dropOrder.flatMap((k) => items.map((it, i) => (it[0] === k && !keep(i) ? i : -1)).filter((i) => i >= 0));
   for (let i = items.length - 1; i >= 0; i--) if (!keep(i) && !order.includes(i)) order.push(i);
   const shown = new Set(items.map((_, i) => i));

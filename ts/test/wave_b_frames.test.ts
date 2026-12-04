@@ -94,3 +94,40 @@ describe("preview frames", () => {
     expect(r.effects.filter((e) => e.type === "event" && e.event.action === "preview")).toEqual([]);
   });
 });
+
+describe("search reaches every window through the host", () => {
+  const type = (word: string): Step[] => [{ key: "/" }, { keys: [...word] }, { key: "return" }];
+  test("a table finds a row by any cell", async () => {
+    const r = await run(fx<AnySpec>("table_demo.json"), [76, 14], type("poke"));
+    expect(r.text).toContain("/poke");
+    expect(r.text).toMatchSnapshot();
+  });
+  test("a tree finds a nested node", async () => {
+    const r = await run(fx<AnySpec>("tree_demo.json"), [60, 14], type("rpc"));
+    expect(r.text).toContain("/rpc");
+  });
+  test("a tab searches without 1-9 or the brackets changing the tab", async () => {
+    const r = await run(fx<AnySpec>("tabs_demo.json"), [80, 20], [{ key: "/" }, { keys: ["d", "e", "2", "]"] }]);
+    expect(r.text).toContain("/de2]");
+    expect(r.text).toContain("1 Sessions");
+    expect(r.effects.filter((e) => e.type === "event" && e.event.action === "tab")).toEqual([]);
+  });
+  test("a list's search option reaches the host: / opens the prompt", async () => {
+    const r = await run(fx<AnySpec>("list_demo.json"), [80, 20], [{ key: "/" }, { key: "x" }]);
+    expect(r.text).toContain("/x");
+  });
+});
+
+describe('esc = "close" through the host', () => {
+  test("Esc ends the window, the legend says q/Esc, and without the option Esc does nothing", async () => {
+    const spec = { ...fx<Record<string, unknown>>("table_demo.json"), esc: "close" } as unknown as AnySpec;
+    const dir = mkdtempSync(join(tmpdir(), "otn-frame-"));
+    dirs.push(dir);
+    const r = await runScript({ spec, script: [{ frame: "before" }, { key: "escape" }], framesDir: dir, theme, size: { w: 76, h: 14 } });
+    expect(readFileSync(join(dir, "before.txt"), "utf8")).toContain("q/Esc close");
+    expect(r.effects).toContainEqual({ type: "quit" });
+    const plain = await run(fx<AnySpec>("table_demo.json"), [76, 14], [{ key: "escape" }]);
+    expect(plain.effects).toEqual([]);
+    expect(plain.text).not.toContain("q/Esc");
+  });
+});

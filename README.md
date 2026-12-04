@@ -175,6 +175,59 @@ ui.notice({ "read this" }, { level = "warn", wait = true })
 - `form`: a toggle flips and a choice cycles on `⏎` or `␣`; text and number fields edit in place (`⏎` keeps, `Esc` drops); a number out of range stays in the field with the reason. `^S` submits.
 - Fallbacks: `popup.confirm` for the confirm, `vim.ui.input` (`inputsecret` for a secret) for the input, a `popup.list_menu` of the fields for the form.
 
+### Tables, trees, tabs and a preview pane
+
+```lua
+local ui = require("opentui.ui")
+
+ui.table({                                  -- sort with `s`; the header shows ▴ or ▾
+  id = "procs", title = "Processes",
+  columns = { { id = "pid", title = "pid", align = "right" }, { id = "mem", title = "memory", align = "right" } },
+  rows = { { id = "p1", cells = { pid = 4821, mem = "912 MB" }, sort = { mem = 912 } } },
+  sort = { column = "mem", dir = "desc" }, multi = true, search = true,
+  keys = { { key = "x", desc = "kill", action = "kill", danger = true } },
+  on_select = function(row, ctx) end, on_action = function(action, ctx) end,
+})
+
+ui.tree({                                   -- l/h open and close, za folds, J/K jump between top-level nodes
+  id = "files", title = "Files",
+  rows = {
+    { id = "src", label = "src", expanded = true, children = { { id = "src/a.lua", label = "a.lua", hint = "M" } } },
+    { id = "vendor", label = "vendor", lazy = true },
+  },
+  on_expand = function(node, cb) cb(list_children(node.id)) end,   -- cb(nil, "message") shows the error under the node
+  on_select = function(row) end,
+})
+
+ui.tabs({                                   -- 1-9, [ and ] switch; each tab keeps its cursor, folds, marks and sort
+  id = "mgr", title = "Session manager",
+  tabs = {
+    { id = "s", title = "Sessions", spec = { sections = { ... } } },       -- a list
+    { id = "p", title = "Processes", spec = { columns = { ... }, rows = { ... } } },   -- a table
+    { id = "f", title = "Files", spec = { rows = { ... }, on_expand = fn } },          -- a tree
+  },
+  on_tab = function(id) end,
+})
+
+ui.list({                                   -- also `preview` on a table and a tree
+  id = "pick", sections = { ... },
+  preview = { position = "right", on_preview = function(row, cb)
+    cb({ file = row.data.path })            -- or "text", { "lines" }, { lines, lang }, { diff = "unified text" }, cb(nil, "error")
+  end },
+})
+ui.preview({ id = "p", rows = { ... }, position = "bottom", on_preview = fn })   -- a flat list whose pane is always there
+```
+
+- `table`: `columns` are `{ id, title, width, align, sort }`; a row is `{ id, cells = { [column id] = text }, sort = { [column id] = number }, hl, marked, disabled, data }`. `s` cycles the sort (each column ascending, then descending, then none); `sort` gives a number to order "912 MB" by. Marks, search, keys and callbacks work as in a list.
+- `tree`: a node is `{ id, label, hint, hl, marked, disabled, data, children, lazy, expanded }`. `⏎` folds a branch and selects a leaf. A `lazy` node is filled by `on_expand(node, cb)`: the node shows a loading row until `cb(children)` (or `cb(nil, err)`, or 5 s) answers.
+- `tabs`: each tab is `{ id, title, spec }`; the tab kind is `kind`, or `sections` (list), `columns` (table) or `rows` (tree). The legend is the active tab's plus `1-N tab` and `[/] prev/next tab`. A tab id cannot contain a dot.
+- `preview`: the pane shows what `on_preview(row, cb)` gave for the row under the cursor, after a 120 ms pause. `cb` takes lines, `{ file = path }` (read and coloured by filetype, first 400 lines), `{ diff = text }` (green, red and blue by meaning) or `cb(nil, message)`. `p` shows or hides the pane and `<C-f>` `<C-b>` scroll it; a terminal too narrow for it draws the body alone. An answer for a row the cursor already left is dropped.
+- `ui.list` also takes `start` (a row id the cursor begins on). `search = true` on a list, table, tree or tab turns on `/`, `n`, `N` (digits and brackets are typed into the query, not read as tab keys).
+- `esc = "close"` on a list, table or tree (or on the tabs window, for every tab) makes Esc close the window as `q` does, for a transient picker; the legend then shows `q/Esc close`. With a search active Esc clears it first. The default stays `q` only: Esc closes only transient dialogs.
+- Handle: `h:busy(text)` shows a loading line above the bottom border until `h:idle()`; `h:select(id)` moves the cursor (the active tab's, in tabs); `h:select_tab(id)`; `h:set_rows(rows)` for a table or tree, `h:set_rows(tab_id, rows)` (or `h:set_rows(tab_id, section_id, rows)` for a list tab) for tabs; `h:update(patch)` takes `{ title, rows, sort, marks, cursor }`, and for tabs `{ title, active, tabs = { [id] = patch } }`.
+- Popup fallback: a table is a list menu of aligned text (`s` sorts), a tree is its visible rows (`⏎` opens a branch), tabs show the active tab and switch with `1`-`9`, `[` and `]`. popup.nvim has no preview pane, so a window with one says so once.
+- `:OpenTUI demo tabs|table|tree|preview [popup]` opens each.
+
 ## CLI reference
 
 ```text

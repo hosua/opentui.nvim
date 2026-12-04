@@ -545,7 +545,8 @@ function M.derive(body, view)
       local arrow = view.sort and view.sort.column == c.id and (" " .. ARROW[view.sort.dir]) or ""
       head[i] = padr(c.title .. arrow, widths[i])
     end
-    intro = { table.concat(head, "  ") }
+    -- the list menu puts a bullet and a gap before each row
+    intro = { "    " .. table.concat(head, "  ") }
     for _, r in ipairs(sorted) do
       local cells = {}
       for i, c in ipairs(body.columns) do

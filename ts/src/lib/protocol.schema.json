@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "opentui-nvim rpc protocol",
-  "description": "Source of truth for the messages between Lua (opentui.rpc) and the TUI (lib/rpc.ts). Both test suites validate test/fixtures/protocol_messages.json against it. Validators support: type, required, properties, additionalProperties, items, enum, const, minLength, minimum, $ref (a #/ pointer). patch paths understood by the list host: `title`, `marks` (value: row ids), `sections.<section id>.rows` (value: rows or \"loading\").",
+  "description": "Source of truth for the messages between Lua (opentui.rpc) and the TUI (lib/rpc.ts). Both test suites validate test/fixtures/protocol_messages.json against it. Validators support: type, required, properties, additionalProperties, items, enum, const, minLength, minimum, $ref (a #/ pointer). `specs` below are the `mount.payload.spec` shapes of the dialog kinds (the list spec is described in lua/opentui/spec.lua `wire`); fixtures/protocol_messages.json `specs` check them from both sides. patch paths understood by the list host: `title`, `marks` (value: row ids), `sections.<section id>.rows` (value: rows or \"loading\"). Dialog hosts understand: confirm none; input `error` (value `{ text, message }`: the validation of that text, message \"\" clears it) and `completions` (value `{ base, items }`: candidates for that text); form `values` (value `{ [field id]: value }`). Dialog events (TUI to Lua, `event`): confirm `choice` (value: the choice key); input `change` and `submit` (value: the text) and `complete` (value: the text); form `change` (row: field id, value) and `submit` (value: `{ [field id]: value }`). Lua answers input events with `patch`, and a confirm, input or form submit with `close` reason `select`.",
   "protocol": 1,
   "directions": {
     "tui_to_lua": ["hello", "event", "legend", "closing"],
@@ -25,6 +25,157 @@
       },
       "payload": {
         "type": "object"
+      }
+    }
+  },
+  "specs": {
+    "confirm": {
+      "type": "object",
+      "required": ["kind", "id", "choices"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "confirm"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string"
+        },
+        "danger": {
+          "type": "boolean"
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "choices": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["key", "label"],
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "type": "string",
+                "minLength": 1
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1
+              },
+              "default": {
+                "type": "boolean"
+              },
+              "danger": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "has_on_choice": {
+          "type": "boolean"
+        }
+      }
+    },
+    "input": {
+      "type": "object",
+      "required": ["kind", "id"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "input"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string"
+        },
+        "prompt": {
+          "type": "string"
+        },
+        "default": {
+          "type": "string"
+        },
+        "secret": {
+          "type": "boolean"
+        },
+        "has_validate": {
+          "type": "boolean"
+        },
+        "has_complete": {
+          "type": "boolean"
+        },
+        "has_on_submit": {
+          "type": "boolean"
+        }
+      }
+    },
+    "form": {
+      "type": "object",
+      "required": ["kind", "id", "fields"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "form"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string"
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "label", "type"],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1
+              },
+              "type": {
+                "enum": ["text", "toggle", "choice", "number"]
+              },
+              "value": {},
+              "choices": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "hint": {
+                "type": "string"
+              },
+              "min": {
+                "type": "number"
+              },
+              "max": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        "has_on_change": {
+          "type": "boolean"
+        },
+        "has_on_submit": {
+          "type": "boolean"
+        }
       }
     }
   },

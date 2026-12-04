@@ -16,6 +16,36 @@ describe("protocol contract", function()
     end)
   end
 
+  for _, f in ipairs(fixtures.specs) do
+    it((f.valid and "accepts" or "rejects") .. " spec: " .. f.name, function()
+      local errs = schema_lib.validate(schema, schema.specs[f.kind], f.spec, "$.spec")
+      if f.valid then
+        eq({}, errs)
+      else
+        ok(#errs > 0, "should have been rejected")
+      end
+    end)
+  end
+
+  it("what dialog.wire produces is valid against the spec shapes, for every widget fixture", function()
+    local dialog = require "opentui.dialog"
+    for kind, file in pairs { confirm = "confirm_danger.json", input = "input_demo.json", form = "form_demo.json" } do
+      local fh = assert(io.open(root .. "/ts/test/fixtures/" .. file, "r"))
+      local data = vim.json.decode(fh:read "*a")
+      fh:close()
+      data.kind = nil
+      for k in pairs(vim.deepcopy(data)) do
+        local name = k:match "^has_(.+)$"
+        if name then
+          data[k] = nil
+          data[name] = function() end
+        end
+      end
+      local wire = dialog.wire(dialog.normalize(kind, data))
+      eq({}, schema_lib.validate(schema, schema.specs[kind], wire, "$.spec"), kind)
+    end
+  end)
+
   it("the name tables in rpc.lua are the schema's two directions", function()
     local function keys(t)
       local out = vim.tbl_keys(t)

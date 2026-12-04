@@ -347,6 +347,8 @@ local function open_form(norm, _, on_closed)
       end
       return changed(f, f.choices[at % #f.choices + 1])
     end
+    -- The list is reopened after the prompt, with the cursor back on this field.
+    last = f.id
     state.menu.close()
     vim.ui.input({ prompt = f.label .. ": ", default = tostring(f.value) }, function(text)
       if state.closed then

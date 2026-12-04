@@ -181,20 +181,16 @@ export function reduce(st: FormState, a: FormAction): { state: FormState; effect
       switch (a.key) {
         case "escape":
         case "q":
-        case "C-c":
           return { state: st, effects: [{ type: "quit" }] };
         case "C-s":
           return { state: st, effects: [submit(st)] };
+        // Only what the legend lists: j/k, with the arrows as their aliases.
         case "j":
         case "down":
-        case "tab":
           return { state: to(st.cursor + 1), effects: [] };
         case "k":
         case "up":
-        case "S-tab":
           return { state: to(st.cursor - 1), effects: [] };
-        case "G":
-          return { state: to(n - 1), effects: [] };
         case "return":
         case "space":
           return activate(st, 1);

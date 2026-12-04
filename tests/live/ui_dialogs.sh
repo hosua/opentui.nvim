@@ -7,7 +7,8 @@
 # so switching themes never touches the real one.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
-S=~/.config/nvim/.claude/skills/nvim-create-and-integrate-plugin/scripts
+# NVIM_CONFIG_REPO: the nvim config checkout that has scripts/live_lib.sh (default ~/.config/nvim).
+S=${NVIM_CONFIG_REPO:-$HOME/.config/nvim}/scripts
 # shellcheck disable=SC2034
 LIVE_ISOLATE="base46"
 # shellcheck source=/dev/null

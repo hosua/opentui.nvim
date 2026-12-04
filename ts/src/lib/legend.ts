@@ -97,6 +97,7 @@ const ICONS: Record<string, string> = {
   tab: "⇥",
   backspace: "⌫",
   "S-enter": "⇧⏎",
+  "S-tab": "⇧⇥",
   "S-down": "⇧↓",
   "S-up": "⇧↑",
   up: "↑",

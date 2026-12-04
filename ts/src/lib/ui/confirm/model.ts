@@ -89,19 +89,13 @@ export function reduce(st: ConfirmState, a: ConfirmAction): { state: ConfirmStat
         }
         case "escape":
         case "q":
-        case "C-c":
           return { state: st, effects: [{ type: "quit" }] };
+        // Only what the legend lists: j/k, with the arrows as their aliases.
         case "j":
         case "down":
-        case "l":
-        case "right":
-        case "tab":
           return move(1);
         case "k":
         case "up":
-        case "h":
-        case "left":
-        case "S-tab":
           return move(-1);
         default:
           return { state: st, effects: [] };

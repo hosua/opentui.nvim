@@ -36,7 +36,9 @@ describe("form reducer", () => {
   test("j/k move between fields and clamp", () => {
     expect(run(["j", "j"]).state.cursor).toBe(2);
     expect(run(["k"]).state.cursor).toBe(0);
-    expect(run(["G"]).state.cursor).toBe(3);
+    // the arrows are aliases; Tab, G and the rest are not bound (the legend lists j/k only)
+    expect(run(["down", "down", "up"]).state.cursor).toBe(1);
+    expect(run(["tab", "G"]).state.cursor).toBe(0);
     expect(run(["j", "j", "j", "j", "j"]).state.cursor).toBe(3);
   });
 

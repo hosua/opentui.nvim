@@ -54,7 +54,7 @@ export const blocked = (st: InputState): boolean => st.error !== null && st.erro
 
 export function legendOf(spec: InputSpec): PriorityItem[] {
   const out: PriorityItem[] = [{ key: "enter", desc: "submit", priority: 1 }];
-  if (spec.has_complete && !spec.secret) out.push({ key: "tab", desc: "complete", priority: 2 });
+  if (spec.has_complete && !spec.secret) out.push({ key: "tab/S-tab", desc: "complete", priority: 2 });
   out.push({ key: "esc", desc: "cancel", priority: 0 });
   return out;
 }
@@ -106,7 +106,6 @@ export function reduce(st: InputState, a: InputAction): { state: InputState; eff
     case "key": {
       switch (a.key) {
         case "escape":
-        case "C-c":
           return { state: st, effects: [{ type: "quit" }] };
         case "return":
           if (blocked(st)) return { state: st, effects: [] };

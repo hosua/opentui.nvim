@@ -78,7 +78,7 @@ require("opentui.ui").confirm.sync({spec})            blocks, returns the key
         - id, title, lines (list of strings), danger (title in the danger
           colour; the choices that are not the default are drawn as danger)
         - choices (required): { key, label, default, danger }. `key` is
-          Neovim notation; j k h l <CR> <Esc> <Tab> and the arrows are the
+          Neovim notation; j k <CR> <Esc> and the up and down arrows are the
           dialog's own. `q` may be a choice.
         - on_choice(key): the key of the choice, or nil when cancelled
           (Esc, q, closed, replaced)

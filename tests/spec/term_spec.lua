@@ -123,6 +123,52 @@ describe("term", function()
     return table.concat(t)
   end
 
+  describe("explicit width", function()
+    local LEGEND = {
+      { "j/k", "move" },
+      { "/", "search" },
+      { "n/N", "next match" },
+      { "<Tab>", "switch pane" },
+      { "x", "a long action name" },
+      { "q", "close" },
+    }
+    local function open(extra)
+      local build = require "opentui.build"
+      local real = build.bin
+      build.bin = function()
+        return "sleep"
+      end
+      local o = vim.tbl_extend("force", { args = { "5" }, title = "L", legend = LEGEND }, extra)
+      local _, ctl = term.open(o)
+      build.bin = real
+      ok(ctl, "a float")
+      local cfg = vim.api.nvim_win_get_config(ctl.float.win)
+      local footer = ""
+      for _, c in ipairs(cfg.footer or {}) do
+        footer = footer .. c[1]
+      end
+      ctl.stop()
+      vim.wait(3000, function()
+        return not require("popup.float").is_open(ctl.float)
+      end)
+      return cfg, footer
+    end
+
+    it("keeps a width smaller than the legend, trims the legend and keeps the close key", function()
+      local cfg, footer = open { width = 30, explicit_width = true }
+      eq(30, cfg.width)
+      ok(footer:find("close", 1, true), footer)
+      ok(not footer:find("a long action name", 1, true), footer)
+    end)
+
+    it("without an explicit width the window grows to fit the legend", function()
+      local cfg, footer = open { width = 30 }
+      ok(cfg.width > 30, cfg.width)
+      ok(footer:find("switch pane", 1, true), footer)
+      ok(footer:find("close", 1, true), footer)
+    end)
+  end)
+
   describe("trim", function()
     local md = term.LEGENDS.md
 

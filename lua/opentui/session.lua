@@ -500,6 +500,7 @@ function M.new(norm, o)
     env = { OPENTUI_NVIM_SESSION = id },
     width = width,
     height = height,
+    explicit_width = norm.width ~= nil or nil,
     on_exit = function(code, tail)
       session:exited(code, tail)
     end,

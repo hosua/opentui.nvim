@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# Orphan check: after an OpenTUI window closes (or its Neovim goes away), no process of THAT
+# Neovim may be left running. Every nvim here carries a unique OT_ORPHAN_TAG in its environment, and
+# leftovers are found by that tag in /proc/<pid>/environ, so a host belonging to another Neovim
+# (the owner's) is never counted and nothing is ever killed by pattern. The only processes
+# killed are the tagged leftovers of this script's own runs, after they are counted.
+#
+#   close   :OpenTUI demo, q            -> expect 0 left
+#   quitwin :OpenTUI demo, :qa!         -> expect 0 left
+#   hangup  :OpenTUI demo, tmux server killed (terminal emulator closed) -> reported as `hangup`
+#   hangupapp  the same with a `run <app.ts>` window (legend_app fixture)
+#   control :terminal sleep, tmux server killed (no OpenTUI at all)      -> same baseline
+#   hostkill the host is SIGKILLed while the window is open: nvim must stay usable
+# N runs per case via ORPHAN_RUNS (default 2). Exit 1 when close/quitwin leave anything, or
+# when hangup leaves more than control does (the plugin made it worse than plain Neovim).
+set -uo pipefail
+root=$(cd "$(dirname "$0")/../.." && pwd)
+[ -x "$root/bin/opentui-nvim" ] || { echo "live orphans: binary not built, skipping"; exit 0; }
+# shellcheck source=/dev/null
+source "$root/tests/smoke/lib.sh"
+runs=${ORPHAN_RUNS:-2}
+tmp=$(mktemp -d)
+mkdir -p "$tmp/c/nvim"
+cat > "$tmp/c/nvim/init.lua" <<LUA
+vim.opt.runtimepath:prepend("$root")
+dofile("$root/tests/deps.lua").setup("$root")
+vim.o.termguicolors = true
+vim.cmd "runtime plugin/opentui.lua"
+require("opentui").setup { auto_build = false }
+LUA
+
+tagged() { # pids of processes whose environment carries tag $1
+  local p
+  for p in /proc/[0-9]*; do
+    [ -r "$p/environ" ] || continue
+    cat "$p/environ" 2>/dev/null | tr '\0' '\n' | grep -qx "OT_ORPHAN_TAG=$1" && echo "${p#/proc/}"
+  done
+}
+left_over() { # print leftovers of tag $1 (pid + command), kill them (they are ours), echo count
+  local pids n=0
+  pids=$(tagged "$1")
+  for p in $pids; do
+    n=$((n + 1)); echo "    left: $(ps -o pid=,ppid=,etime=,args= -p "$p" | cut -c1-150)" >&2
+  done
+  # shellcheck disable=SC2086
+  [ -n "$pids" ] && kill $pids 2>/dev/null
+  echo "$n"
+}
+start() { # start <tag> <cmd...>: nvim in its own tmux server, hermetic, tagged
+  local tag=$1; shift
+  SMOKE_SOCK="ot-orphan-$tag"
+  smoke_start 140 40 env OT_ORPHAN_TAG="$tag" XDG_CONFIG_HOME="$tmp/c" XDG_DATA_HOME="$tmp/d" \
+    XDG_STATE_HOME="$tmp/s" XDG_CACHE_HOME="$tmp/x" "$@"
+}
+total_left() { echo "$1" | awk '{s+=$1} END {print s+0}'; }
+
+declare -A result
+for case in close quitwin hangup hangupapp control hostkill; do
+  sum=0
+  for i in $(seq 1 "$runs"); do
+    tag="$$-$case-$i"
+    case $case in
+      hangupapp)
+        start "$tag" nvim
+        smoke_keys ":lua require('opentui').open({'run','$root/ts/test/fixtures/legend_app.ts'},{title='legend demo'})" Enter
+        sleep 2.5; smoke_expect 'legend demo' >/dev/null || echo "    (app window not up, run $i)" ;;
+      control) start "$tag" nvim; smoke_keys ":terminal sleep 600" Enter; sleep 1 ;;
+      *) start "$tag" nvim; smoke_keys ":OpenTUI demo" Enter; sleep 2.5; smoke_expect 'OpenTUI demo' >/dev/null || echo "    (window not up in $case run $i)" ;;
+    esac
+    case $case in
+      close) smoke_keys q; sleep 1; smoke_keys ":qa!" Enter ;;
+      quitwin) smoke_keys C-\\ C-n; smoke_keys ":qa!" Enter ;;
+      hangup | hangupapp | control) smoke_stop ;;
+      hostkill)
+        host=$(tagged "$tag" | while read -r p; do ps -o pid=,args= -p "$p"; done | awk '/opentui-nvim/ {print $1; exit}')
+        [ -n "$host" ] && kill -9 "$host"
+        sleep 1.5
+        smoke_screen | grep -E 'E[0-9]+:' && echo "    (error on screen after host kill, run $i)"
+        smoke_keys ":echo 'alive'" Enter
+        smoke_expect 'alive' >/dev/null || echo "    FAIL nvim unusable after the host was killed (run $i)"
+        smoke_keys C-\\ C-n; smoke_keys ":qa!" Enter ;;
+    esac
+    sleep 1.5
+    n=$(left_over "$tag")
+    sum=$((sum + n))
+    smoke_stop
+  done
+  result[$case]=$sum
+  echo "orphans $case: $sum leftover process(es) over $runs run(s)"
+done
+rm -rf "$tmp"
+rc=0
+[ "${result[close]}" -eq 0 ] || { echo "FAIL: close left processes behind"; rc=1; }
+[ "${result[quitwin]}" -eq 0 ] || { echo "FAIL: quitting with the window open left processes behind"; rc=1; }
+[ "${result[hostkill]}" -eq 0 ] || { echo "FAIL: killing the host left processes behind"; rc=1; }
+[ "${result[hangupapp]}" -le "${result[control]}" ] || { echo "FAIL: hangup with an app window leaves more than plain Neovim"; rc=1; }
+[ "${result[hangup]}" -le "${result[control]}" ] || { echo "FAIL: hangup leaves more than plain Neovim (${result[hangup]} > ${result[control]})"; rc=1; }
+[ "$rc" -eq 0 ] && echo "live orphans: ok"
+exit "$rc"

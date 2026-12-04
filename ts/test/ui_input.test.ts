@@ -132,7 +132,7 @@ describe("input completion", () => {
   });
 
   test("the legend lists tab only when the spec completes", () => {
-    expect(legendOf(spec).map((i) => i.key)).toEqual(["enter", "tab", "esc"]);
+    expect(legendOf(spec).map((i) => i.key)).toEqual(["enter", "tab/S-tab", "esc"]);
     expect(legendOf({ ...spec, has_complete: false }).map((i) => i.key)).toEqual(["enter", "esc"]);
     expect(legendOf(spec).at(-1)?.priority).toBe(0);
   });

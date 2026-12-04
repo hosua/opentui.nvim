@@ -75,7 +75,7 @@ describe("confirm spec", function()
 
   it("choice keys: supported notation, not a navigation key, unique, one default", function()
     raises("confirm", confirm { choices = { { key = "<F5>", label = "x" } } }, "choices[1].key: unsupported key")
-    for _, k in ipairs { "j", "k", "h", "l", "<CR>", "<Esc>", "<Tab>" } do
+    for _, k in ipairs { "j", "k", "<CR>", "<Esc>", "<Down>", "<Up>" } do
       raises("confirm", confirm { choices = { { key = k, label = "x" } } }, "cannot answer it")
     end
     raises(
@@ -88,7 +88,11 @@ describe("confirm spec", function()
       confirm { choices = { { key = "y", label = "a", default = true }, { key = "n", label = "b", default = true } } },
       "choices[2].default: only one choice"
     )
-    -- q and <Space> are fine
+    -- q, <Space>, h, l and <Tab> do nothing in a confirm, so a choice may take them
+    dialog.normalize(
+      "confirm",
+      confirm { choices = { { key = "h", label = "a" }, { key = "l", label = "b" }, { key = "<Tab>", label = "c" } } }
+    )
     dialog.normalize(
       "confirm",
       confirm { choices = { { key = "q", label = "quit" }, { key = "<Space>", label = "go" } } }

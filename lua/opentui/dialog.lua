@@ -24,8 +24,7 @@ local COMMON = {
 
 --- Keys a confirm dialog owns for itself; a choice cannot take them. `q` is free: a choice bound to
 --- it wins over cancel.
-local CONFIRM_RESERVED =
-  { "j", "k", "h", "l", "<CR>", "<Esc>", "<Tab>", "<S-Tab>", "<Down>", "<Up>", "<Left>", "<Right>" }
+local CONFIRM_RESERVED = { "j", "k", "<CR>", "<Esc>", "<Down>", "<Up>" }
 
 local FIELD_TYPES = { "text", "toggle", "choice", "number" }
 

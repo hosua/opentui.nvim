@@ -54,7 +54,17 @@ exports[`input frames empty state: prompt and the default with the caret at the 
 │  Branch name                             │
 │  › feature/                              │
 │                                          │
-╰──── ⏎ submit  ⇥ complete  esc cancel ────╯
+╰── ⏎ submit  ⇥/⇧⇥ complete  esc cancel ───╯
+"
+`;
+
+exports[`input frames a secret is masked 1`] = `
+"╭─────────────── New branch ───────────────╮
+│                                          │
+│  Branch name                             │
+│  › •••••••••••                           │
+│                                          │
+╰────────── ⏎ submit  esc cancel ──────────╯
 "
 `;
 
@@ -91,15 +101,5 @@ exports[`form frames editing a number: the error line under the field 1`] = `
 │              ✗ at most 10                │
 │                                          │
 ╰────── ⏎ keep  C-s submit  esc undo ──────╯
-"
-`;
-
-exports[`input frames a secret is masked 1`] = `
-"╭─────────────── New branch ───────────────╮
-│                                          │
-│  Branch name                             │
-│  › •••••••••••                           │
-│                                          │
-╰────────── ⏎ submit  esc cancel ──────────╯
 "
 `;

@@ -13,6 +13,9 @@
 #   dialogs :OpenTUI demo confirm/input/form each answered or cancelled, then :qa! -> expect 0 left
 #   quitdialog :OpenTUI demo input, :qa! with the dialog open        -> expect 0 left
 #   hostkill the host is SIGKILLed while the window is open: nvim must stay usable
+# Also counted: every `nvim --embed` that was a descendant of the test's own tmux pane while the
+# window was open and is still alive afterwards (a child Neovim that outlived its parent), found by
+# a process-tree snapshot, so it is counted even when it dropped the tag.
 # N runs per case via ORPHAN_RUNS (default 2). Exit 1 when close/quitwin leave anything, or
 # when hangup leaves more than control does (the plugin made it worse than plain Neovim).
 set -uo pipefail
@@ -38,9 +41,23 @@ tagged() { # pids of processes whose environment carries tag $1
     cat "$p/environ" 2>/dev/null | tr '\0' '\n' | grep -qx "OT_ORPHAN_TAG=$1" && echo "${p#/proc/}"
   done
 }
+descendants() { # pids below $1 (not $1 itself), from one ps snapshot
+  ps -eo pid=,ppid= | awk -v root="$1" '
+    { kids[$2] = kids[$2] " " $1 }
+    function walk(p, n, i, a) { n = split(kids[p], a, " "); for (i = 1; i <= n; i++) { print a[i]; walk(a[i]) } }
+    END { walk(root) }'
+}
+embed_left() { # of the pids in $1, those still alive that are `nvim --embed`: print them
+  local p
+  for p in $1; do
+    ps -o args= -p "$p" 2>/dev/null | grep -q 'nvim.* --embed' && echo "$p"
+  done
+}
 left_over() { # print leftovers of tag $1 (pid + command), kill them (they are ours), echo count
   local pids n=0
   pids=$(tagged "$1")
+  # shellcheck disable=SC2046
+  pids=$(printf '%s\n' $pids $(embed_left "$2") | sort -un | tr '\n' ' ')
   for p in $pids; do
     n=$((n + 1)); echo "    left: $(ps -o pid=,ppid=,etime=,args= -p "$p" | cut -c1-150)" >&2
   done
@@ -75,6 +92,8 @@ for case in close quitwin dialogs quitdialog hangup hangupapp control hostkill; 
       control) start "$tag" nvim; smoke_keys ":terminal sleep 600" Enter; sleep 1 ;;
       *) start "$tag" nvim; smoke_keys ":OpenTUI demo" Enter; sleep 2.5; smoke_expect 'OpenTUI demo' >/dev/null || echo "    (window not up in $case run $i)" ;;
     esac
+    pane=$(tmux -L "$SMOKE_SOCK" display -p '#{pane_pid}' 2>/dev/null)
+    tree=$([ -n "$pane" ] && descendants "$pane" | tr '\n' ' ')
     case $case in
       close) smoke_keys q; sleep 1; smoke_keys ":qa!" Enter ;;
       quitwin | quitdialog) smoke_keys C-\\ C-n; smoke_keys ":qa!" Enter ;;
@@ -90,7 +109,7 @@ for case in close quitwin dialogs quitdialog hangup hangupapp control hostkill; 
         smoke_keys C-\\ C-n; smoke_keys ":qa!" Enter ;;
     esac
     sleep 1.5
-    n=$(left_over "$tag")
+    n=$(left_over "$tag" "$tree")
     sum=$((sum + n))
     smoke_stop
   done

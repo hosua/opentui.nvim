@@ -46,6 +46,8 @@ return {
 | `:OpenTUI md {file}` | View a markdown file in a float. |
 | `:OpenTUI demo` | A list window declared from Lua: sections, rows, marks, search, two extra keys. Selections and actions come back through `vim.notify`. |
 | `:OpenTUI demo popup` | The same spec through the `popup.list_menu` fallback. |
+| `:OpenTUI demo app` | A `ui.app`: a TypeScript screen that calls a Lua handler, hears an event, retitles itself, resizes and logs. See "Apps" below. |
+| `:OpenTUI log` | The tail of the log apps write to (`stdpath("state")/opentui.log`). `q` closes. |
 | `:OpenTUI demo confirm`, `input`, `form` | The dialogs below, each reporting its answer through `vim.notify`. Add `popup` for the fallback. |
 | `:OpenTUI theme dump` | Print the colour tokens windows are drawn with (JSON). |
 
@@ -145,7 +147,7 @@ ui.confirm({
   choices = { { key = "y", label = "discard" }, { key = "n", label = "keep", default = true } },
   on_choice = function(key) end,           -- the key, or nil when cancelled
 })
-local key = ui.confirm.sync(spec)          -- blocks, returns the key (nil when cancelled)
+local key = ui.confirm.sync(spec)          -- blocks, returns the key (nil when cancelled); also from a mapping or :lua
 
 ui.input({
   title = "New branch", prompt = "Branch name", default = "feature/",
@@ -167,8 +169,13 @@ ui.form({
 })
 
 ui.toast({ "saved" }, { level = "ok" })    -- no process: popup.nvim's float.toast
-ui.notice({ "read this" }, { level = "warn", wait = true })
+ui.toast({ "formatting…" }, { close_on_activity = false, timeout_ms = 4000, on_close = function() end })
+ui.notice({ "read this" }, { level = "warn", wait = true, on_close = function() end })
 ```
+
+- `ui.confirm.sync` redraws the window and answers its keys while it waits, so it works from a mapping or `:lua` (where Neovim's own loop does not run until the call returns). `C-c` cancels (nil). Prefer `on_choice` when you can: a blocking call freezes everything else.
+- `ui.toast{ close_on_activity = false }` is for a message that must outlive the cursor moves its own cause triggers: only the timeout closes it. It needs popup.nvim from `b28266f` (an older copy ignores it; `ui.features.toast_close_on_activity` says).
+- `on_close()` of a toast or notice runs once when the window is gone, however it went: after `⏎` or `Esc` with `wait = true`, on close or timeout otherwise.
 
 - `confirm`: a choice's key answers at once, `⏎` answers the selected one, `j` `k` move, `Esc` and `q` cancel. A danger dialog is titled in the danger colour and draws the choices that are not the default as danger. The default choice starts selected.
 - `input`: `validate` puts its message under the field as you type and refuses `⏎` while it stands; `⇥` cycles the candidates of `complete`; `secret` masks the text with bullets.
@@ -232,10 +239,58 @@ ui.preview({ id = "p", rows = { ... }, position = "bottom", on_preview = fn })  
 - Popup fallback: a table is a list menu of aligned text (`s` sorts), a tree is its visible rows (`⏎` opens a branch), tabs show the active tab and switch with `1`-`9`, `[` and `]`. popup.nvim has no preview pane, so a window with one says so once.
 - `:OpenTUI demo tabs|table|tree|preview [popup]` opens each.
 
+### Apps: your own screen in TypeScript
+
+When no spec fits, a plugin ships a `.tsx` file and opens it as a window. The app uses the same widgets, theme and legend as the spec windows. Lua keeps the data and the actions and exposes only the functions it names. The walkthrough is in [docs/first-window.md](docs/first-window.md).
+
+```lua
+local h = require("opentui.ui").app({
+  id = "git-gud.diff",
+  title = "Diff",
+  entry = plugin_root .. "/opentui/diff.tsx",       -- a .ts or .tsx file
+  args = { target = "HEAD", cwd = vim.fn.getcwd() }, -- one JSON object, not argv
+  handlers = {                                       -- the only Lua functions the app can call
+    open_file = function(p, ctx) vim.cmd.edit(p.path) return { ok = true } end,
+  },
+  on_close = function(reason) end,                   -- "quit", "replaced" or "error"
+})
+h:emit("files", { count = 3 })                       -- an event for the app
+```
+
+```tsx
+import { AppWindow, useApp, useAppEvent, useAppKeys } from "opentui-nvim/app";
+
+export default function main(args: { target: string }) {   // the args object from Lua
+  const app = useApp();                                    // call, setTitle, resize, log, close, focused, busy, theme
+  useAppEvent("files", (p) => { /* h:emit("files", p) */ });
+  const legend = useAppKeys([{ key: "o", desc: "open", run: () => void app.call("open_file", { path: "a.lua" }) }]);
+  return <AppWindow legend={legend}>{(inner) => <text>{args.target}</text>}</AppWindow>;
+}
+```
+
+- The host is `opentui-nvim app <entry>`. The entry's default export (or `main`) is a function of the args object that returns the screen. It runs on the same widget library as `run` (no `node_modules`; `opentui-nvim/app`, `opentui-nvim/ui`, `@opentui/*`, `react`).
+- `app.call(name, payload)` is a request: Lua answers with the handler's return value (JSON data) or an error that the promise rejects with. A name Lua did not declare is refused; a handler that throws is logged and returned as an error. The window stays open. Requests time out after 5 s.
+- `h:emit(name, payload)` sends the app an event (`useAppEvent(name, fn)`). Events sent before the first frame wait and arrive in order. `h:busy(text)` and `h:idle()` show and clear the loading line above the border (`useApp().busy`; `AppWindow` draws it).
+- `app.setTitle(text)` retitles the float; `h:set_title(text)` does the same from Lua. `app.resize(w, h)` asks for another inner size; Lua clamps it to the screen (at least 20x5) and answers with what it granted. `app.log(level, message)` appends a line to the log file (`debug`, `info`, `warn`, `error`); `:OpenTUI log` shows it.
+- `useApp().focused` is false while a dialog or another window has the keyboard (Neovim sends `focus`); `useAppKeys` keys are inert then. `app.close(reason)` ends the window.
+- `useAppKeys(keys)` binds the key table and returns the legend that is published to the float footer, so keys and legend cannot drift. `q` closes and never drops; `{ esc: true }` makes it `q/Esc`.
+- An app has no popup fallback. Without the binary (and without bun to build it) the window does not open, says why, and `on_close("error")` runs. Run it standalone with `opentui-nvim app app.tsx --args='{"target":"HEAD"}'`: it draws its own border and `call` rejects. `--script keys.json --frames dir` runs it without a terminal.
+- The example is `ts/examples/hello-app/app.tsx`; `:OpenTUI demo app` opens it.
+
+### Feature detection
+
+`require("opentui.ui").features` is a read-only table of booleans for every optional field and window: `features.esc`, `.start`, `.search`, `.multi`, `.preview_pane`, `.app`, `.app_emit`, `.confirm_sync`, `.toast_close_on_activity`, `.key_when` (false: named in the design, not built) and so on. `require("opentui.features").list()` returns all of them. An unknown name is `false`. A plugin reads these instead of setting a field and catching `unknown field`.
+
+```lua
+local ui = require("opentui.ui")
+if ui.features.esc then spec.esc = "close" end
+```
+
 ## CLI reference
 
 ```text
 opentui-nvim run <entry> [-- args...]    load a plugin app (.ts/.tsx) at runtime
+opentui-nvim app <entry> [--args=json]   run a plugin app as a Neovim window (ui.app) or standalone
 opentui-nvim html2md [--url|--file|-]    HTML to markdown (mdream)
 opentui-nvim md view [--file|--url|-]    vim-like markdown viewer
 opentui-nvim modules [--json]            import every bundled package, print ok/fail
@@ -369,6 +424,7 @@ Each module is also a subpath, for example `opentui-nvim/ui`.
 | `layout` | `Size`, `clamp`, `scrollTop`, `tooSmall`, and the two-column math: `ncols`, `balance`, `GUTTER`, `MIN_DESC`. |
 | `theme` | `useTheme`, `ThemeProvider`, `makeTheme`, `loadThemeFile`, `themeFromMessage`, `DEFAULT_TOKENS`, `tokenColor`. Tokens come from Neovim; outside it the built-in dark palette. |
 | `rpc`, `protocol` | `openRpc`, `connectRpc`, `noRpc`, the `Rpc` interface; the message types, `PROTOCOL`, `envelope`. |
+| `app` | For `ui.app` apps: `useApp`, `useAppEvent`, `useAppKeys`, `AppWindow`, `AppProvider`, `makeBus`, the `AppMain` and `AppKey` types. |
 | `fuzzy`, `history` | `score`, `rank`; generic undo and redo (`start`, `commit`, `undo`, `redo`). |
 | `ui` | `Line`, `Rows`, `PaneHeader`, `Legend`, `Popup`, `TooSmall`, `useListNav`, `usePublishLegend`, and the widgets `Window` and `SectionList`. |
 

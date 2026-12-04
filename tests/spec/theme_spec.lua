@@ -218,11 +218,32 @@ describe("theme.resolve against real highlight groups", function()
 
   it("defines the OpenTUI groups as default links", function()
     theme.define_groups()
-    eq("Constant", vim.api.nvim_get_hl(0, { name = "OpenTUIMode" }).link)
+    eq("KeymapHelperMode", vim.api.nvim_get_hl(0, { name = "OpenTUIMode" }).link)
+    eq("PopupGroup", vim.api.nvim_get_hl(0, { name = "OpenTUISection" }).link)
     vim.api.nvim_set_hl(0, "OpenTUIMode", { fg = 0x123456 })
     theme.define_groups()
     eq(0x123456, vim.api.nvim_get_hl(0, { name = "OpenTUIMode" }).fg, "a user's own definition wins")
-    vim.api.nvim_set_hl(0, "OpenTUIMode", { link = "Constant" })
+    vim.api.nvim_set_hl(0, "OpenTUIMode", {})
+    theme.define_groups()
+  end)
+
+  it("a section header follows PopupGroup, not Title, and the mode letters follow KeymapHelperMode", function()
+    set("Title", { fg = 0xe0af68 })
+    set("PopupGroup", { fg = 0x80c0ff })
+    set("KeymapHelperMode", { fg = 0xff9e64 })
+    set("Constant", { fg = 0x00aa00 })
+    for _, g in ipairs { "OpenTUISection", "OpenTUIMode" } do
+      vim.api.nvim_set_hl(0, g, {})
+    end
+    theme.define_groups()
+    local m = theme.message()
+    local section, mode = m.tokens.section, m.tokens.mode
+    set("KeymapHelperMode", {})
+    local without = theme.message().tokens.mode
+    restore()
+    eq("#80c0ff", section, "headers use the section group, which follows PopupGroup")
+    eq("#ff9e64", mode)
+    ok(without ~= mode, "without KeymapHelperMode the mode letters fall back to Constant")
   end)
 
   it("replaces its own guarded foreground on reload but not a user's highlight", function()

@@ -48,9 +48,13 @@ M.GUARDED = {
 M.GUARDED_ON = { select_fg = "select_bg" }
 
 --- Groups of ours that follow a theme unless it or the user says otherwise.
+--- Each default link points at the next group of the token's chain (SOURCES), so defining ours as
+--- a default never hides the groups a plugin or a theme sets further down: a section header follows
+--- `PopupGroup`, the mode letters follow keymap-helper's `KeymapHelperMode` (and `Constant` when
+--- that group is not defined).
 M.DEFAULT_LINKS = {
-  OpenTUIMode = "Constant",
-  OpenTUISection = "Title",
+  OpenTUIMode = "KeymapHelperMode",
+  OpenTUISection = "PopupGroup",
   OpenTUIMatch = "Search",
 }
 

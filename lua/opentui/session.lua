@@ -5,6 +5,8 @@ local rpc = require "opentui.rpc"
 local specs = require "opentui.spec"
 local dialog = require "opentui.dialog"
 local pane = require "opentui.pane"
+local app = require "opentui.app"
+local log = require "opentui.log"
 
 local M = {}
 
@@ -111,10 +113,12 @@ function Session:send(name, payload)
   return rpc.send(self, name, payload)
 end
 
---- The message a TUI sent, already checked by rpc.dispatch (name known, session live).
+--- The message a TUI sent, already checked by rpc.dispatch (name known, session live). What the
+--- handler returns, when it is a table with `ok`, is the answer the TUI gets (`call`,
+--- `resize_request`); any other return is a plain acknowledgement.
 function Session:handle(name, payload)
   local h = self["on_" .. name]
-  h(self, payload)
+  return h(self, payload)
 end
 
 function Session:on_hello(p)
@@ -154,8 +158,8 @@ end
 function Session:mark_ready()
   self.ready = true
   self.ready_at = vim.uv.hrtime()
-  for _, ops in ipairs(self.queue) do
-    self:send("patch", { ops = ops })
+  for _, m in ipairs(self.queue) do
+    self:send(m[1], m[2])
   end
   self.queue = {}
   if self.on_ready then
@@ -167,6 +171,10 @@ function Session:on_event(p)
   local kind = self.norm.kind or "list"
   if p.action == "ready" then
     return self:mark_ready()
+  end
+  if kind == "app" then
+    -- An app talks through `call`; it has no actions, rows or marks of its own to route.
+    return
   end
   if vim.tbl_contains(dialog.KINDS, kind) then
     return dialog.on_event(self, p)
@@ -213,11 +221,98 @@ function Session:patch(ops)
   if #ops == 0 then
     return
   end
+  self:later("patch", { ops = ops })
+end
+
+--- Send a message now, or once the TUI has drawn its first frame (in order with the patches).
+--- @param name string
+--- @param payload table
+function Session:later(name, payload)
   if self.ready then
-    self:send("patch", { ops = ops })
+    self:send(name, payload)
   else
-    self.queue[#self.queue + 1] = ops
+    self.queue[#self.queue + 1] = { name, payload }
   end
+end
+
+--- Send the app a named event (`h:emit`).
+--- @param name string
+--- @param payload any
+function Session:emit(name, payload)
+  if payload == nil then
+    payload = vim.NIL
+  end
+  self:later("emit", { name = name, payload = payload })
+end
+
+--- The app (or any window) changed its title.
+function Session:on_title(p)
+  self.norm.title = p.text
+  if self.term and self.term.set_title then
+    self.term.set_title(p.text)
+  end
+end
+
+--- The app calls one of the handlers its spec declared. Returns the answer for the app.
+function Session:on_call(p)
+  if self.norm.kind ~= "app" then
+    return { ok = false, error = "this window has no handlers (only ui.app windows can call)" }
+  end
+  local res = app.call(self.norm, p.handler, p.payload, { handle = self.api, session = self.id })
+  if self.state == "closed" then
+    -- the process died while the handler was working: nobody is waiting for the answer
+    return { ok = false, error = "the window closed while the handler was running" }
+  end
+  if not res.ok then
+    log.write("warn", self.norm.id, res.error)
+  end
+  return res
+end
+
+--- The app asks for another size. The answer is the size it got after the clamp to the screen.
+function Session:on_resize_request(p)
+  local width, height = app.clamp(p.width, p.height, require("popup.geometry").env())
+  if self.term and self.term.resize then
+    self.term.resize(width, height)
+  end
+  return { ok = true, result = { width = width, height = height } }
+end
+
+--- A line from the app for the log file.
+function Session:on_log(p)
+  if not log.valid_level(p.level) then
+    return { ok = false, error = ("unknown log level %q"):format(tostring(p.level)) }
+  end
+  log.write(p.level, self.norm.id, p.message)
+end
+
+--- Tell the app when the window gains or loses the keyboard (a dialog opened on top of it, a
+--- jump elsewhere). Apps only; sent when the answer changes.
+function Session:track_focus()
+  local win = self.term and self.term.float and self.term.float.win
+  if not win or self.norm.kind ~= "app" then
+    return
+  end
+  local group = vim.api.nvim_create_augroup("opentui_focus_" .. self.id:gsub("%W", "_"), { clear = true })
+  self.focus_group = group
+  local function check()
+    if self.state ~= "mounted" then
+      return
+    end
+    local focused = vim.api.nvim_get_current_win() == win
+    if focused ~= self.focused then
+      self.focused = focused
+      self:send("focus", { focused = focused })
+    end
+  end
+  self.focused = true
+  vim.api.nvim_create_autocmd({ "WinEnter", "WinLeave" }, {
+    group = group,
+    callback = function()
+      -- WinLeave fires before the new window is current: look again once the move is done.
+      vim.schedule(check)
+    end,
+  })
 end
 
 function Session:is_open()
@@ -257,7 +352,8 @@ end
 --- entry. Then `on_close(reason)`.
 --- @param reason string|nil
 --- @param tail string[]|nil last lines the process printed, shown when it died
-function Session:teardown(reason, tail)
+--- @param code integer|nil the process's exit code
+function Session:teardown(reason, tail, code)
   if self.state == "closed" then
     return
   end
@@ -268,6 +364,10 @@ function Session:teardown(reason, tail)
     self.timer:close()
   end
   self.timer = nil
+  if self.focus_group then
+    pcall(vim.api.nvim_del_augroup_by_id, self.focus_group)
+    self.focus_group = nil
+  end
   if self.unsubscribe then
     self.unsubscribe()
     self.unsubscribe = nil
@@ -277,7 +377,14 @@ function Session:teardown(reason, tail)
   end
   sessions[self.id] = nil
   dialog.cancel(self)
-  if reason == "error" and tail and #tail > 0 then
+  if reason == "error" and code and code ~= 0 then
+    -- also with no output at all: a window that vanishes without a word is the worst answer
+    local msg = ("opentui: the window process stopped (exit %d)."):format(code)
+    if tail and #tail > 0 then
+      msg = msg .. " Last output:\n" .. table.concat(tail, "\n")
+    end
+    notify(msg, vim.log.levels.ERROR)
+  elseif reason == "error" and tail and #tail > 0 then
     notify("opentui: the window process stopped. Last output:\n" .. table.concat(tail, "\n"), vim.log.levels.ERROR)
   end
   self:call("on_close", reason)
@@ -295,7 +402,7 @@ function Session:exited(code, tail)
   if not reason then
     reason = code == 0 and "quit" or "error"
   end
-  self:teardown(reason, tail)
+  self:teardown(reason, tail, code)
 end
 
 --- @param norm table from opentui.spec
@@ -331,24 +438,32 @@ function M.new(norm, o)
     end
   end)
   -- Default size: fit the content, never more than 92% of the editor (the float is widened to its
-  -- legend once the TUI publishes it).
+  -- legend once the TUI publishes it). An app has no content to measure: it gets the configured
+  -- float size until it asks for another (`resize_request`).
   local kind = norm.kind or "list"
-  -- A list with a pane is sized by pane.estimate, which leaves room for the pane; every other
-  -- body is at least pane.MIN_WIDTH wide (the host draws nothing below 28 cells).
-  local estimate = kind == "list" and not norm.preview and specs.estimate
-    or (vim.tbl_contains(dialog.KINDS, kind) and dialog.estimate or pane.estimate)
-  local ew, eh = estimate(norm)
-  if not vim.tbl_contains(dialog.KINDS, kind) then
-    -- a window of three short rows would otherwise open narrower than the host can draw
-    ew, eh = math.max(ew, pane.MIN_WIDTH), math.max(eh, 8)
+  local width, height, args = norm.width, norm.height, { "host" }
+  if kind == "app" then
+    args = { "app", norm.entry }
+  else
+    -- A list with a pane is sized by pane.estimate, which leaves room for the pane; every other
+    -- body is at least pane.MIN_WIDTH wide (the host draws nothing below 28 cells).
+    local estimate = kind == "list" and not norm.preview and specs.estimate
+      or (vim.tbl_contains(dialog.KINDS, kind) and dialog.estimate or pane.estimate)
+    local ew, eh = estimate(norm)
+    if not vim.tbl_contains(dialog.KINDS, kind) then
+      -- a window of three short rows would otherwise open narrower than the host can draw
+      ew, eh = math.max(ew, pane.MIN_WIDTH), math.max(eh, 8)
+    end
+    width = width or math.min(ew, math.floor(vim.o.columns * 0.92))
+    height = height or math.min(eh, math.floor(vim.o.lines * 0.92))
   end
   local ok, term = pcall(o.launch, {
-    args = { "host" },
+    args = args,
     title = norm.title or "opentui",
     danger = norm.danger,
     env = { OPENTUI_NVIM_SESSION = id },
-    width = norm.width or math.min(ew, math.floor(vim.o.columns * 0.92)),
-    height = norm.height or math.min(eh, math.floor(vim.o.lines * 0.92)),
+    width = width,
+    height = height,
     on_exit = function(code, tail)
       session:exited(code, tail)
     end,
@@ -361,6 +476,7 @@ function M.new(norm, o)
     error(ok and "could not open the window" or term, 0)
   end
   session.term = term
+  session:track_focus()
   return session
 end
 

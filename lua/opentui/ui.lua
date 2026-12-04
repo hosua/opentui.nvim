@@ -29,8 +29,13 @@
 local specs = require "opentui.spec"
 local dialog = require "opentui.dialog"
 local pane = require "opentui.pane"
+local app = require "opentui.app"
 
 local M = {}
+
+--- What this copy can do, as booleans (`ui.features.esc`, `.start`, `.search`, `.app`, …), so a
+--- plugin feature-detects instead of probing the validator. See opentui.features.
+M.features = require("opentui.features").features
 
 --- Starts the host in a float and returns its OpenTUITerm; tests replace it with a fake.
 --- @type fun(opts: table): table|nil
@@ -56,6 +61,8 @@ function Handle:_ops(patch)
   local kind = self.norm.kind or "list"
   if kind == "list" then
     return specs.patch_ops(self.norm, patch)
+  elseif kind == "app" then
+    return app.patch_ops(self.norm, patch)
   elseif vim.tbl_contains(dialog.KINDS, kind) then
     return dialog.patch_ops(self.norm, patch)
   end
@@ -95,8 +102,8 @@ function Handle:set_rows(a, b, c)
   local kind = self.norm.kind or "list"
   if kind == "list" then
     return self:update { sections = { [a] = { rows = b } } }
-  elseif vim.tbl_contains(dialog.KINDS, kind) then
-    error(("set_rows: a %s has no rows"):format(kind), 2)
+  elseif kind == "app" or vim.tbl_contains(dialog.KINDS, kind) then
+    error(("set_rows: a%s %s has no rows"):format(kind == "app" and "n" or "", kind), 2)
   end
   self:update(pane.rows_patch(self.norm, a, b, c))
 end
@@ -115,8 +122,8 @@ end
 --- @param id string
 function Handle:select(id)
   local kind = self.norm.kind or "list"
-  if vim.tbl_contains(dialog.KINDS, kind) then
-    error(("select: a %s has no rows"):format(kind), 2)
+  if kind == "app" or vim.tbl_contains(dialog.KINDS, kind) then
+    error(("select: a%s %s has no rows"):format(kind == "app" and "n" or "", kind), 2)
   end
   if kind == "tabs" then
     return self:update { tabs = { [self.norm.active] = { cursor = id } } }
@@ -131,6 +138,39 @@ function Handle:select_tab(id)
     error("select_tab: not a tabs window", 2)
   end
   self:update { active = id }
+end
+
+--- Send an event to an app: `name` (a non-empty string) and `payload` (JSON data). The app hears it
+--- with `useAppEvent(name, fn)`. Before the app has drawn its first frame the events wait and are
+--- sent in order. Returns false when the window is not open.
+--- @param name string
+--- @param payload any
+--- @return boolean sent
+function Handle:emit(name, payload)
+  if self.norm.kind ~= "app" then
+    error("emit: only a ui.app window hears events (this one is a " .. (self.norm.kind or "list") .. ")", 2)
+  end
+  if type(name) ~= "string" or name == "" then
+    error("emit: the event name must be a non-empty string, got " .. vim.inspect(name), 2)
+  end
+  local ok, err = pcall(app.check_data, payload, "payload")
+  if not ok then
+    error("emit: " .. tostring(err), 2)
+  end
+  if self.closed then
+    return false
+  end
+  if self.session then
+    self.session:emit(name, payload)
+    return true
+  end
+  if self.pending then
+    -- still waiting for the binary to build: these are sent once the window opens
+    self.early = self.early or {}
+    self.early[#self.early + 1] = { name, payload }
+    return true
+  end
+  return false
 end
 
 --- Show a one-line loading status above the bottom border while a job runs; `h:idle()` clears it.
@@ -254,6 +294,10 @@ local function open_opentui(h)
     h:_forget()
   end
   h.session = session
+  for _, e in ipairs(h.early or {}) do
+    session:emit(e[1], e[2])
+  end
+  h.early = nil
 end
 
 local function open_popup(h)
@@ -293,6 +337,16 @@ local function open_norm(norm)
   local h = setmetatable({ norm = norm }, Handle)
   M.open_lists[norm.id] = h
   local choice, why = M.choose(norm, environment())
+  if norm.kind == "app" and choice == "popup" then
+    -- An app is TypeScript: there is nothing to draw it with when the binary is missing.
+    notify(("cannot open the app %q: %s"):format(norm.id, why or "it needs the opentui binary"), vim.log.levels.ERROR)
+    h.closed = true
+    h:_forget()
+    if norm.on_close then
+      pcall(norm.on_close, "error")
+    end
+    return h
+  end
   if why then
     notify(("using the popup renderer: %s"):format(why))
   end
@@ -307,6 +361,13 @@ local function open_norm(norm)
       end
       if ok then
         open_opentui(h)
+      elseif norm.kind == "app" then
+        notify(("cannot open the app %q: the binary could not be built"):format(norm.id), vim.log.levels.ERROR)
+        h.closed = true
+        h:_forget()
+        if norm.on_close then
+          pcall(norm.on_close, "error")
+        end
       else
         notify "using the popup renderer: the binary could not be built"
         open_popup(h)
@@ -325,6 +386,8 @@ function M.wire(norm)
   local kind = norm.kind or "list"
   if kind == "list" then
     return specs.wire(norm)
+  elseif kind == "app" then
+    return app.wire(norm)
   elseif vim.tbl_contains(dialog.KINDS, kind) then
     return dialog.wire(norm)
   end
@@ -366,6 +429,16 @@ function M.tabs(spec)
   return open_norm(pane.normalize("tabs", spec))
 end
 
+--- A plugin's own screen: `entry` is a `.tsx` file that exports a component taking the `args`
+--- object; `handlers` are the only Lua functions it can call; `h:emit(name, payload)` sends it an
+--- event. Apps have no popup fallback: without the binary the window does not open and says why.
+--- See docs/first-window.md.
+--- @param spec { id: string, title: string|nil, entry: string, args: table|nil, handlers: table<string, function>|nil, on_close: fun(reason: string)|nil, width: number|nil, height: number|nil }
+--- @return table handle
+function M.app(spec)
+  return open_norm(app.normalize(spec))
+end
+
 --- A question with a few choices. `spec.on_choice(key)` gets the key of the choice, or nil when
 --- the dialog was cancelled. `ui.confirm.sync(spec)` blocks and returns the same.
 --- @param spec table
@@ -374,7 +447,73 @@ local function confirm(spec)
   return open_norm(dialog.normalize("confirm", spec))
 end
 
---- Block (processing events) until the confirm is answered; returns the key, nil when cancelled.
+--- Whether anyone can see and answer a window: a UI is attached. Tests replace it with one that
+--- says yes so `confirm.sync` waits for a scripted answer in headless Neovim.
+--- @type fun(): boolean
+M.has_ui = function()
+  return #vim.api.nvim_list_uis() > 0
+end
+
+--- How a key that Neovim reports by name reaches a terminal job.
+local TERM_KEYS = {
+  ["<Up>"] = "\27[A",
+  ["<Down>"] = "\27[B",
+  ["<Right>"] = "\27[C",
+  ["<Left>"] = "\27[D",
+  ["<S-Up>"] = "\27[1;2A",
+  ["<S-Down>"] = "\27[1;2B",
+  ["<Home>"] = "\27[H",
+  ["<End>"] = "\27[F",
+  ["<PageUp>"] = "\27[5~",
+  ["<PageDown>"] = "\27[6~",
+  ["<Del>"] = "\27[3~",
+  ["<BS>"] = "\127",
+  ["<S-Tab>"] = "\27[Z",
+}
+
+--- One round of the wait: show what changed on screen, then hand the keys the user typed to the
+--- window. Inside a mapping or `:lua` Neovim's own loop does neither (it only runs again once the
+--- call returns), so a blocking caller has to. A window in the terminal gets the bytes sent to its
+--- job; the popup fallback gets them as typed keys.
+--- @param h table the confirm's handle
+local function pump(h)
+  -- No UI (headless): there is no screen to redraw and no keyboard to read; reading one crashed
+  -- Neovim 0.12 (getcharstr with nothing attached).
+  if #vim.api.nvim_list_uis() == 0 then
+    return
+  end
+  vim.cmd "redraw"
+  while true do
+    local ok, c = pcall(vim.fn.getcharstr, 0)
+    if not ok or c == nil or c == "" then
+      return
+    end
+    -- C-c does nothing in these windows (house rule): not forwarded, and the wait goes on.
+    if c ~= "\3" then
+      local session = h.session
+      if session and session.term and session.term.float and vim.api.nvim_buf_is_valid(session.term.float.buf) then
+        local bytes = c
+        if c:byte(1) == 0x80 then
+          -- a key Neovim names (arrows, F-keys, mouse): the ones a terminal knows, nothing else
+          bytes = TERM_KEYS[vim.fn.keytrans(c)]
+        end
+        local chan = vim.bo[session.term.float.buf].channel
+        if bytes and chan and chan > 0 then
+          pcall(vim.api.nvim_chan_send, chan, bytes)
+        end
+      elseif h.fallback then
+        pcall(vim.api.nvim_feedkeys, c, "tx", false)
+      end
+    end
+  end
+end
+
+--- Block until the confirm is answered; returns the key, nil when cancelled. The window is drawn
+--- and answers keys while this waits, also when it is called from a mapping or `:lua` (where the
+--- screen is otherwise only redrawn after the call returns). `C-c` does nothing, as everywhere in
+--- these windows: `q` and `Esc` cancel. With no UI attached (headless, a script, CI) nobody can
+--- answer, so it does not wait and opens nothing: the answer is the key of the choice marked
+--- `default` (nil when none is), also passed to `on_choice`.
 --- @param spec table
 --- @return string|nil
 local function confirm_sync(spec)
@@ -390,14 +529,37 @@ local function confirm_sync(spec)
       end
     end,
   })
+  if not M.has_ui() then
+    local norm = dialog.normalize("confirm", copy)
+    local key
+    for _, c in ipairs(norm.choices) do
+      if c.default then
+        key = c.key
+      end
+    end
+    copy.on_choice(key)
+    return key
+  end
+  local mode = vim.fn.mode()
   local h = confirm(copy)
   -- A window that never opened (a bad build, no popup.nvim) has already said why and answers nil.
   if not done and not h:is_open() then
     return nil
   end
-  vim.wait(math.floor(2 ^ 31 - 1), function()
-    return done
-  end, 10)
+  while not done do
+    local finished = vim.wait(25, function()
+      return done
+    end, 5)
+    if finished then
+      break
+    end
+    -- why == -2 is a C-c: vim.wait has consumed it, and C-c does nothing here, so wait on.
+    pump(h)
+  end
+  -- term.open asked for insert mode; the caller was in `mode` and the window is gone.
+  if not mode:find "^[itR]" then
+    vim.cmd "stopinsert"
+  end
   return result
 end
 

@@ -9,7 +9,7 @@ local M = {}
 
 --- Install the fakes; returns the record and a `done()` that restores everything.
 function M.rig()
-  local rec = { sent = {}, legends = {}, titles = {}, launched = 0, mismatch = 0, notices = {} }
+  local rec = { sent = {}, legends = {}, titles = {}, resizes = {}, launched = 0, mismatch = 0, notices = {} }
   local saved = {
     launch = ui.launch,
     transport = rpc.transport,
@@ -18,6 +18,7 @@ function M.rig()
     grace = session_mod.CLOSE_GRACE,
     notify = vim.notify,
     choose = ui.choose,
+    has_ui = ui.has_ui,
   }
   ui.launch = function(opts)
     rec.launched = rec.launched + 1
@@ -36,6 +37,9 @@ function M.rig()
       end,
       set_title = function(t)
         rec.titles[#rec.titles + 1] = t
+      end,
+      resize = function(w, h)
+        rec.resizes[#rec.resizes + 1] = { w, h }
       end,
       size = function()
         return 40, 10
@@ -61,6 +65,11 @@ function M.rig()
   vim.notify = function(msg, level)
     rec.notices[#rec.notices + 1] = { msg = msg, level = level }
   end
+  -- A fake host stands for a UI: confirm.sync waits for the scripted answer instead of answering
+  -- the default at once (that is the headless behaviour, tested in confirm_sync_headless_spec).
+  ui.has_ui = function()
+    return true
+  end
   -- Run the real renderer choice on a machine without the binary too.
   ui.choose = function()
     return "opentui"
@@ -70,6 +79,7 @@ function M.rig()
     ui.launch, rpc.transport, session_mod.check_chan = saved.launch, saved.transport, saved.check
     session_mod.on_mismatch, session_mod.CLOSE_GRACE, vim.notify, ui.choose =
       saved.mismatch, saved.grace, saved.notify, saved.choose
+    ui.has_ui = saved.has_ui
     ui.open_lists = {}
   end
   --- A message from the binary, through the real dispatch.

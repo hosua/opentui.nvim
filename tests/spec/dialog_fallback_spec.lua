@@ -122,6 +122,10 @@ describe("confirm fallback", function()
   end)
 
   it("confirm.sync works through the popup and returns the key", function()
+    local saved_ui = ui.has_ui
+    ui.has_ui = function()
+      return true
+    end
     vim.defer_fn(function()
       local ok_, err = pcall(function()
         press(ui.open_lists["fb.confirm"].fallback.win(), "n")
@@ -132,7 +136,9 @@ describe("confirm fallback", function()
         ui.open_lists["fb.confirm"]:close()
       end
     end, 20)
-    eq("n", ui.confirm.sync(confirm_spec()))
+    local key = ui.confirm.sync(confirm_spec())
+    ui.has_ui = saved_ui
+    eq("n", key)
   end)
 
   it("parity: the popup's choices are the spec's, danger by the same rule as the TUI", function()

@@ -92,7 +92,8 @@ export function withPreview<S>(inner: Kind<S>): Kind<PvComposite<S>> {
       }
       if (a.type === "key" && !inner.capturing(c.s)) {
         const key = (a as { key: string }).key;
-        if (key === "p") return { state: toggle(c), effects: [] };
+        // `p` is in the legend only where the pane fits, so it does nothing where it does not.
+        if (key === "p" && fits(c.pv.spec, c.size)) return { state: toggle(c), effects: [] };
         if (key === "C-f" || key === "C-b") return { state: scrolled(c, key === "C-f" ? 1 : -1), effects: [] };
       }
       const r = inner.reduce(c.s, a);

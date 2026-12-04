@@ -201,6 +201,11 @@ Options of a list, table and tree:
                             does; the legend shows q/Esc. With a search
                             active Esc clears it first. Default: q only.
 
+        danger = true keys ask first: a danger confirm names the row and
+        the action runs on y only; confirm = false on the key skips it.
+        Digits are Vim counts in a list, table and tree (in tabs they pick
+        a tab); zR opens only what is loaded.
+
                                                       *opentui-ui-handle*
 Handle methods added with these windows:
 

@@ -86,6 +86,14 @@ describe("table over the fake host", function()
       rec.peer(id, "event", { action = "select", row = "a", marked = { "a" }, query = "" })
       rec.peer(id, "event", { action = "kill", row = "b", marked = { "a" }, query = "" })
       eq({ { "a", { n = 1 }, { "a" } } }, selected)
+      -- kill is a danger key: a confirm window asks first, and `y` runs the action
+      eq({}, acted, "nothing runs before the answer")
+      eq(2, rec.launched)
+      local confirm = rec.opts.env.OPENTUI_NVIM_SESSION
+      rec.peer(confirm, "hello", { protocol = 1, binary_version = "0.1.0", kind = "host", chan = 5 })
+      eq({ "confirm", true }, { rec.last("mount").payload.spec.kind, rec.last("mount").payload.spec.danger })
+      rec.peer(confirm, "event", { action = "ready" })
+      rec.peer(confirm, "event", { action = "choice", value = "y" })
       eq({ { "kill", "b", { "a" } } }, acted)
       valid(rec)
       h:close()
@@ -134,6 +142,80 @@ describe("table over the fake host", function()
     local ok_, e = pcall(h.busy, h, 3)
     ok(not ok_ and tostring(e):find "busy: expected a string", tostring(e))
     valid(rec)
+    rec.done()
+  end)
+end)
+
+describe("danger keys ask first", function()
+  local function open(extra)
+    local rec = fake.rig()
+    local acted = {}
+    ui.table(table_spec(vim.tbl_extend("force", {
+      keys = {
+        { key = "x", desc = "kill", action = "kill", danger = true },
+        { key = "X", desc = "kill now", action = "kill-now", danger = true, confirm = false },
+        { key = "t", desc = "tag", action = "tag" },
+      },
+      on_action = function(action, ctx)
+        acted[#acted + 1] = { action, ctx.row.id }
+      end,
+    }, extra or {})))
+    local id = hello(rec)
+    return rec, id, acted
+  end
+
+  it("a danger key opens a danger confirm naming the row; n runs nothing, y runs the action", function()
+    local rec, id, acted = open()
+    rec.peer(id, "event", { action = "kill", row = "a", marked = {}, query = "" })
+    eq({}, acted)
+    local c = rec.opts.env.OPENTUI_NVIM_SESSION
+    eq(2, rec.launched)
+    hello(rec)
+    local spec = rec.last("mount").payload.spec
+    eq({ "confirm", "Kill", true, "alpha" }, { spec.kind, spec.title, spec.danger, spec.lines[1] })
+    eq("n", spec.choices[2].key)
+    eq(true, spec.choices[2].default)
+    rec.peer(c, "event", { action = "choice", value = "n" })
+    eq({}, acted, "n keeps")
+    rec.peer(id, "event", { action = "kill", row = "b", marked = {}, query = "" })
+    rec.peer(
+      rec.opts.env.OPENTUI_NVIM_SESSION,
+      "hello",
+      { protocol = 1, binary_version = "0.1.0", kind = "host", chan = 5 }
+    )
+    rec.peer(rec.opts.env.OPENTUI_NVIM_SESSION, "event", { action = "choice", value = "y" })
+    eq({ { "kill", "b" } }, acted)
+    rec.done()
+  end)
+
+  it("confirm = false and an ordinary key run at once", function()
+    local rec, id, acted = open()
+    rec.peer(id, "event", { action = "kill-now", row = "a", marked = {}, query = "" })
+    rec.peer(id, "event", { action = "tag", row = "b", marked = {}, query = "" })
+    eq({ { "kill-now", "a" }, { "tag", "b" } }, acted)
+    eq(1, rec.launched)
+    rec.done()
+  end)
+
+  it("a list's danger key asks too", function()
+    local rec = fake.rig()
+    local acted = {}
+    ui.list {
+      id = "d.list",
+      sections = { { id = "s", title = "S", rows = { { id = "r", label = "row" } } } },
+      keys = { { key = "D", desc = "discard", action = "discard", danger = true } },
+      on_action = function(a)
+        acted[#acted + 1] = a
+      end,
+    }
+    local id = hello(rec)
+    rec.peer(id, "event", { action = "discard", row = "r", section = "s", marked = {}, query = "" })
+    eq({}, acted)
+    local c = rec.opts.env.OPENTUI_NVIM_SESSION
+    rec.peer(c, "hello", { protocol = 1, binary_version = "0.1.0", kind = "host", chan = 5 })
+    rec.peer(c, "event", { action = "ready" })
+    rec.peer(c, "event", { action = "choice", value = "y" })
+    eq({ "discard" }, acted)
     rec.done()
   end)
 end)
@@ -418,5 +500,54 @@ describe("tabs over the fake host", function()
     local ok_, e = pcall(h.select_tab, h, "x")
     ok(not ok_ and tostring(e):find "not a tabs window", tostring(e))
     rec.done()
+  end)
+end)
+
+describe("a window opens wide enough for what the host draws", function()
+  local function opened(open, spec)
+    local cols, lines = vim.o.columns, vim.o.lines
+    vim.o.columns, vim.o.lines = 140, 50
+    local rec = fake.rig()
+    open(spec)
+    local w, h = rec.opts.width, rec.opts.height
+    rec.done()
+    vim.o.columns, vim.o.lines = cols, lines
+    return w, h
+  end
+  local small = { { id = "s", title = "S", rows = { { id = "a", label = "a" } } } }
+
+  it("a tiny list is not narrower than the host's minimum (28 cells)", function()
+    local w, h = opened(ui.list, { id = "w.small", sections = small })
+    ok(w >= 28 and h >= 6, ("%dx%d"):format(w, h))
+  end)
+
+  it("a list with a pane on the right leaves room for both, and a diff", function()
+    local w, h = opened(ui.list, { id = "w.pv", sections = small, preview = { on_preview = function() end } })
+    ok(w >= 30 + 26 + 1, "width " .. w)
+    ok(h >= 14, "height " .. h)
+  end)
+
+  it("a pane below makes the window tall, and a table or tree with a pane gets the same room", function()
+    local w, h = opened(ui.list, {
+      id = "w.pvb",
+      sections = small,
+      preview = { position = "bottom", on_preview = function() end },
+    })
+    ok(w >= 28 and h >= 20, ("%dx%d"):format(w, h))
+    w, h = opened(ui.table, table_spec { id = "w.t", preview = { on_preview = function() end } })
+    ok(w >= 57 and h >= 14, ("%dx%d"):format(w, h))
+    w, h =
+      opened(ui.tree, { id = "w.tr", rows = { { id = "a", label = "a" } }, preview = { on_preview = function() end } })
+    ok(w >= 57 and h >= 14, ("%dx%d"):format(w, h))
+  end)
+
+  it("an explicit width and height still win", function()
+    local w, h = opened(ui.list, { id = "w.fixed", sections = small, width = 40, height = 9 })
+    eq({ 40, 9 }, { w, h })
+  end)
+
+  it("the preview demo is tall enough to show its whole diff", function()
+    local w, h = opened(ui.preview, require("opentui.demo").preview_spec())
+    ok(w >= 57 and h >= 12, ("%dx%d"):format(w, h))
   end)
 end)

@@ -45,6 +45,14 @@ for theme in catppuccin ashes one_light; do
   raw=$(rx "luaeval('string.format(\"#%06x\", vim.api.nvim_get_hl(0, { name = \"PopupGroup\", link = false }).fg or 0)')")
   echo "  section token $sec, PopupGroup $raw"
   [ "$(rx "luaeval('vim.api.nvim_get_hl(0, { name = \"OpenTUISection\" }).link')")" = "PopupGroup" ] || fail "OpenTUISection no longer links to PopupGroup"
+  # diff colours (contract 06): an added line and a hunk header must not look alike
+  add=$(rx "luaeval('require(\"opentui.theme\").resolve().tokens.add')")
+  rem=$(rx "luaeval('require(\"opentui.theme\").resolve().tokens.remove')")
+  hunk=$(rx "luaeval('require(\"opentui.theme\").resolve().tokens.hunk')")
+  echo "  diff tokens: add $add remove $rem hunk $hunk"
+  [ "$add" != "$hunk" ] || fail "the hunk header and an added line have the same colour ($add) on $theme"
+  [ "$rem" != "$hunk" ] || fail "the hunk header and a removed line have the same colour ($rem) on $theme"
+  [ "$add" != "$rem" ] || fail "added and removed lines have the same colour on $theme"
 
   # table: the first row (a danger row) is under the cursor; then a plain row; then sorted
   smoke_keys ":OpenTUI demo table" Enter
@@ -83,6 +91,7 @@ for theme in catppuccin ashes one_light; do
   smoke_keys j j
   sleep 1.5
   smoke_expect '@@ '
+  smoke_expect '\+local pane'
   contrast "$theme" "preview, diff"
   smoke_keys j j
   sleep 1.5

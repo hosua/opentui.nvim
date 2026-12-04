@@ -1,5 +1,5 @@
 // The preview pane as rows: lines, a highlighted file slice, or a diff. Pure; frame tests assert
-// on it. Diff lines are coloured by meaning (`ok` added, `danger` removed, `info` hunk header), so
+// on it. Diff lines are coloured by the diff tokens (`add`, `remove`, `hunk`; they fall back to ok, danger and info), so
 // they follow the theme like everything else.
 import { clip, fit, type Row, width } from "../../rows.ts";
 import type { Theme } from "../../theme.ts";
@@ -13,9 +13,9 @@ export function diffRow(line: string, t: Theme): Row {
   const k = t.tokens;
   if (line.startsWith("+++") || line.startsWith("---") || line.startsWith("diff ") || line.startsWith("index "))
     return [{ t: line, fg: k.section, bold: true }];
-  if (line.startsWith("@@")) return [{ t: line, fg: k.info }];
-  if (line.startsWith("+")) return [{ t: line, fg: k.ok }];
-  if (line.startsWith("-")) return [{ t: line, fg: k.danger }];
+  if (line.startsWith("@@")) return [{ t: line, fg: k.hunk }];
+  if (line.startsWith("+")) return [{ t: line, fg: k.add }];
+  if (line.startsWith("-")) return [{ t: line, fg: k.remove }];
   return [{ t: line, fg: k.fg }];
 }
 

@@ -36,6 +36,15 @@ describe("layout", () => {
     expect(layout(initPv(spec), { w: 56, h: 20 })).toEqual({ inner: { w: 56, h: 20 } });
     expect(layout(initPv({ position: "bottom" }), { w: 80, h: 11 }).pane).toBeUndefined();
   });
+  test("p does nothing where the pane does not fit, and the pane is still there when the window grows", () => {
+    const narrow = kind.reduce(init() as never, { type: "size", size: { w: 50, h: 24 } }).state;
+    const after = press(kind, narrow, ["p"]).state;
+    expect(pv(after).visible).toBe(true);
+    expect(JSON.stringify(after)).toBe(JSON.stringify(narrow));
+    const wide = kind.reduce(after as never, { type: "size", size: BIG }).state;
+    expect(frame(kind, wide, BIG)[0]).toContain("│");
+  });
+
   test("hidden with p: the body gets everything", () => {
     expect(layout({ ...initPv(spec), visible: false }, { w: 100, h: 20 }).pane).toBeUndefined();
   });
@@ -147,17 +156,18 @@ describe("preview composite on a list", () => {
 });
 
 describe("diff and code colouring", () => {
-  test("added, removed, hunk and header lines use ok, danger, info and section", () => {
+  test("added, removed, hunk and header lines use the add, remove, hunk and section tokens", () => {
     const k = theme.tokens;
-    expect(diffRow("+new", theme)[0]?.fg).toBe(k.ok);
-    expect(diffRow("-old", theme)[0]?.fg).toBe(k.danger);
-    expect(diffRow("@@ -1,2 +1,3 @@", theme)[0]?.fg).toBe(k.info);
+    expect(diffRow("+new", theme)[0]?.fg).toBe(k.add);
+    expect(diffRow("-old", theme)[0]?.fg).toBe(k.remove);
+    expect(diffRow("@@ -1,2 +1,3 @@", theme)[0]?.fg).toBe(k.hunk);
+    expect(k.hunk).not.toBe(k.add);
     expect(diffRow("+++ b/file", theme)[0]?.fg).toBe(k.section);
     expect(diffRow(" context", theme)[0]?.fg).toBe(k.fg);
   });
 
   test("the pinned theme reads at 4.5:1 for every diff colour", () => {
-    for (const t of ["ok", "danger", "info", "section", "fg"] as const)
+    for (const t of ["add", "remove", "hunk", "change", "section", "fg"] as const)
       expect(contrast(theme.tokens[t], theme.tokens.bg)).toBeGreaterThanOrEqual(4.5);
   });
 

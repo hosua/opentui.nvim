@@ -1,0 +1,11 @@
+{
+  "kind": "form",
+  "id": "demo.form",
+  "title": "Settings",
+  "fields": [
+    { "id": "name", "label": "Name", "type": "text", "value": "opentui" },
+    { "id": "auto", "label": "Autosave", "type": "toggle", "value": true },
+    { "id": "mode", "label": "Mode", "type": "choice", "choices": ["fast", "safe", "paranoid"], "value": "safe", "hint": "how careful" },
+    { "id": "retries", "label": "Retries", "type": "number", "value": 3, "min": 0, "max": 10 }
+  ]
+}

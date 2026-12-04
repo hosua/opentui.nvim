@@ -8,7 +8,7 @@ import type { Theme } from "../theme.ts";
 const bgOf = (t: Theme) => (t.transparent ? undefined : t.tokens.bg);
 
 /** `── Title ──` laid across `w` columns with the corner glyphs at both ends. */
-function topBorder(title: string, w: number, t: Theme): Row {
+function topBorder(title: string, w: number, t: Theme, danger = false): Row {
   const k = t.tokens;
   const inner = Math.max(0, w - 2);
   const text = title ? ` ${title} ` : "";
@@ -17,7 +17,7 @@ function topBorder(title: string, w: number, t: Theme): Row {
   const right = inner - tw - left;
   return [
     { t: `╭${"─".repeat(left)}`, fg: k.border },
-    { t: text.slice(0, Math.max(0, inner)), fg: k.title, bold: true },
+    { t: text.slice(0, Math.max(0, inner)), fg: danger ? k.danger : k.title, bold: true },
     { t: `${"─".repeat(right)}╮`, fg: k.border },
   ];
 }
@@ -50,12 +50,12 @@ function bottomBorder(items: readonly PriorityItem[], w: number, t: Theme): Row 
 /** `body` (exactly `h - 2` rows of `w - 2` columns) inside the border, with title and legend. */
 export function chrome(
   body: readonly Row[],
-  o: { w: number; h: number; title: string; legend: readonly PriorityItem[]; theme: Theme },
+  o: { w: number; h: number; title: string; legend: readonly PriorityItem[]; theme: Theme; danger?: boolean },
 ): Row[] {
   const { w, theme } = o;
   const k = theme.tokens;
   const bg = bgOf(theme);
-  const out: Row[] = [fit(topBorder(o.title, w, theme), w, bg)];
+  const out: Row[] = [fit(topBorder(o.title, w, theme, o.danger), w, bg)];
   for (const r of body) out.push(fit([{ t: "│", fg: k.border }, ...fit(r, w - 2, bg), { t: "│", fg: k.border }], w, bg));
   out.push(fit(bottomBorder(o.legend, w, theme), w, bg));
   return out;

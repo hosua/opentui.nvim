@@ -4,7 +4,8 @@
 import { score } from "../../fuzzy.ts";
 import { balance, GUTTER, MIN_DESC, ncols, type Size, scrollTop } from "../../layout.ts";
 import { clip, fit, pad, type Row, rowText, type Seg, width } from "../../rows.ts";
-import { contrast, type Theme, tokenColor } from "../../theme.ts";
+import { type Theme, tokenColor } from "../../theme.ts";
+import { bandRow } from "../common.ts";
 import { isOpen, type ListState, type RowSpec, rowsOf, type Sect, type Stop, sectionsOf } from "./model.ts";
 
 export interface View {
@@ -120,7 +121,6 @@ function statusRow(st: ListState, t: Theme, w: number): Row | null {
 }
 
 export function render(st: ListState, size: Size, theme: Theme): View {
-  const k = theme.tokens;
   const bg = bgOf(theme);
   const status = statusRow(st, theme, size.w);
   const bodyH = Math.max(1, size.h - (status ? 1 : 0));
@@ -169,25 +169,8 @@ export function render(st: ListState, size: Size, theme: Theme): View {
   )
     lines.pop();
 
-  const band = (line: Line, w: number): Row => {
-    const selected = same(st.cursor, line.stop ?? { section: "\u0000" }) && line.stop !== undefined;
-    if (!selected)
-      return fit(
-        line.row.map(({ meaning: _m, ...s }) => ({ ...s, fg: s.fg ?? k.fg })),
-        w,
-        bg,
-      );
-    // Everything on the band is select_fg on select_bg; only a meaning colour that still
-    // reads on the band keeps its hue.
-    return fit(
-      line.row.map(({ meaning, ...s }) => ({
-        ...s,
-        fg: meaning && s.fg !== undefined && contrast(s.fg, k.select_bg) >= theme.minContrast ? s.fg : k.select_fg,
-      })),
-      w,
-      k.select_bg,
-    ).map((s) => ({ ...s, fg: s.fg ?? k.select_fg, bg: k.select_bg }));
-  };
+  const band = (line: Line, w: number): Row =>
+    bandRow(line.row, same(st.cursor, line.stop ?? { section: "\u0000" }) && line.stop !== undefined, w, theme);
 
   const rightW = size.w - colW - GUTTER;
   const all: Row[] = [];

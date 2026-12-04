@@ -8,8 +8,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { noRpc } from "../lib/rpc.ts";
 import type { Theme } from "../lib/theme.ts";
-import type { Effect, ListSpec } from "../lib/ui/section_list/model.ts";
-import { HostApp } from "./Host.tsx";
+import type { AnyEffect } from "../lib/ui/common.ts";
+import { type AnySpec, HostApp } from "./Host.tsx";
 
 export type Step =
   | { key: string }
@@ -20,14 +20,28 @@ export type Step =
   | { click: [number, number] };
 
 export interface DriverOptions {
-  spec: ListSpec;
+  spec: AnySpec;
   script: Step[];
   framesDir: string;
   theme: Theme;
   size: { w: number; h: number };
 }
 
-type Named = "RETURN" | "ESCAPE" | "TAB" | "BACKSPACE" | "ARROW_UP" | "ARROW_DOWN";
+/** How long the input parser holds a lone ESC before it reports it (measured: it is flushed within this). */
+const ESCAPE_FLUSH_MS = 40;
+
+type Named =
+  | "RETURN"
+  | "ESCAPE"
+  | "TAB"
+  | "BACKSPACE"
+  | "ARROW_UP"
+  | "ARROW_DOWN"
+  | "ARROW_LEFT"
+  | "ARROW_RIGHT"
+  | "HOME"
+  | "END"
+  | "DELETE";
 const NAMED: Record<string, Named> = {
   return: "RETURN",
   escape: "ESCAPE",
@@ -35,12 +49,17 @@ const NAMED: Record<string, Named> = {
   backspace: "BACKSPACE",
   up: "ARROW_UP",
   down: "ARROW_DOWN",
+  left: "ARROW_LEFT",
+  right: "ARROW_RIGHT",
+  home: "HOME",
+  end: "END",
+  delete: "DELETE",
 };
 
-export async function runScript(o: DriverOptions): Promise<{ frames: string[]; effects: Effect[] }> {
+export async function runScript(o: DriverOptions): Promise<{ frames: string[]; effects: AnyEffect[] }> {
   const { testRender } = await import("@opentui/react/test-utils");
   mkdirSync(o.framesDir, { recursive: true });
-  const effects: Effect[] = [];
+  const effects: AnyEffect[] = [];
   let exited: string | null = null;
   const node = <HostApp rpc={noRpc()} spec={o.spec} theme={o.theme} observe={(e) => effects.push(e)} onExit={(r) => (exited = r)} />;
   const setup = await testRender(node, { width: o.size.w, height: o.size.h });
@@ -61,7 +80,11 @@ export async function runScript(o: DriverOptions): Promise<{ frames: string[]; e
         k = k.slice(2);
       }
       if (k === "space") k = " ";
-      setup.mockInput.pressKey(NAMED[k] ?? k, mods);
+      if (k === "escape") {
+        setup.mockInput.pressEscape();
+        // The input parser holds a lone ESC back until it knows no escape sequence follows.
+        await Bun.sleep(ESCAPE_FLUSH_MS);
+      } else setup.mockInput.pressKey(NAMED[k] ?? k, mods);
     }
     await passes();
   };

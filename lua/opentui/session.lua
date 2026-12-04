@@ -4,6 +4,7 @@
 local rpc = require "opentui.rpc"
 local specs = require "opentui.spec"
 local dialog = require "opentui.dialog"
+local pane = require "opentui.pane"
 
 local M = {}
 
@@ -103,10 +104,7 @@ end
 
 --- The wire form of this window's spec, whatever its kind.
 function Session:wire()
-  if (self.norm.kind or "list") == "list" then
-    return specs.wire(self.norm)
-  end
-  return dialog.wire(self.norm)
+  return require("opentui.ui").wire(self.norm)
 end
 
 function Session:send(name, payload)
@@ -166,8 +164,16 @@ function Session:mark_ready()
 end
 
 function Session:on_event(p)
-  if (self.norm.kind or "list") ~= "list" then
+  local kind = self.norm.kind or "list"
+  if p.action == "ready" then
+    return self:mark_ready()
+  end
+  if vim.tbl_contains(dialog.KINDS, kind) then
     return dialog.on_event(self, p)
+  end
+  -- Tables, trees and tabs, and a list's preview and tab-borne events, have their own handler.
+  if kind ~= "list" or p.action == "preview" or p.tab ~= nil then
+    return pane.on_event(self, p)
   end
   if p.marked then
     self.marked = vim.deepcopy(p.marked)
@@ -175,9 +181,7 @@ function Session:on_event(p)
   if p.query ~= nil then
     self.query = p.query
   end
-  if p.action == "ready" then
-    self:mark_ready()
-  elseif p.action == "marks" then
+  if p.action == "marks" then
     return
   elseif p.action == "select" then
     local ctx = self:context(p)
@@ -321,7 +325,9 @@ function M.new(norm, o)
   end)
   -- Default size: fit the content, never more than 92% of the editor (the float is widened to its
   -- legend once the TUI publishes it).
-  local estimate = (norm.kind or "list") == "list" and specs.estimate or dialog.estimate
+  local kind = norm.kind or "list"
+  local estimate = kind == "list" and specs.estimate
+    or (vim.tbl_contains(dialog.KINDS, kind) and dialog.estimate or pane.estimate)
   local ew, eh = estimate(norm)
   local ok, term = pcall(o.launch, {
     args = { "host" },

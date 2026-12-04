@@ -419,6 +419,385 @@ local function open_form(norm, _, on_closed)
   }
 end
 
+--------------------------------------------------------------------------------------------
+-- table, tree and tabs: a popup.list_menu of the flattened rows. A table is its rows as aligned
+-- text with the header in the intro; a tree is its visible nodes indented, ⏎ opening a branch; tabs
+-- show the active tab and `1`-`9`, `[`, `]` switch. Sorting, expanding and switching redraw the
+-- menu. There is no preview pane in popup.nvim: a window that has one says so once.
+--------------------------------------------------------------------------------------------
+
+local pane = require "opentui.pane"
+
+local ARROW = { asc = "▴", desc = "▾" }
+local previewed_notice = false
+
+local function wid(s)
+  return vim.fn.strdisplaywidth(s or "")
+end
+
+local function padr(s, w)
+  return s .. (" "):rep(math.max(0, w - wid(s)))
+end
+
+local function padl(s, w)
+  return (" "):rep(math.max(0, w - wid(s))) .. s
+end
+
+--- A table's rows in the order the user sorted them.
+--- @param body table normalised table
+--- @param sort table|nil { column, dir }
+--- @return table[]
+function M.sorted_rows(body, sort)
+  local rows = body.rows == "loading" and {} or vim.list_slice(body.rows)
+  if not sort then
+    return rows
+  end
+  local function val(r)
+    local v = r.sort and r.sort[sort.column]
+    if v == nil then
+      v = r.cells[sort.column]
+    end
+    return v
+  end
+  local idx = {}
+  for i, r in ipairs(rows) do
+    idx[r] = i
+  end
+  local dir = sort.dir == "asc" and 1 or -1
+  table.sort(rows, function(a, b)
+    local x, y = val(a), val(b)
+    local nx, ny = tonumber(x), tonumber(y)
+    if nx and ny then
+      if nx ~= ny then
+        return (nx - ny) * dir < 0
+      end
+    elseif x ~= y then
+      return (tostring(x):lower() < tostring(y):lower()) == (dir == 1)
+    end
+    return idx[a] < idx[b]
+  end)
+  return rows
+end
+
+--- The next sort `s` moves to: each sortable column ascending then descending, then none.
+function M.next_sort(columns, cur)
+  local seq = {}
+  for _, c in ipairs(columns) do
+    if c.sort ~= false then
+      seq[#seq + 1] = { column = c.id, dir = "asc" }
+      seq[#seq + 1] = { column = c.id, dir = "desc" }
+    end
+  end
+  if #seq == 0 then
+    return nil
+  end
+  if not cur then
+    return seq[1]
+  end
+  for i, s in ipairs(seq) do
+    if s.column == cur.column and s.dir == cur.dir then
+      return seq[i + 1]
+    end
+  end
+  return seq[1]
+end
+
+--- The flattened rows of a tree: `{ node, depth }` in display order.
+function M.visible_nodes(body, open)
+  local out = {}
+  local function walk(nodes, depth)
+    for _, n in ipairs(nodes) do
+      out[#out + 1] = { node = n, depth = depth }
+      if open[n.id] and n.children then
+        walk(n.children, depth + 1)
+      end
+    end
+  end
+  if body.rows ~= "loading" then
+    walk(body.rows, 0)
+  end
+  return out
+end
+
+--- The popup.list_menu form of one body (a list passes through): a normalised list whose rows
+--- carry the original row in `orig`. Pure given the view state.
+--- @param body table normalised list, table or tree
+--- @param view { sort: table|nil, open: table<string, boolean> }
+--- @return table lnorm
+function M.derive(body, view)
+  if body.kind == "list" then
+    return vim.tbl_extend("force", body, { _body = body, keys = {} })
+  end
+  local rows = {}
+  local intro
+  if body.kind == "table" then
+    local sorted = M.sorted_rows(body, view.sort)
+    local widths = {}
+    for i, c in ipairs(body.columns) do
+      local w = wid(c.title) + 2
+      for _, r in ipairs(sorted) do
+        w = math.max(w, wid(r.cells[c.id]))
+      end
+      widths[i] = math.min(c.width or w, 40)
+    end
+    local head = {}
+    for i, c in ipairs(body.columns) do
+      local arrow = view.sort and view.sort.column == c.id and (" " .. ARROW[view.sort.dir]) or ""
+      head[i] = padr(c.title .. arrow, widths[i])
+    end
+    intro = { table.concat(head, "  ") }
+    for _, r in ipairs(sorted) do
+      local cells = {}
+      for i, c in ipairs(body.columns) do
+        local text = r.cells[c.id]
+        cells[i] = c.align == "right" and padl(text, widths[i]) or padr(text, widths[i])
+      end
+      rows[#rows + 1] = {
+        id = r.id,
+        label = table.concat(cells, "  "),
+        hl = r.hl,
+        marked = r.marked,
+        disabled = r.disabled,
+        orig = r,
+      }
+    end
+  else
+    for _, v in ipairs(M.visible_nodes(body, view.open)) do
+      local n = v.node
+      local branch = n.children ~= nil or n.lazy
+      local chev = branch and (view.open[n.id] and "▾ " or "▸ ") or "  "
+      rows[#rows + 1] = {
+        id = n.id,
+        label = ("  "):rep(v.depth) .. chev .. n.label,
+        hint = n.hint,
+        hl = n.hl,
+        marked = n.marked,
+        disabled = n.disabled,
+        orig = n,
+      }
+    end
+  end
+  return {
+    kind = "list",
+    id = body.id,
+    title = body.title,
+    intro = intro,
+    sections = {
+      { id = "rows", title = body.title or "", rows = #rows > 0 and rows or "loading", hide_count = true },
+    },
+    keys = {},
+    _body = body,
+  }
+end
+
+local function popup_pane(norm, handle, on_closed)
+  local view_of = {}
+  local function view(body)
+    view_of[body.id] = view_of[body.id] or { sort = body.sort, open = {} }
+    if body.kind == "tree" and not view_of[body.id].init then
+      view_of[body.id].init = true
+      local function walk(nodes)
+        for _, n in ipairs(nodes) do
+          if n.expanded and n.children then
+            view_of[body.id].open[n.id] = true
+          end
+          if n.children then
+            walk(n.children)
+          end
+        end
+      end
+      if body.rows ~= "loading" then
+        walk(body.rows)
+      end
+    end
+    return view_of[body.id]
+  end
+  local state = { closed = false }
+  local inner, redraw
+
+  local function ctx_of(body, orig, tab)
+    return {
+      row = orig,
+      marked = vim.deepcopy(body.marked or {}),
+      query = "",
+      handle = handle,
+      tab = tab,
+    }
+  end
+
+  local function finish(reason)
+    if state.closed then
+      return
+    end
+    state.closed = true
+    if inner then
+      state.silent = true
+      inner.close(reason)
+      state.silent = false
+    end
+    if norm.on_close then
+      pcall(norm.on_close, reason)
+    end
+    on_closed(reason)
+  end
+
+  local function show()
+    local body, tab = pane.body(norm)
+    local v = view(body)
+    if body.preview and not previewed_notice then
+      previewed_notice = true
+      vim.notify("opentui: the popup renderer has no preview pane (it needs the opentui binary)", vim.log.levels.INFO)
+    end
+    local l = M.derive(body, v)
+    local tab_id = tab and tab.id or nil
+    if norm.kind == "tabs" then
+      local strip = {}
+      for i, t in ipairs(norm.tabs) do
+        strip[i] = ("%s%d %s%s"):format(
+          t.id == norm.active and "[" or " ",
+          i,
+          t.title,
+          t.id == norm.active and "]" or " "
+        )
+      end
+      l.title = (norm.title and (norm.title .. "  ") or "") .. table.concat(strip, "")
+      for i, t in ipairs(norm.tabs) do
+        l.keys[#l.keys + 1] = { key = tostring(i), desc = t.title, action = "__tab:" .. t.id }
+      end
+      l.keys[#l.keys + 1] = { key = "[", desc = "prev tab", action = "__prev" }
+      l.keys[#l.keys + 1] = { key = "]", desc = "next tab", action = "__next" }
+    end
+    if body.kind == "table" then
+      l.keys[#l.keys + 1] = { key = "s", desc = "sort", action = "__sort" }
+    end
+    for _, k in ipairs(body.keys or {}) do
+      l.keys[#l.keys + 1] = { key = k.key, desc = k.desc, action = k.action }
+    end
+    local function original(row)
+      return row and (row.orig or row)
+    end
+    l.on_select = function(row, ctx)
+      local orig = original(row)
+      if not orig then
+        return
+      end
+      if body.kind == "tree" and (orig.children ~= nil or orig.lazy) then
+        if v.open[orig.id] then
+          v.open[orig.id] = nil
+          return redraw()
+        end
+        v.open[orig.id] = true
+        if orig.lazy and orig.children == nil and body.on_expand then
+          local done = false
+          local function adopt(children, err)
+            if done then
+              return
+            end
+            done = true
+            if err == nil then
+              local ok, rows =
+                pcall(pane.normalize, "tree", { id = "children", rows = children or {}, on_expand = body.on_expand })
+              if ok then
+                orig.children, orig.lazy = rows.rows, false
+              end
+            else
+              v.open[orig.id] = nil
+              vim.notify("opentui: " .. tostring(err), vim.log.levels.WARN)
+            end
+            redraw()
+          end
+          local ok, e = pcall(body.on_expand, orig, adopt)
+          if not ok then
+            adopt(nil, e)
+          end
+          return
+        end
+        return redraw()
+      end
+      if body.on_select then
+        local c = ctx_of(body, orig, tab_id)
+        if body.kind == "list" and ctx then
+          c.marked, c.section = ctx.marked, ctx.section
+        end
+        body.on_select(orig, c)
+      end
+    end
+    l.on_action = function(action, ctx)
+      local at = vim.tbl_contains({ "__sort", "__prev", "__next" }, action) or action:find "^__tab:"
+      if action == "__sort" then
+        v.sort = M.next_sort(body.columns, v.sort)
+        return redraw()
+      elseif action == "__prev" or action == "__next" then
+        local idx = 1
+        for i, t in ipairs(norm.tabs) do
+          if t.id == norm.active then
+            idx = i
+          end
+        end
+        local n = #norm.tabs
+        norm.active = norm.tabs[(idx - 1 + (action == "__next" and 1 or n - 1)) % n + 1].id
+        if norm.on_tab then
+          pcall(norm.on_tab, norm.active, { handle = handle, tab = norm.active })
+        end
+        return redraw()
+      elseif at then
+        norm.active = action:sub(7)
+        if norm.on_tab then
+          pcall(norm.on_tab, norm.active, { handle = handle, tab = norm.active })
+        end
+        return redraw()
+      end
+      if body.on_action then
+        local orig = original(ctx and ctx.row)
+        local c = ctx_of(body, orig, tab_id)
+        if body.kind == "list" and ctx then
+          c.marked, c.section = ctx.marked, ctx.section
+        end
+        body.on_action(action, c)
+      end
+    end
+    l.on_close = nil
+    inner = open_list(l, handle, function(reason)
+      if not state.silent then
+        state.closed = true
+        if norm.on_close then
+          pcall(norm.on_close, reason)
+        end
+        on_closed(reason)
+      end
+    end)
+    return inner
+  end
+
+  redraw = function()
+    if state.closed then
+      return
+    end
+    state.silent = true
+    if inner then
+      inner.close "replaced"
+    end
+    state.silent = false
+    show()
+  end
+
+  if not show() then
+    return nil
+  end
+  return {
+    close = function(reason)
+      finish(reason or "quit")
+    end,
+    is_open = function()
+      return not state.closed and inner ~= nil and inner.is_open()
+    end,
+    reopen = redraw,
+    win = function()
+      return inner and inner.win()
+    end,
+  }
+end
+
 --- Open the popup form of any kind of window.
 --- @param norm table normalised spec
 --- @param handle table the plugin-facing handle
@@ -432,6 +811,8 @@ function M.open(norm, handle, on_closed)
     return open_input(norm, handle, on_closed)
   elseif kind == "form" then
     return open_form(norm, handle, on_closed)
+  elseif kind == "table" or kind == "tree" or kind == "tabs" then
+    return popup_pane(norm, handle, on_closed)
   end
   return open_list(norm, handle, on_closed)
 end

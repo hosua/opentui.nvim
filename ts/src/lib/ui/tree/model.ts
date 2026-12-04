@@ -301,13 +301,25 @@ function allIds(nodes: readonly TreeNode[], into: string[] = []): string[] {
   return into;
 }
 
+/** The ids from the roots down to `id`, or undefined when there is no such node. */
+function pathTo(nodes: readonly TreeNode[], id: string, trail: string[] = []): string[] | undefined {
+  for (const n of nodes) {
+    if (n.id === id) return [...trail, n.id];
+    const found = n.children ? pathTo(n.children, id, [...trail, n.id]) : undefined;
+    if (found) return found;
+  }
+  return undefined;
+}
+
 function applyOps(st: TreeState, ops: { path: string; value: unknown }[]): TreeState {
   let cur = st;
+  let goto: string | undefined;
   const before = ids(st);
   for (const op of ops) {
     if (op.path === "title" && typeof op.value === "string") cur = { ...cur, spec: { ...cur.spec, title: op.value } };
     else if (op.path === "marks" && Array.isArray(op.value))
       cur = { ...cur, marked: op.value.filter((v): v is string => typeof v === "string") };
+    else if (op.path === "cursor" && typeof op.value === "string") goto = op.value;
     else if (op.path === "rows" && (Array.isArray(op.value) || op.value === "loading"))
       cur = { ...cur, spec: { ...cur.spec, rows: op.value as TreeNode[] | "loading" } };
     else if (op.path === "children" && op.value && typeof op.value === "object") {
@@ -329,9 +341,17 @@ function applyOps(st: TreeState, ops: { path: string; value: unknown }[]): TreeS
       }
     }
   }
+  // `cursor` (h:select) opens the branches above the node so it can be stood on.
+  const trail = goto === undefined ? undefined : pathTo(rootsOf(cur.spec), goto);
+  if (trail) {
+    const expanded = { ...cur.expanded };
+    for (const id of trail.slice(0, -1)) expanded[id] = true;
+    cur = { ...cur, expanded };
+  }
   const after = ids(cur);
   const list = allIds(rootsOf(cur.spec));
-  return settle({ ...cur, cursor: keepCursor(before, after, st.cursor), marked: liveMarks(cur.marked, list) });
+  const cursor = trail && after.includes(goto as string) ? goto : keepCursor(before, after, st.cursor);
+  return settle({ ...cur, cursor, marked: liveMarks(cur.marked, list) });
 }
 
 export function reduce(st: TreeState, action: TreeAction): { state: TreeState; effects: Effect[] } {

@@ -60,3 +60,24 @@ describe("protocol contract", () => {
     expect(schema.protocol).toBe(PROTOCOL);
   });
 });
+
+describe("wave B contract", () => {
+  const specFixtures: [string, string][] = [
+    ["list", "list_preview.json"],
+    ["table", "table_demo.json"],
+    ["tree", "tree_demo.json"],
+    ["tabs", "tabs_demo.json"],
+  ];
+  test("the widget fixtures the frame tests draw are valid specs", () => {
+    for (const [kind, file] of specFixtures) {
+      const spec = JSON.parse(readFileSync(join(import.meta.dir, "fixtures", file), "utf8"));
+      expect(validate(schema, schema.specs[kind], spec, "$.spec")).toEqual([]);
+    }
+  });
+  test("preview content and children patches are shaped by patchValues", () => {
+    const ok = { row: "a", kind: "code", lines: ["x"], lang: "lua", title: "a.lua" };
+    expect(validate(schema, schema.patchValues.preview, ok, "$.value")).toEqual([]);
+    expect(validate(schema, schema.patchValues.preview, { row: "a", kind: "blob" }, "$.value").length).toBeGreaterThan(0);
+    expect(validate(schema, schema.patchValues.children, { parent: "v", error: "timed out" }, "$.value")).toEqual([]);
+  });
+});

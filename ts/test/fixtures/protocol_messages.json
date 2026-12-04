@@ -560,6 +560,157 @@
      ]
     }
    }
+  },
+  {
+   "name": "event from a tab",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "event",
+    "payload": {
+     "action": "select",
+     "row": "p1",
+     "tab": "processes",
+     "marked": [],
+     "query": ""
+    }
+   }
+  },
+  {
+   "name": "event preview request",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "event",
+    "payload": {
+     "action": "preview",
+     "row": "wt",
+     "marked": [],
+     "query": ""
+    }
+   }
+  },
+  {
+   "name": "event expand",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "event",
+    "payload": {
+     "action": "expand",
+     "row": "vendor",
+     "marked": [],
+     "query": ""
+    }
+   }
+  },
+  {
+   "name": "event tab with a number",
+   "valid": false,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "event",
+    "payload": {
+     "action": "tab",
+     "tab": 3
+    }
+   }
+  },
+  {
+   "name": "patch preview content",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "patch",
+    "payload": {
+     "ops": [
+      {
+       "path": "preview",
+       "value": {
+        "row": "wt",
+        "kind": "diff",
+        "lines": [
+         "+a",
+         "-b"
+        ],
+        "title": "wt"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "patch preview in a tab",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "patch",
+    "payload": {
+     "ops": [
+      {
+       "path": "tabs.cleanup.preview",
+       "value": {
+        "row": "src",
+        "kind": "error",
+        "message": "timed out"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "patch children",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "patch",
+    "payload": {
+     "ops": [
+      {
+       "path": "children",
+       "value": {
+        "parent": "vendor",
+        "rows": [
+         {
+          "id": "vendor/a",
+          "label": "a.lua"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "patch busy and idle",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "patch",
+    "payload": {
+     "ops": [
+      {
+       "path": "busy",
+       "value": "Fetching…"
+      },
+      {
+       "path": "busy",
+       "value": null
+      }
+     ]
+    }
+   }
   }
  ],
  "specs": [
@@ -739,6 +890,194 @@
       "id": "a",
       "label": "A",
       "type": "slider"
+     }
+    ]
+   }
+  },
+  {
+   "name": "list with a preview and a start row",
+   "kind": "list",
+   "valid": true,
+   "spec": {
+    "kind": "list",
+    "id": "l",
+    "start": "a",
+    "preview": {
+     "position": "bottom",
+     "has_on_preview": true
+    },
+    "sections": [
+     {
+      "id": "s",
+      "title": "S",
+      "rows": [
+       {
+        "id": "a",
+        "label": "A"
+       }
+      ]
+     },
+     {
+      "id": "t",
+      "title": "T",
+      "rows": "loading"
+     }
+    ]
+   }
+  },
+  {
+   "name": "list without sections",
+   "kind": "list",
+   "valid": false,
+   "spec": {
+    "kind": "list",
+    "id": "l"
+   }
+  },
+  {
+   "name": "table minimal",
+   "kind": "table",
+   "valid": true,
+   "spec": {
+    "kind": "table",
+    "id": "t",
+    "columns": [
+     {
+      "id": "pid",
+      "title": "pid",
+      "align": "right"
+     }
+    ],
+    "rows": [
+     {
+      "id": "1",
+      "cells": {
+       "pid": "1"
+      }
+     }
+    ],
+    "sort": {
+     "column": "pid",
+     "dir": "desc"
+    }
+   }
+  },
+  {
+   "name": "table with an unknown align",
+   "kind": "table",
+   "valid": false,
+   "spec": {
+    "kind": "table",
+    "id": "t",
+    "columns": [
+     {
+      "id": "pid",
+      "title": "pid",
+      "align": "middle"
+     }
+    ],
+    "rows": []
+   }
+  },
+  {
+   "name": "tree with a lazy node",
+   "kind": "tree",
+   "valid": true,
+   "spec": {
+    "kind": "tree",
+    "id": "t",
+    "has_on_expand": true,
+    "rows": [
+     {
+      "id": "a",
+      "label": "a",
+      "children": [
+       {
+        "id": "b",
+        "label": "b"
+       }
+      ]
+     },
+     {
+      "id": "v",
+      "label": "v",
+      "lazy": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "tree node without a label",
+   "kind": "tree",
+   "valid": false,
+   "spec": {
+    "kind": "tree",
+    "id": "t",
+    "rows": [
+     {
+      "id": "a"
+     }
+    ]
+   }
+  },
+  {
+   "name": "tabs of a list and a table",
+   "kind": "tabs",
+   "valid": true,
+   "spec": {
+    "kind": "tabs",
+    "id": "m",
+    "active": "p",
+    "has_on_tab": true,
+    "tabs": [
+     {
+      "id": "s",
+      "title": "S",
+      "spec": {
+       "kind": "list",
+       "id": "s",
+       "sections": [
+        {
+         "id": "x",
+         "title": "X",
+         "rows": []
+        }
+       ]
+      }
+     },
+     {
+      "id": "p",
+      "title": "P",
+      "spec": {
+       "kind": "table",
+       "id": "p",
+       "columns": [
+        {
+         "id": "c",
+         "title": "c"
+        }
+       ],
+       "rows": "loading"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "tabs whose tab has no title",
+   "kind": "tabs",
+   "valid": false,
+   "spec": {
+    "kind": "tabs",
+    "id": "m",
+    "tabs": [
+     {
+      "id": "s",
+      "spec": {
+       "kind": "tree",
+       "id": "s",
+       "rows": []
+      }
      }
     ]
    }

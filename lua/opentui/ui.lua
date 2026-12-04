@@ -17,10 +17,18 @@
 ---   ui.form { title = "Settings", fields = { { id = "auto", label = "Autosave", type = "toggle", value = true } }, on_submit = function(values) end }
 ---   ui.toast({ "saved" }, { level = "ok" }); ui.notice({ "something to read" }, { level = "warn" })
 ---
+---   ui.table { id = "procs", columns = { { id = "pid", title = "pid", align = "right" } }, rows = { { id = "1", cells = { pid = 1 } } }, on_select = fn }
+---   ui.tree { id = "files", rows = { { id = "src", label = "src", children = { … } }, { id = "vendor", label = "vendor", lazy = true } }, on_expand = function(node, cb) cb(children) end }
+---   ui.preview { id = "pick", rows = { { id = "a", label = "a.lua" } }, on_preview = function(row, cb) cb { file = row.id } end }
+---   ui.tabs { id = "mgr", tabs = { { id = "s", title = "Sessions", spec = { sections = { … } } }, { id = "p", title = "Processes", spec = { columns = { … }, rows = { … } } } } }
+---   a list, table or tree also takes `preview = { position = "right"|"bottom", on_preview = function(row, cb) end }`
+---   h:busy("Fetching…"); h:idle(); h:select(id); h:select_tab("p"); h:set_rows(…)
+---
 --- Spec fields and the handle are documented in README.md ("Declaring a window from Lua") and
 --- doc/opentui.txt. A bad spec raises with the field path before anything opens.
 local specs = require "opentui.spec"
 local dialog = require "opentui.dialog"
+local pane = require "opentui.pane"
 
 local M = {}
 
@@ -42,53 +50,55 @@ local function notify(msg, level)
   vim.notify("opentui: " .. msg, level or vim.log.levels.WARN)
 end
 
---- Change part of the spec: `{ title = , marks = {ids}, sections = { [id] = { rows = rows } } }`.
---- Raises on a bad patch.
---- @param patch table
-function Handle:update(patch)
-  if (self.norm.kind or "list") ~= "list" then
-    local ops = dialog.patch_ops(self.norm, patch)
-    if patch.title and self.session and self.session.term and self.session.term.set_title then
-      self.session.term.set_title(patch.title)
-    end
-    if self.session then
-      self.session:patch(ops)
-    elseif self.fallback and self.fallback.reopen then
-      self.fallback.reopen()
-    end
-    return
+--- The patch operations for `patch`, applied to the local copy; raises on a bad patch.
+--- @return table[] ops
+function Handle:_ops(patch)
+  local kind = self.norm.kind or "list"
+  if kind == "list" then
+    return specs.patch_ops(self.norm, patch)
+  elseif vim.tbl_contains(dialog.KINDS, kind) then
+    return dialog.patch_ops(self.norm, patch)
   end
-  local ops = specs.patch_ops(self.norm, patch)
+  return pane.patch_ops(self.norm, patch)
+end
+
+--- Send ops to the window, or redraw the popup fallback.
+function Handle:_apply(ops, patch)
+  local kind = self.norm.kind or "list"
   if self.session then
-    if patch.title and self.session.term and self.session.term.set_title then
+    if patch and patch.title and self.session.term and self.session.term.set_title then
       self.session.term.set_title(patch.title)
     end
-    if patch.marks then
+    if kind == "list" and patch and patch.marks then
       self.session.marked = vim.deepcopy(patch.marks)
     end
     self.session:patch(ops)
-  elseif self.fallback then
-    if patch.marks then
-      local set = {}
-      for _, id in ipairs(patch.marks) do
-        set[id] = true
-      end
-      for _, s in ipairs(self.norm.sections) do
-        if s.rows ~= "loading" then
-          for _, r in ipairs(s.rows) do
-            r.marked = set[r.id] or false
-          end
-        end
-      end
-    end
+  elseif self.fallback and self.fallback.reopen then
     self.fallback.reopen()
   end
 end
 
---- @param section_id string
---- @param rows table[]|string
-function Handle:set_rows(section_id, rows)
-  self:update { sections = { [section_id] = { rows = rows } } }
+--- Change part of the spec. A list: `{ title, marks = {ids}, cursor = id, sections = { [id] = { rows = rows } } }`;
+--- a table or tree: `{ title, rows, sort, marks, cursor }`; tabs: `{ title, active, tabs = { [id] = <that tab's patch> } }`;
+--- a form: `{ title, values }`. Raises on a bad patch.
+--- @param patch table
+function Handle:update(patch)
+  self:_apply(self:_ops(patch), patch)
+end
+
+--- Replace rows. A list: `set_rows(section_id, rows)`; a table or tree: `set_rows(rows)`; tabs:
+--- `set_rows(tab_id, rows)`, or `set_rows(tab_id, section_id, rows)` for a tab that is a list.
+--- @param a string|table|nil
+--- @param b table|string|nil
+--- @param c table|nil
+function Handle:set_rows(a, b, c)
+  local kind = self.norm.kind or "list"
+  if kind == "list" then
+    return self:update { sections = { [a] = { rows = b } } }
+  elseif vim.tbl_contains(dialog.KINDS, kind) then
+    error(("set_rows: a %s has no rows"):format(kind), 2)
+  end
+  self:update(pane.rows_patch(self.norm, a, b, c))
 end
 
 --- @param text string
@@ -99,6 +109,47 @@ end
 --- @param ids string[]
 function Handle:mark(ids)
   self:update { marks = ids }
+end
+
+--- Move the cursor to the row `id` (the active tab's row in a tabs window).
+--- @param id string
+function Handle:select(id)
+  local kind = self.norm.kind or "list"
+  if vim.tbl_contains(dialog.KINDS, kind) then
+    error(("select: a %s has no rows"):format(kind), 2)
+  end
+  if kind == "tabs" then
+    return self:update { tabs = { [self.norm.active] = { cursor = id } } }
+  end
+  self:update { cursor = id }
+end
+
+--- Show another tab of a tabs window.
+--- @param id string
+function Handle:select_tab(id)
+  if self.norm.kind ~= "tabs" then
+    error("select_tab: not a tabs window", 2)
+  end
+  self:update { active = id }
+end
+
+--- Show a one-line loading status above the bottom border while a job runs; `h:idle()` clears it.
+--- @param text string
+function Handle:busy(text)
+  if type(text) ~= "string" then
+    error("busy: expected a string, got " .. type(text), 2)
+  end
+  if self.session then
+    self.session:patch { { path = "busy", value = text } }
+  elseif self.fallback then
+    vim.notify("opentui: " .. text, vim.log.levels.INFO)
+  end
+end
+
+function Handle:idle()
+  if self.session then
+    self.session:patch { { path = "busy", value = vim.NIL } }
+  end
 end
 
 --- @param reason string|nil "quit" (default), "select"
@@ -271,10 +322,13 @@ end
 --- @param norm table
 --- @return table
 function M.wire(norm)
-  if (norm.kind or "list") == "list" then
+  local kind = norm.kind or "list"
+  if kind == "list" then
     return specs.wire(norm)
+  elseif vim.tbl_contains(dialog.KINDS, kind) then
+    return dialog.wire(norm)
   end
-  return dialog.wire(norm)
+  return pane.wire(norm)
 end
 
 --- A window of sections and rows. See the file header and the README for the fields.
@@ -282,6 +336,34 @@ end
 --- @return table handle
 function M.list(spec)
   return open_norm(specs.normalize(spec))
+end
+
+--- Rows in columns, sortable with `s`. `columns = { { id, title, width, align } }`, rows `{ id, cells = { [column id] = text } }`.
+--- @param spec table
+--- @return table handle
+function M.table(spec)
+  return open_norm(pane.normalize("table", spec))
+end
+
+--- Nested rows with `children`; a node with `lazy = true` is filled by `on_expand(node, cb)`.
+--- @param spec table
+--- @return table handle
+function M.tree(spec)
+  return open_norm(pane.normalize("tree", spec))
+end
+
+--- A list of rows with a preview pane that is always there, fed by `on_preview(row, cb)`.
+--- @param spec table
+--- @return table handle
+function M.preview(spec)
+  return open_norm(pane.normalize("preview", spec))
+end
+
+--- Tabs over lists, tables and trees: `tabs = { { id, title, spec } }`, switched with 1-9, `[` and `]`.
+--- @param spec table
+--- @return table handle
+function M.tabs(spec)
+  return open_norm(pane.normalize("tabs", spec))
 end
 
 --- A question with a few choices. `spec.on_choice(key)` gets the key of the choice, or nil when

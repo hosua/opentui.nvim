@@ -178,9 +178,253 @@ function M.form_spec(opts)
   }
 end
 
-M.KINDS = { "confirm", "input", "form" }
+local MB = { 912, 488, 402, 96, 1900 }
 
---- Open the demo: `:OpenTUI demo [confirm|input|form] [popup]`. `popup` forces the popup.nvim
+--- Sample processes, as table rows.
+local function process_rows(shuffle)
+  local names = { "default", "tui-apps", "pokemon-unbound", "(no session)", "scratch" }
+  local ups = { "6h 12m", "2d 3h", "1d 1h", "14m", "3m" }
+  local rows = {}
+  for i = 1, 5 do
+    local mb = MB[i] + (shuffle and (i * 37) % 90 or 0)
+    rows[i] = {
+      id = "p" .. (48000 + i * 1111),
+      cells = {
+        pid = 48000 + i * 1111,
+        session = names[i],
+        mem = mb >= 1000 and ("%.1f GB"):format(mb / 1000) or (mb .. " MB"),
+        up = ups[i],
+      },
+      sort = { mem = mb },
+      hl = i == 5 and "danger" or i == 4 and "warn" or nil,
+    }
+  end
+  return rows
+end
+
+local PROCESS_COLUMNS = {
+  { id = "pid", title = "pid", align = "right" },
+  { id = "session", title = "session" },
+  { id = "mem", title = "memory", align = "right" },
+  { id = "up", title = "uptime" },
+}
+
+--- A table: sort with `s`, mark with space, `x` is a danger key.
+--- @param opts { renderer: string|nil, say: fun(msg: string)|nil }|nil
+--- @return table
+function M.table_spec(opts)
+  opts = opts or {}
+  local say = say_fn(opts)
+  return {
+    id = "opentui.demo.table",
+    title = "Processes",
+    renderer = opts.renderer or "auto",
+    columns = PROCESS_COLUMNS,
+    rows = process_rows(),
+    sort = { column = "mem", dir = "desc" },
+    multi = true,
+    search = true,
+    keys = { { key = "x", desc = "kill", action = "kill", priority = 3, danger = true } },
+    on_select = function(row)
+      say("selected pid " .. row.id:sub(2))
+    end,
+    on_action = function(action, ctx)
+      say(("%s %s (marked: %d)"):format(action, ctx.row and ctx.row.id or "nothing", #ctx.marked))
+    end,
+    on_close = function(reason)
+      say("closed (" .. reason .. ")")
+    end,
+  }
+end
+
+--- A tree of the plugin's own directory; a directory is listed when first opened (0.4 s later, so
+--- the loading row can be seen).
+--- @param opts { renderer: string|nil, say: fun(msg: string)|nil, root: string|nil }|nil
+--- @return table
+function M.tree_spec(opts)
+  opts = opts or {}
+  local say = say_fn(opts)
+  local root = opts.root or vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h:h")
+  local function list(dir)
+    local out = {}
+    for name, kind in vim.fs.dir(dir) do
+      if not name:match "^%." and name ~= "node_modules" and name ~= "build" then
+        local path = dir .. "/" .. name
+        out[#out + 1] = {
+          id = path,
+          label = name,
+          lazy = kind == "directory" or nil,
+          hl = kind == "directory" and "info" or nil,
+          data = { path = path, dir = kind == "directory" },
+        }
+      end
+    end
+    table.sort(out, function(a, b)
+      if a.data.dir ~= b.data.dir then
+        return a.data.dir
+      end
+      return a.label < b.label
+    end)
+    return out
+  end
+  return {
+    id = "opentui.demo.tree",
+    title = vim.fn.fnamemodify(root, ":t"),
+    renderer = opts.renderer or "auto",
+    rows = list(root),
+    search = true,
+    on_expand = function(node, cb)
+      vim.defer_fn(function()
+        cb(list(node.data.path))
+      end, opts.delay or 400)
+    end,
+    on_select = function(row)
+      say("selected " .. vim.fn.fnamemodify(row.data.path, ":~"))
+    end,
+    on_close = function(reason)
+      say("closed (" .. reason .. ")")
+    end,
+  }
+end
+
+local SAMPLE_DIFF = table.concat({
+  "diff --git a/lua/opentui/ui.lua b/lua/opentui/ui.lua",
+  "--- a/lua/opentui/ui.lua",
+  "+++ b/lua/opentui/ui.lua",
+  "@@ -12,7 +12,9 @@ local M = {}",
+  ' local specs = require "opentui.spec"',
+  "-local old = true",
+  '+local pane = require "opentui.pane"',
+  "+local added = 1",
+  " ",
+}, "\n")
+
+--- A list of files with a pane that shows the one under the cursor: a file (coloured), a diff, text, an error.
+--- @param opts { renderer: string|nil, say: fun(msg: string)|nil, root: string|nil }|nil
+--- @return table
+function M.preview_spec(opts)
+  opts = opts or {}
+  local say = say_fn(opts)
+  local root = opts.root or vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h:h")
+  return {
+    id = "opentui.demo.preview",
+    title = "Preview",
+    renderer = opts.renderer or "auto",
+    search = true,
+    rows = {
+      { id = "ui", label = "ui.lua", hint = "lua file", data = { file = root .. "/lua/opentui/ui.lua" } },
+      { id = "readme", label = "README.md", hint = "text file", data = { file = root .. "/README.md" } },
+      { id = "diff", label = "pending changes", hint = "a diff", hl = "warn", data = { diff = SAMPLE_DIFF } },
+      {
+        id = "text",
+        label = "notes",
+        hint = "plain lines",
+        data = { lines = { "first line", "second line", "", "last line" } },
+      },
+      {
+        id = "missing",
+        label = "gone.lua",
+        hint = "a file that is not there",
+        hl = "danger",
+        data = { file = root .. "/gone.lua" },
+      },
+    },
+    on_preview = function(row, cb)
+      -- a little delay, as a real source (git, a language server) has
+      vim.defer_fn(function()
+        cb(row.data)
+      end, 150)
+    end,
+    on_select = function(row)
+      say("selected " .. row.label)
+    end,
+    on_close = function(reason)
+      say("closed (" .. reason .. ")")
+    end,
+  }
+end
+
+--- Tabs: a list, a table refreshed with `r` (the busy line while it works) and a tree with a pane below.
+--- @param opts { renderer: string|nil, say: fun(msg: string)|nil, ref: { handle: table|nil }|nil }|nil
+--- @return table
+function M.tabs_spec(opts)
+  opts = opts or {}
+  local say = say_fn(opts)
+  local procs = M.table_spec(opts)
+  local files = M.tree_spec(opts)
+  files.id, files.title = "cleanup", nil
+  files.preview = {
+    position = "bottom",
+    on_preview = function(row, cb)
+      if row.data.dir then
+        return cb { lines = { row.data.path, "", "a directory" } }
+      end
+      cb { file = row.data.path }
+    end,
+  }
+  procs.id, procs.title, procs.renderer, procs.on_close = "processes", nil, nil, nil
+  files.renderer, files.on_close = nil, nil
+  procs.keys[#procs.keys + 1] = { key = "r", desc = "refresh", action = "refresh", priority = 2 }
+  local shuffled = false
+  local ref = opts.ref or {}
+  local inner = procs.on_action
+  procs.on_action = function(action, ctx)
+    if action ~= "refresh" then
+      return inner(action, ctx)
+    end
+    local h = ref.handle
+    h:busy "Refreshing processes…"
+    vim.defer_fn(function()
+      shuffled = not shuffled
+      h:set_rows("processes", process_rows(shuffled))
+      h:idle()
+    end, opts.delay or 600)
+  end
+  return {
+    id = "opentui.demo.tabs",
+    title = "Session manager",
+    renderer = opts.renderer or "auto",
+    on_tab = function(id)
+      say("tab " .. id)
+    end,
+    tabs = {
+      {
+        id = "sessions",
+        title = "Sessions",
+        spec = {
+          search = true,
+          sections = {
+            {
+              id = "here",
+              title = "This project",
+              rows = {
+                { id = "default", label = "default", hint = "main 14 buffers saved 4m ago", hl = "ok" },
+                { id = "rewrite", label = "opentui-rewrite", hint = "6 buffers saved 2h ago" },
+              },
+            },
+            {
+              id = "all",
+              title = "All projects",
+              rows = { { id = "poke", label = "pokemon-unbound", hint = "saved 1d ago" } },
+            },
+          },
+          on_select = function(row)
+            say("load session " .. row.label)
+          end,
+        },
+      },
+      { id = "processes", title = "Processes", spec = procs },
+      { id = "cleanup", title = "Cleanup", spec = files },
+    },
+    on_close = function(reason)
+      say("closed (" .. reason .. ")")
+    end,
+  }
+end
+
+M.KINDS = { "confirm", "input", "form", "tabs", "table", "tree", "preview" }
+
+--- Open the demo: `:OpenTUI demo [confirm|input|form|tabs|table|tree|preview] [popup]`. `popup` forces the popup.nvim
 --- fallback.
 --- @param args string[]
 --- @return table handle
@@ -200,6 +444,16 @@ function M.open(args)
     return ui.input(M.input_spec { renderer = renderer })
   elseif kind == "form" then
     return ui.form(M.form_spec { renderer = renderer })
+  elseif kind == "table" then
+    return ui.table(M.table_spec { renderer = renderer })
+  elseif kind == "tree" then
+    return ui.tree(M.tree_spec { renderer = renderer })
+  elseif kind == "preview" then
+    return ui.preview(M.preview_spec { renderer = renderer })
+  elseif kind == "tabs" then
+    local ref = {}
+    ref.handle = ui.tabs(M.tabs_spec { renderer = renderer, ref = ref })
+    return ref.handle
   end
   return ui.list(M.spec { renderer = renderer })
 end

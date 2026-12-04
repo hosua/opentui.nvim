@@ -281,9 +281,11 @@ function nearestInSection(st: ListState, after: Stop[]): Stop | undefined {
 function applyOps(st: ListState, ops: { path: string; value: unknown }[]): ListState {
   let spec = st.spec;
   let marked = st.marked;
+  let goto: string | undefined;
   for (const op of ops) {
     if (op.path === "title" && typeof op.value === "string") spec = { ...spec, title: op.value };
     else if (op.path === "marks" && Array.isArray(op.value)) marked = op.value.filter((v): v is string => typeof v === "string");
+    else if (op.path === "cursor" && typeof op.value === "string") goto = op.value;
     else {
       const m = /^sections\.([^.]+)\.rows$/.exec(op.path);
       if (m && (Array.isArray(op.value) || op.value === "loading")) {
@@ -295,9 +297,16 @@ function applyOps(st: ListState, ops: { path: string; value: unknown }[]): ListS
   // The cursor stays on the same id; when that row is gone it takes the nearest stop by index.
   const before = stops(st);
   const idx = stopIndex(before, st.cursor);
-  const next: ListState = { ...st, spec };
+  let next: ListState = { ...st, spec };
+  // `cursor` (h:select) lands on the row, opening the section that holds it.
+  const target = goto === undefined ? undefined : spec.sections.find((s) => Array.isArray(s.rows) && s.rows.some((r) => r.id === goto));
+  if (target) {
+    const collapsed = { ...st.collapsed };
+    delete collapsed[target.id];
+    next = { ...next, collapsed, cursor: { section: target.id, row: goto } };
+  }
   const after = stops(next);
-  const keep = after.find((s) => same(s, st.cursor)) ?? nearestInSection(st, after);
+  const keep = target ? next.cursor : (after.find((s) => same(s, st.cursor)) ?? nearestInSection(st, after));
   const ids = new Set(spec.sections.flatMap((s) => (Array.isArray(s.rows) ? s.rows.map((r) => r.id) : [])));
   const cursor = keep ?? after[Math.min(idx, after.length - 1)] ?? st.cursor;
   return { ...next, marked: marked.filter((id) => ids.has(id)), cursor };

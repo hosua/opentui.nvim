@@ -12,7 +12,7 @@ import { render } from "./view.ts";
 
 export interface SectionListApi {
   /** Send an action from outside (a patch from Lua). */
-  dispatch: (a: Action) => void;
+  dispatch(a: Action): void;
 }
 
 export interface SectionListProps {

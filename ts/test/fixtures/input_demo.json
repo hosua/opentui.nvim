@@ -1,0 +1,9 @@
+{
+  "kind": "input",
+  "id": "demo.input",
+  "title": "New branch",
+  "prompt": "Branch name",
+  "default": "feature/",
+  "has_validate": true,
+  "has_complete": true
+}

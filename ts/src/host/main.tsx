@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { noRpc, openRpc } from "../lib/rpc.ts";
 import { DEFAULT_THEME, loadThemeFile } from "../lib/theme.ts";
-import type { ListSpec } from "../lib/ui/section_list/model.ts";
+import type { AnySpec } from "./Host.tsx";
 
 export const HOST_HELP = `Usage: opentui-nvim host [options]
 
@@ -68,7 +68,7 @@ export async function runHost(args: string[]): Promise<number> {
         }
       })()
     : undefined;
-  const spec = values.spec ? readJson<ListSpec>(values.spec, "spec") : undefined;
+  const spec = values.spec ? readJson<AnySpec>(values.spec, "spec") : undefined;
 
   if (values.script !== undefined) {
     if (!spec) throw new HostUsage("--script needs --spec");

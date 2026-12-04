@@ -19,6 +19,8 @@ export interface WindowProps {
   rpc: Rpc;
   /** The legend of the current mode; published whenever it changes. */
   legend: readonly PriorityItem[];
+  /** The title in the danger colour (a confirm that destroys something). */
+  danger?: boolean;
   /** Draws the border, title and legend itself. Default: when not inside Neovim. */
   chrome?: boolean;
   children: (inner: { w: number; h: number }) => ReactNode;
@@ -58,7 +60,7 @@ export function Window(p: WindowProps) {
   const inner = own ? { w: p.size.w - 2, h: p.size.h - 2 } : p.size;
   if (!own) return <ThemeProvider theme={p.theme}>{p.children(inner)}</ThemeProvider>;
   // Standalone: the chrome is rows, so the body is drawn by the caller between the border rows.
-  const top = chrome([], { w: p.size.w, h: p.size.h, title: p.title, legend: p.legend, theme: p.theme });
+  const top = chrome([], { w: p.size.w, h: p.size.h, title: p.title, legend: p.legend, theme: p.theme, danger: p.danger });
   const bottom = top[top.length - 1] as Row;
   const bg = p.theme.transparent ? undefined : p.theme.tokens.bg;
   const edge = paint(p.theme.tokens.border, tc);

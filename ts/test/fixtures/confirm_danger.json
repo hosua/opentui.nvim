@@ -1,0 +1,11 @@
+{
+  "kind": "confirm",
+  "id": "demo.confirm",
+  "title": "Discard changes",
+  "danger": true,
+  "lines": ["lua/mappings.lua", "lua/plugins/init.lua", "This cannot be undone."],
+  "choices": [
+    { "key": "y", "label": "discard" },
+    { "key": "n", "label": "keep", "default": true }
+  ]
+}

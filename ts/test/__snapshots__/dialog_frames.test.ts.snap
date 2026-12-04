@@ -1,0 +1,105 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`confirm frames danger dialog: lines, then the choices, the default selected 1`] = `
+"╭──────────── Discard changes ─────────────╮
+│                                          │
+│  lua/mappings.lua                        │
+│  lua/plugins/init.lua                    │
+│  This cannot be undone.                  │
+│                                          │
+│  y  discard                              │
+│  n  keep                                 │
+│                                          │
+│                                          │
+│                                          │
+╰──── y discard  n keep  esc/q cancel ─────╯
+"
+`;
+
+exports[`confirm frames moving the selection to the other choice 1`] = `
+"╭──────────── Discard changes ─────────────╮
+│                                          │
+│  lua/mappings.lua                        │
+│  lua/plugins/init.lua                    │
+│  This cannot be undone.                  │
+│                                          │
+│  y  discard                              │
+│  n  keep                                 │
+│                                          │
+│                                          │
+│                                          │
+╰──── y discard  n keep  esc/q cancel ─────╯
+"
+`;
+
+exports[`confirm frames narrow: lines and labels are clipped with an ellipsis 1`] = `
+"╭───── Discard changes ──────╮
+│                            │
+│  lua/mappings.lua          │
+│  lua/plugins/init.lua      │
+│  This cannot be undone.    │
+│                            │
+│  y  discard                │
+│  n  keep                   │
+│                            │
+│                            │
+│                            │
+╰─ y discard  esc/q cancel ──╯
+"
+`;
+
+exports[`input frames empty state: prompt and the default with the caret at the end 1`] = `
+"╭─────────────── New branch ───────────────╮
+│                                          │
+│  Branch name                             │
+│  › feature/                              │
+│                                          │
+╰──── ⏎ submit  ⇥ complete  esc cancel ────╯
+"
+`;
+
+exports[`form frames normal: one row per field, the cursor on the first 1`] = `
+"╭──────────────── Settings ────────────────╮
+│  • Name      opentui                     │
+│  • Autosave  [x] on                      │
+│  • Mode      ‹ safe ›  how careful       │
+│  • Retries   3                           │
+│                                          │
+│                                          │
+╰─── ⏎/␣ edit  C-s submit  esc/q cancel ───╯
+"
+`;
+
+exports[`form frames a toggle flipped and a choice cycled 1`] = `
+"╭──────────────── Settings ────────────────╮
+│  • Name      opentui                     │
+│  • Autosave  [ ] off                     │
+│  • Mode      ‹ paranoid ›  how careful   │
+│  • Retries   3                           │
+│                                          │
+│                                          │
+╰─── ⏎/␣ next  C-s submit  esc/q cancel ───╯
+"
+`;
+
+exports[`form frames editing a number: the error line under the field 1`] = `
+"╭──────────────── Settings ────────────────╮
+│  • Name      opentui                     │
+│  • Autosave  [x] on                      │
+│  • Mode      ‹ safe ›  how careful       │
+│  • Retries   99                          │
+│              ✗ at most 10                │
+│                                          │
+╰────── ⏎ keep  C-s submit  esc undo ──────╯
+"
+`;
+
+exports[`input frames a secret is masked 1`] = `
+"╭─────────────── New branch ───────────────╮
+│                                          │
+│  Branch name                             │
+│  › •••••••••••                           │
+│                                          │
+╰────────── ⏎ submit  esc cancel ──────────╯
+"
+`;

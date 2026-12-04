@@ -206,6 +206,14 @@ describe("confirm with the real binary", function()
         send(h, "n")
       end
     end, 20)
+    -- confirm.sync waits for ever by design; if the key never arrives the window is closed, so the
+    -- spec fails (result nil) instead of hanging the run.
+    vim.defer_fn(function()
+      local h = ui.open_lists["it.confirm.sync"]
+      if h and h:is_open() then
+        h:close()
+      end
+    end, 20000)
     local ok_, err = pcall(function()
       result = ui.confirm.sync(spec { id = "it.confirm.sync" })
     end)

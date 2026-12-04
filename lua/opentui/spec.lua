@@ -63,7 +63,7 @@ local ROW = {
   kind = true,
   level = true,
 }
-local KEY = { key = true, desc = true, action = true, priority = true, danger = true, confirm = true }
+local KEY = { key = true, desc = true, action = true, priority = true, danger = true, confirm = true, marks = true }
 
 --- Row colours: the meaning tokens plus the text tokens a row may use.
 M.ROW_HL =
@@ -223,6 +223,8 @@ local function normalize_key(k, path, o)
     priority = priority,
     danger = optional_bool(k.danger, path .. ".danger"),
     confirm = optional_bool(k.confirm, path .. ".confirm"),
+    -- `marks = false`: the key acts on the cursor row even when rows are marked, so its confirm names only that row
+    marks = optional_bool(k.marks, path .. ".marks"),
   }
 end
 

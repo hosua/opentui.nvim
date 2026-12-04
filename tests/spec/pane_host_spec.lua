@@ -188,6 +188,76 @@ describe("danger keys ask first", function()
     rec.done()
   end)
 
+  it(
+    "with marked rows the confirm names every one of them, by name, and a marks = false key names the row only",
+    function()
+      local rec, id = open()
+      -- both rows marked: the confirm lists them, not just the cursor row
+      rec.peer(id, "event", { action = "marks", row = "a", marked = { "a", "b" }, query = "" })
+      rec.peer(id, "event", { action = "kill", row = "a", marked = { "a", "b" }, query = "" })
+      hello(rec)
+      local lines = rec.last("mount").payload.spec.lines
+      eq({ "2 marked rows:", "• alpha", "• beta", "kill: this may lose work." }, lines)
+      rec.done()
+
+      local rec2 = fake.rig()
+      ui.table(table_spec {
+        keys = { { key = "x", desc = "kill", action = "kill", danger = true, marks = false } },
+        on_action = function() end,
+      })
+      local id2 = hello(rec2)
+      rec2.peer(id2, "event", { action = "kill", row = "a", marked = { "a", "b" }, query = "" })
+      hello(rec2)
+      eq({ "alpha", "kill: this may lose work." }, rec2.last("mount").payload.spec.lines)
+      rec2.done()
+    end
+  )
+
+  it(
+    "confirm_lines: one mark is named plainly, many are capped with 'and N more', none falls back to the row",
+    function()
+      local key = { desc = "discard" }
+      eq({ "row one", "discard: this may lose work." }, pane.confirm_lines(key, { label = "row one" }, nil))
+      eq({ "row one", "discard: this may lose work." }, pane.confirm_lines(key, { label = "row one" }, {}))
+      eq({ "m1", "discard: this may lose work." }, pane.confirm_lines(key, { label = "cursor" }, { "m1" }))
+      local names = {}
+      for i = 1, 11 do
+        names[i] = "n" .. i
+      end
+      local lines = pane.confirm_lines(key, nil, names)
+      eq("11 marked rows:", lines[1])
+      eq("• n8", lines[9])
+      eq("… and 3 more", lines[10])
+      eq("discard: this may lose work.", lines[11])
+      eq(11, #lines)
+    end
+  )
+
+  it("a list names its marked rows too, and an unknown marked id is named by the id", function()
+    local rec = fake.rig()
+    ui.list {
+      id = "d.marks",
+      multi = true,
+      sections = {
+        { id = "s", title = "S", rows = { { id = "r1", label = "first" }, { id = "r2", label = "second" } } },
+      },
+      keys = { { key = "D", desc = "discard", action = "discard", danger = true } },
+      on_action = function() end,
+    }
+    local id = hello(rec)
+    rec.peer(
+      id,
+      "event",
+      { action = "discard", row = "r1", section = "s", marked = { "r1", "r2", "gone" }, query = "" }
+    )
+    hello(rec)
+    eq(
+      { "3 marked rows:", "• first", "• second", "• gone", "discard: this may lose work." },
+      rec.last("mount").payload.spec.lines
+    )
+    rec.done()
+  end)
+
   it("confirm = false and an ordinary key run at once", function()
     local rec, id, acted = open()
     rec.peer(id, "event", { action = "kill-now", row = "a", marked = {}, query = "" })

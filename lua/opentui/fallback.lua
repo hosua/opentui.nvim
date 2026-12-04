@@ -37,9 +37,13 @@ function M.menu_spec(norm, ctx_of, on_close)
         end
         local ctx = ctx_of(item)
         if k.danger and k.confirm ~= false then
-          return require("opentui.pane").confirm_then(norm.renderer, k, ctx.row, function()
-            norm.on_action(k.action, ctx)
+          local pane = require "opentui.pane"
+          local names = pane.marked_names(ctx.marked, function(id)
+            return (specs.find_row(norm, id))
           end)
+          return pane.confirm_then(norm.renderer, k, ctx.row, function()
+            norm.on_action(k.action, ctx)
+          end, names)
         end
         norm.on_action(k.action, ctx)
       end,
@@ -771,9 +775,12 @@ local function popup_pane(norm, handle, on_closed)
         end
         local key = pane.danger_key(body, action)
         if key then
+          local names = pane.marked_names(c.marked, function(id)
+            return (pane.find_row(body, id))
+          end)
           return pane.confirm_then(norm.renderer, key, orig, function()
             body.on_action(action, c)
-          end)
+          end, names)
         end
         body.on_action(action, c)
       end

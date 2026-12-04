@@ -117,6 +117,9 @@ local PROBES = {
   key_when = function()
     spec.normalize(with(LIST, "keys", { { key = "t", desc = "t", action = "t", when = "target" } }))
   end,
+  key_marks = function()
+    spec.normalize(with(LIST, "keys", { { key = "D", desc = "d", action = "d", danger = true, marks = false } }))
+  end,
   confirm_danger = function()
     dialog.normalize("confirm", { id = "c", danger = true, choices = { { key = "y", label = "yes" } } })
   end,

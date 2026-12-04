@@ -81,6 +81,11 @@ export function useApp(): AppContextValue {
   return v;
 }
 
+/** The app's context, or null outside an app host (a widget that may run both ways). */
+export function useOptionalApp(): AppContextValue | null {
+  return useContext(Ctx);
+}
+
 /** Hear the event Lua sends with `h:emit(name, payload)`. The latest `fn` is always the one called. */
 export function useAppEvent<T = unknown>(name: string, fn: (payload: T) => void): void {
   const { bus } = useApp();

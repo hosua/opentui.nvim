@@ -39,6 +39,7 @@ end
 -- rows: table
 --------------------------------------------------------------------------------------------
 
+local MAX_DEPTH = 64
 local COLUMN = { id = true, title = true, width = true, align = true, sort = true, fill = true }
 local TROW = {
   id = true,
@@ -49,6 +50,9 @@ local TROW = {
   disabled = true,
   data = true,
   kind = true,
+  cell_hl = true,
+  children = true,
+  expanded = true,
 }
 
 local function check_hl(hl, path)
@@ -115,9 +119,15 @@ local function normalize_columns(cols, path)
   return out
 end
 
-local function normalize_table_row(r, path, columns, seen)
+local normalize_table_rows
+
+local function normalize_table_row(r, path, columns, seen, depth)
+  depth = depth or 0
   if type(r) ~= "table" then
     fail(path, "expected a table, got " .. typename(r))
+  end
+  if depth > MAX_DEPTH then
+    fail(path, ("nested deeper than %d levels"):format(MAX_DEPTH))
   end
   u.reject_unknown(r, TROW, path)
   local id = u.expect_string(r.id, path .. ".id")
@@ -163,28 +173,72 @@ local function normalize_table_row(r, path, columns, seen)
       sort[k] = v
     end
   end
-  return {
+  -- a colour for single cells, by column id (`cell_hl = { kind = "warn" }`); the rest of the row keeps `hl`
+  local cell_hl
+  if r.cell_hl ~= nil then
+    if type(r.cell_hl) ~= "table" then
+      fail(path .. ".cell_hl", "expected a table keyed by column id, got " .. typename(r.cell_hl))
+    end
+    cell_hl = {}
+    for k, v in pairs(r.cell_hl) do
+      if not known[k] then
+        fail(path .. ".cell_hl." .. tostring(k), "no such column")
+      end
+      cell_hl[k] = check_hl(v, path .. ".cell_hl." .. k)
+    end
+    if next(cell_hl) == nil then
+      cell_hl = nil
+    end
+  end
+  local out = {
     id = id,
     cells = cells,
     sort = sort and next(sort) ~= nil and sort or nil,
     hl = check_hl(r.hl, path .. ".hl"),
+    cell_hl = cell_hl,
     marked = u.optional_bool(r.marked, path .. ".marked"),
     disabled = u.optional_bool(r.disabled, path .. ".disabled"),
     kind = u.optional_string(r.kind, path .. ".kind"),
+    expanded = u.optional_bool(r.expanded, path .. ".expanded"),
     data = r.data,
   }
+  -- rows folded under this one (a tree table): sorted among themselves, drawn indented
+  if r.children ~= nil then
+    u.expect_list(r.children, path .. ".children")
+    out.children = {}
+    for i, c in ipairs(r.children) do
+      out.children[i] = normalize_table_row(c, ("%s.children[%d]"):format(path, i), columns, seen, depth + 1)
+    end
+  end
+  return out
 end
 
-local function normalize_table_rows(rows, path, columns, seen)
+function normalize_table_rows(rows, path, columns, seen)
   if rows == "loading" then
     return "loading"
   end
   u.expect_list(rows, path)
   local out = {}
   for i, r in ipairs(rows) do
-    out[i] = normalize_table_row(r, ("%s[%d]"):format(path, i), columns, seen)
+    out[i] = normalize_table_row(r, ("%s[%d]"):format(path, i), columns, seen, 0)
   end
   return out
+end
+
+--- Every row of a table in order, depth first (children after their row).
+--- @param rows table[]|string
+--- @param fn fun(row: table, depth: integer)
+local function each_table_row(rows, fn, depth)
+  if rows == "loading" then
+    return
+  end
+  depth = depth or 0
+  for _, r in ipairs(rows) do
+    fn(r, depth)
+    if r.children then
+      each_table_row(r.children, fn, depth + 1)
+    end
+  end
 end
 
 local function normalize_sort(s, columns, path)
@@ -227,7 +281,6 @@ local NODE = {
   lazy = true,
   expanded = true,
 }
-local MAX_DEPTH = 64
 
 local function normalize_node(n, path, seen, depth, lazy_ok)
   if type(n) ~= "table" then
@@ -345,9 +398,12 @@ local function wire_table_rows(rows)
       cells = r.cells,
       sort = r.sort,
       hl = r.hl,
+      cell_hl = r.cell_hl,
       marked = r.marked,
       disabled = r.disabled,
       kind = r.kind,
+      expanded = r.expanded,
+      children = r.children and wire_table_rows(r.children) or nil,
     }
   end
   return out
@@ -366,11 +422,13 @@ local FIELDS = {
     search = true,
     esc = true,
     empty = true,
+    intro = true,
     keys = true,
     preview = true,
     select_desc = true,
     on_select = true,
     on_action = true,
+    on_marks = true,
   },
   tree = {
     rows = true,
@@ -383,6 +441,7 @@ local FIELDS = {
     select_desc = true,
     on_select = true,
     on_action = true,
+    on_marks = true,
     on_expand = true,
   },
   tabs = { tabs = true, active = true, on_tab = true, esc = true },
@@ -399,6 +458,7 @@ local FIELDS = {
     select_desc = true,
     on_select = true,
     on_action = true,
+    on_marks = true,
     on_preview = true,
     on_expand = true,
   },
@@ -422,11 +482,11 @@ end
 local function collect_marks(norm)
   norm.marked = {}
   if norm.kind == "table" and norm.rows ~= "loading" then
-    for _, r in ipairs(norm.rows) do
+    each_table_row(norm.rows, function(r)
       if r.marked then
         norm.marked[#norm.marked + 1] = r.id
       end
-    end
+    end)
   elseif norm.kind == "tree" then
     each_node(norm.rows, function(n)
       if n.marked then
@@ -451,6 +511,20 @@ local function check_window(spec, norm)
   end
 end
 
+--- The lines above a table's header: a list of strings or styled segments (`{ segs = { { "text", "warn" } } }`).
+--- @return table|nil lines
+function M.normalize_intro(v, path)
+  if v == nil then
+    return nil
+  end
+  u.expect_list(v, path)
+  local out = {}
+  for i, line in ipairs(v) do
+    out[i] = u.normalize_intro_line(line, ("%s[%d]"):format(path, i))
+  end
+  return out
+end
+
 local function normalize_body(kind, spec, opts)
   local fields = FIELDS[kind]
   -- Inside a tab the window-level fields belong to the tabs window.
@@ -471,6 +545,7 @@ local function normalize_body(kind, spec, opts)
     renderer = spec.renderer == nil and "auto" or spec.renderer,
     on_select = u.callback(spec.on_select, "on_select"),
     on_action = u.callback(spec.on_action, "on_action"),
+    on_marks = u.callback(spec.on_marks, "on_marks"),
     on_close = u.callback(spec.on_close, "on_close"),
   }
   check_window(spec, norm)
@@ -488,6 +563,7 @@ local function normalize_body(kind, spec, opts)
     norm.columns = normalize_columns(spec.columns, "columns")
     norm.rows = normalize_table_rows(spec.rows, "rows", norm.columns, seen)
     norm.sort = normalize_sort(spec.sort, norm.columns, "sort")
+    norm.intro = M.normalize_intro(spec.intro, "intro")
   else
     norm.on_expand = u.callback(spec.on_expand, "on_expand")
     norm.rows = normalize_nodes(spec.rows, "rows", seen, norm.on_expand ~= nil)
@@ -682,6 +758,7 @@ function M.wire_body(norm)
     out.columns = vim.deepcopy(norm.columns)
     out.rows = wire_table_rows(norm.rows)
     out.sort = norm.sort and vim.deepcopy(norm.sort) or nil
+    out.intro = norm.intro and vim.deepcopy(norm.intro) or nil
   else
     out.rows = wire_nodes(norm.rows)
     out.has_on_expand = norm.on_expand ~= nil
@@ -741,13 +818,13 @@ function M.find_row(body, id)
   elseif body.kind == "list" then
     return specs.find_row(body, id)
   elseif body.kind == "table" then
-    if body.rows ~= "loading" then
-      for _, r in ipairs(body.rows) do
-        if r.id == id then
-          return r
-        end
+    local found
+    each_table_row(body.rows, function(r)
+      if r.id == id then
+        found = r
       end
-    end
+    end)
+    return found
   else
     local found
     each_node(body.rows, function(n)
@@ -774,11 +851,9 @@ local function ids_of(body)
       end
     end
   elseif body.kind == "table" then
-    if body.rows ~= "loading" then
-      for _, r in ipairs(body.rows) do
-        out[r.id] = true
-      end
-    end
+    each_table_row(body.rows, function(r)
+      out[r.id] = true
+    end)
   else
     each_node(body.rows, function(n)
       out[n.id] = true
@@ -820,6 +895,28 @@ local function body_ops(body, patch, path)
       end
     end
   else
+    if patch.empty ~= nil then
+      -- `empty = false` takes the text away (the default comes back)
+      if patch.empty == false then
+        body.empty = nil
+        ops[#ops + 1] = { path = "empty", value = vim.NIL }
+      else
+        body.empty = u.expect_string(patch.empty, path .. ".empty", { empty = true })
+        ops[#ops + 1] = { path = "empty", value = body.empty }
+      end
+    end
+    if patch.intro ~= nil then
+      if body.kind ~= "table" then
+        fail(path .. ".intro", "only a table has an intro")
+      end
+      if patch.intro == false then
+        body.intro = nil
+        ops[#ops + 1] = { path = "intro", value = vim.NIL }
+      else
+        body.intro = M.normalize_intro(patch.intro, path .. ".intro")
+        ops[#ops + 1] = { path = "intro", value = vim.deepcopy(body.intro) }
+      end
+    end
     if patch.rows ~= nil then
       local seen = {}
       if body.kind == "table" then
@@ -856,7 +953,7 @@ local function body_ops(body, patch, path)
   return ops
 end
 
-local BODY_PATCH = { title = true, rows = true, sort = true, marks = true, cursor = true }
+local BODY_PATCH = { title = true, rows = true, sort = true, marks = true, cursor = true, empty = true, intro = true }
 local LIST_PATCH = { title = true, sections = true, marks = true, cursor = true }
 local FORM_PATCH = { title = true, values = true }
 
@@ -1377,6 +1474,13 @@ function M.on_event(session, p)
   if p.action == "expand" then
     return request_expand(session, body, tab_id, p)
   elseif p.action == "marks" then
+    -- the user marked or unmarked a row (never `h:mark`, which the plugin did itself)
+    if body.on_marks then
+      local ok, err = pcall(body.on_marks, vim.deepcopy(body.marked or {}), M.context(session, body, p))
+      if not ok then
+        report(session, "on_marks", err)
+      end
+    end
     return
   end
   local name = p.action == "select" and "on_select" or "on_action"

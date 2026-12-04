@@ -1277,6 +1277,113 @@
    }
   },
   {
+   "name": "table with folding rows, cell colours and an intro",
+   "kind": "table",
+   "valid": true,
+   "spec": {
+    "kind": "table",
+    "id": "t",
+    "columns": [
+     {
+      "id": "name",
+      "title": "name"
+     },
+     {
+      "id": "kind",
+      "title": "kind"
+     }
+    ],
+    "empty": "none",
+    "intro": [
+     "3 processes",
+     {
+      "segs": [
+       {
+        "t": "1 zombie",
+        "hl": "warn"
+       }
+      ]
+     }
+    ],
+    "rows": [
+     {
+      "id": "a",
+      "cells": {
+       "name": "a",
+       "kind": "nvim"
+      },
+      "cell_hl": {
+       "kind": "ok"
+      },
+      "expanded": true,
+      "children": [
+       {
+        "id": "a1",
+        "cells": {
+         "name": "a1",
+         "kind": "job"
+        },
+        "cell_hl": {
+         "kind": "warn"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "table with a child that has no cells",
+   "kind": "table",
+   "valid": false,
+   "spec": {
+    "kind": "table",
+    "id": "t",
+    "columns": [
+     {
+      "id": "name",
+      "title": "name"
+     },
+     {
+      "id": "kind",
+      "title": "kind"
+     }
+    ],
+    "rows": [
+     {
+      "id": "a",
+      "cells": {},
+      "children": [
+       {
+        "id": "a1"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "table with an intro that is not a list",
+   "kind": "table",
+   "valid": false,
+   "spec": {
+    "kind": "table",
+    "id": "t",
+    "columns": [
+     {
+      "id": "name",
+      "title": "name"
+     },
+     {
+      "id": "kind",
+      "title": "kind"
+     }
+    ],
+    "rows": [],
+    "intro": "text"
+   }
+  },
+  {
    "name": "tree with a lazy node",
    "kind": "tree",
    "valid": true,

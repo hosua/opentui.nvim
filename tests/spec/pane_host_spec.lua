@@ -46,6 +46,10 @@ local function wait_for(fn)
   ok(fn(), "timed out waiting")
 end
 
+local function tree_spec_marks()
+  return { id = "t2", rows = { { id = "x", label = "x" }, { id = "y", label = "y" } }, multi = true }
+end
+
 local function table_spec(extra)
   local spec = vim.tbl_extend("force", {
     id = "t.table",
@@ -142,6 +146,103 @@ describe("table over the fake host", function()
     local ok_, e = pcall(h.busy, h, 3)
     ok(not ok_ and tostring(e):find "busy: expected a string", tostring(e))
     valid(rec)
+    rec.done()
+  end)
+end)
+
+describe("marks: h:marks() and on_marks", function()
+  it("a table: on_marks hears the user's marks, h:marks() reads them, h:mark does not call the hook", function()
+    local rec = fake.rig()
+    local heard = {}
+    local h = ui.table(table_spec {
+      on_marks = function(marked, ctx)
+        heard[#heard + 1] = { marked, ctx.marked, ctx.row and ctx.row.id }
+      end,
+    })
+    eq({}, h:marks())
+    local id = hello(rec)
+    rec.peer(id, "event", { action = "marks", row = "a", marked = { "a" }, query = "" })
+    rec.peer(id, "event", { action = "marks", row = "b", marked = { "a", "b" }, query = "" })
+    eq({ { { "a" }, { "a" }, "a" }, { { "a", "b" }, { "a", "b" }, "b" } }, heard)
+    eq({ "a", "b" }, h:marks())
+    local got = h:marks()
+    got[1] = "changed"
+    eq({ "a", "b" }, h:marks(), "a copy")
+    h:mark { "b" }
+    eq({ "b" }, h:marks())
+    eq(2, #heard, "h:mark is the plugin's own doing: no hook")
+    rec.done()
+  end)
+
+  it("a throwing hook is a notice, not a dead window", function()
+    local rec = fake.rig()
+    local notified = {}
+    local saved = vim.notify
+    vim.notify = function(msg)
+      notified[#notified + 1] = msg
+    end
+    local h = ui.table(table_spec {
+      on_marks = function()
+        error "boom"
+      end,
+    })
+    local id = hello(rec)
+    rec.peer(id, "event", { action = "marks", row = "a", marked = { "a" }, query = "" })
+    vim.wait(100, function()
+      return #notified > 0
+    end)
+    vim.notify = saved
+    ok(
+      notified[1] and notified[1]:find("on_marks", 1, true) and notified[1]:find("boom", 1, true),
+      vim.inspect(notified)
+    )
+    ok(h:is_open())
+    rec.done()
+  end)
+
+  it("a list and a tree: the same hook and the same read; a tabs window reads the active tab", function()
+    local rec = fake.rig()
+    local heard = {}
+    local h = ui.list {
+      id = "m.list",
+      multi = true,
+      sections = {
+        { id = "s", title = "S", rows = { { id = "r1", label = "one" }, { id = "r2", label = "two", marked = true } } },
+      },
+      on_marks = function(marked)
+        heard[#heard + 1] = marked
+      end,
+    }
+    eq({ "r2" }, h:marks(), "before the window opens: the rows that start marked")
+    local id = hello(rec)
+    rec.peer(id, "event", { action = "marks", row = "r1", section = "s", marked = { "r2", "r1" }, query = "" })
+    eq({ { "r2", "r1" } }, heard)
+    eq({ "r2", "r1" }, h:marks())
+    h:close()
+    rec.done()
+
+    local rec2 = fake.rig()
+    local th = ui.tabs {
+      id = "m.tabs",
+      tabs = {
+        { id = "t1", title = "One", spec = table_spec { id = "t1" } },
+        { id = "t2", title = "Two", spec = tree_spec_marks() },
+      },
+    }
+    local id2 = hello(rec2)
+    rec2.peer(id2, "event", { action = "marks", tab = "t1", row = "a", marked = { "a" }, query = "" })
+    eq({ "a" }, th:marks())
+    th:select_tab "t2"
+    eq({}, th:marks())
+    rec2.done()
+  end)
+
+  it("an app and a dialog have no marks to read", function()
+    local rec = fake.rig()
+    local h = ui.confirm { id = "m.c", lines = { "x" }, choices = { { key = "y", label = "yes" } } }
+    local ok_, e = pcall(h.marks, h)
+    ok(not ok_ and tostring(e):find("has no rows", 1, true), tostring(e))
+    h:close()
     rec.done()
   end)
 end)

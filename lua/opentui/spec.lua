@@ -22,6 +22,7 @@ local TOP = {
   on_select = true,
   on_action = true,
   on_close = true,
+  on_marks = true,
   width = true,
   height = true,
   renderer = true,
@@ -394,6 +395,7 @@ function M.normalize(spec, opts)
     on_select = callback(spec.on_select, "on_select"),
     on_action = callback(spec.on_action, "on_action"),
     on_close = callback(spec.on_close, "on_close"),
+    on_marks = callback(spec.on_marks, "on_marks"),
   }
   norm.kind = "list"
   norm.search, norm.search_mode = search_field(spec.search, "search")
@@ -787,6 +789,7 @@ end
 
 --- The validation helpers, for the specs of the other window kinds (opentui.dialog).
 M.util = {
+  normalize_intro_line = normalize_intro_line,
   normalize_key = normalize_key,
   normalize_esc = normalize_esc,
   normalize_preview = normalize_preview,

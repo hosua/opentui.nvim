@@ -93,7 +93,9 @@ describe("input frames", () => {
 
 describe("too small", () => {
   test("a dialog asks for room below its own minimum, which is smaller than a list's", async () => {
-    expect(await frame(input, [18, 6])).toContain("need 20x3");
+    const f = await frame(input, [18, 6]);
+    expect(f).toContain("20x3");
+    expect(f).not.toContain("28x6");
     expect(await frame(confirm, [30, 4])).not.toContain("too small");
   });
 });

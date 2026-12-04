@@ -339,6 +339,409 @@
      "code": "os.exit()"
     }
    }
+  },
+  {
+   "name": "mount confirm",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "mount",
+    "payload": {
+     "spec": {
+      "kind": "confirm",
+      "id": "c",
+      "choices": [
+       {
+        "key": "y",
+        "label": "yes"
+       }
+      ]
+     },
+     "theme": {
+      "tokens": {
+       "fg": "#ffffff"
+      },
+      "transparent": false,
+      "truecolor": true
+     },
+     "size": {
+      "width": 40,
+      "height": 8
+     },
+     "capabilities": {
+      "truecolor": true
+     }
+    }
+   }
+  },
+  {
+   "name": "mount input",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "mount",
+    "payload": {
+     "spec": {
+      "kind": "input",
+      "id": "i",
+      "has_validate": true
+     },
+     "theme": {
+      "tokens": {
+       "fg": "#ffffff"
+      },
+      "transparent": false,
+      "truecolor": true
+     },
+     "size": {
+      "width": 40,
+      "height": 8
+     },
+     "capabilities": {
+      "truecolor": true
+     }
+    }
+   }
+  },
+  {
+   "name": "mount form",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "mount",
+    "payload": {
+     "spec": {
+      "kind": "form",
+      "id": "f",
+      "fields": [
+       {
+        "id": "a",
+        "label": "A",
+        "type": "toggle",
+        "value": true
+       }
+      ]
+     },
+     "theme": {
+      "tokens": {
+       "fg": "#ffffff"
+      },
+      "transparent": false,
+      "truecolor": true
+     },
+     "size": {
+      "width": 40,
+      "height": 8
+     },
+     "capabilities": {
+      "truecolor": true
+     }
+    }
+   }
+  },
+  {
+   "name": "event confirm choice",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "event",
+    "payload": {
+     "action": "choice",
+     "value": "y"
+    }
+   }
+  },
+  {
+   "name": "event input change",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "event",
+    "payload": {
+     "action": "change",
+     "value": "feature/x"
+    }
+   }
+  },
+  {
+   "name": "event form change",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "event",
+    "payload": {
+     "action": "change",
+     "row": "retries",
+     "value": 7
+    }
+   }
+  },
+  {
+   "name": "event form submit",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "event",
+    "payload": {
+     "action": "submit",
+     "value": {
+      "auto": false,
+      "mode": "fast",
+      "retries": 4,
+      "name": "x"
+     }
+    }
+   }
+  },
+  {
+   "name": "patch input error",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "patch",
+    "payload": {
+     "ops": [
+      {
+       "path": "error",
+       "value": {
+        "text": "a b",
+        "message": "no spaces"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "patch input completions",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "patch",
+    "payload": {
+     "ops": [
+      {
+       "path": "completions",
+       "value": {
+        "base": "f",
+        "items": [
+         "feature/a"
+        ]
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "patch form values",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "patch",
+    "payload": {
+     "ops": [
+      {
+       "path": "values",
+       "value": {
+        "auto": false
+       }
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "specs": [
+  {
+   "name": "confirm minimal",
+   "kind": "confirm",
+   "valid": true,
+   "spec": {
+    "kind": "confirm",
+    "id": "c",
+    "choices": [
+     {
+      "key": "y",
+      "label": "yes"
+     }
+    ]
+   }
+  },
+  {
+   "name": "confirm without choices",
+   "kind": "confirm",
+   "valid": false,
+   "spec": {
+    "kind": "confirm",
+    "id": "c"
+   }
+  },
+  {
+   "name": "confirm choice without label",
+   "kind": "confirm",
+   "valid": false,
+   "spec": {
+    "kind": "confirm",
+    "id": "c",
+    "choices": [
+     {
+      "key": "y"
+     }
+    ]
+   }
+  },
+  {
+   "name": "confirm unknown field",
+   "kind": "confirm",
+   "valid": false,
+   "spec": {
+    "kind": "confirm",
+    "id": "c",
+    "choices": [
+     {
+      "key": "y",
+      "label": "yes"
+     }
+    ],
+    "keys": []
+   }
+  },
+  {
+   "name": "confirm with a function flag",
+   "kind": "confirm",
+   "valid": true,
+   "spec": {
+    "kind": "confirm",
+    "id": "c",
+    "danger": true,
+    "lines": [
+     "a"
+    ],
+    "choices": [
+     {
+      "key": "y",
+      "label": "yes",
+      "default": true,
+      "danger": false
+     }
+    ],
+    "has_on_choice": true
+   }
+  },
+  {
+   "name": "input minimal",
+   "kind": "input",
+   "valid": true,
+   "spec": {
+    "kind": "input",
+    "id": "i"
+   }
+  },
+  {
+   "name": "input flags",
+   "kind": "input",
+   "valid": true,
+   "spec": {
+    "kind": "input",
+    "id": "i",
+    "prompt": "p",
+    "default": "d",
+    "secret": false,
+    "has_validate": true,
+    "has_complete": true,
+    "has_on_submit": true
+   }
+  },
+  {
+   "name": "input callback leaked as a function name",
+   "kind": "input",
+   "valid": false,
+   "spec": {
+    "kind": "input",
+    "id": "i",
+    "validate": "fn"
+   }
+  },
+  {
+   "name": "input wrong kind",
+   "kind": "input",
+   "valid": false,
+   "spec": {
+    "kind": "form",
+    "id": "i"
+   }
+  },
+  {
+   "name": "form fields",
+   "kind": "form",
+   "valid": true,
+   "spec": {
+    "kind": "form",
+    "id": "f",
+    "fields": [
+     {
+      "id": "a",
+      "label": "A",
+      "type": "text",
+      "value": "x"
+     },
+     {
+      "id": "n",
+      "label": "N",
+      "type": "number",
+      "value": 3,
+      "min": 0,
+      "max": 9
+     },
+     {
+      "id": "c",
+      "label": "C",
+      "type": "choice",
+      "choices": [
+       "x",
+       "y"
+      ],
+      "value": "x",
+      "hint": "h"
+     }
+    ]
+   }
+  },
+  {
+   "name": "form without fields",
+   "kind": "form",
+   "valid": false,
+   "spec": {
+    "kind": "form",
+    "id": "f"
+   }
+  },
+  {
+   "name": "form field of an unknown type",
+   "kind": "form",
+   "valid": false,
+   "spec": {
+    "kind": "form",
+    "id": "f",
+    "fields": [
+     {
+      "id": "a",
+      "label": "A",
+      "type": "slider"
+     }
+    ]
+   }
   }
  ]
 }

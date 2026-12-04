@@ -170,7 +170,9 @@ function M.open(opts)
     zindex = 60,
     wo = { winfixbuf = true },
     -- A confirm that destroys something is titled in the danger colour, as popup.confirm does.
-    winhl = opts.danger and (require("popup.highlights").WINHL .. ",FloatTitle:PopupError") or nil,
+    -- Any other title is drawn in OpenTUITitle: PopupTitle with the contrast guard applied.
+    winhl = require("popup.highlights").WINHL
+      .. (opts.danger and ",FloatTitle:OpenTUITitleDanger" or ",FloatTitle:OpenTUITitle"),
   }
   --- Re-lay-out the window and its footer for the current legend and screen size.
   local function refresh()

@@ -8,3 +8,9 @@
 - `orphans`: not a README feature; `tests/live/orphans.sh` counts leftover processes per Neovim.
 - `confirm`, `input`, `form`: `:OpenTUI demo confirm|input|form` (`docs/tapes/{confirm,input,form}.tape`, `docs/media/{confirm,input,form}*.png|gif`), catppuccin; `dialogs-light` the same three on one_light (`docs/tapes/dialogs-light.tape`).
 - `dialogs popup`: the popup.nvim fallbacks (`:OpenTUI demo confirm|input|form popup`): not recorded; plain popup.nvim and `vim.ui.input` prompts.
+- `table`: `:OpenTUI demo table` (`docs/tapes/table.tape`, `docs/media/table*.png|gif`): sort with `s` and the header arrow, marks, search, a danger key.
+- `tree`: `:OpenTUI demo tree` (`docs/tapes/tree.tape`, `docs/media/tree*.png|gif`): lazy children with the `Loading…` row.
+- `preview`: `:OpenTUI demo preview` (`docs/tapes/preview.tape`, `docs/media/preview*.png|gif`): file, diff, lines and error previews, `p` toggle.
+- `tabs`: `:OpenTUI demo tabs` (`docs/tapes/tabs.tape`, `docs/media/tabs*.png|gif`): list, table and tree tabs, the busy line, a bottom preview pane.
+- `panes-light`: preview, tabs and table on one_light (`docs/tapes/panes-light.tape`, `docs/media/panes-light.gif`, `*-light.png`).
+- Not recorded: the narrow window that drops the pane, `C-f`/`C-b` scrolling, the `/` search in a table or tab; covered by `tests/live/ui_panes_keys.sh` and the frame snapshots.

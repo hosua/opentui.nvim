@@ -33,6 +33,8 @@ export interface EventPayload {
   marked?: string[];
   query?: string;
   value?: unknown;
+  /** The tab the event came from, in a tabs window. */
+  tab?: string;
 }
 export interface LegendEntry {
   key: string;

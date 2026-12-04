@@ -35,6 +35,21 @@ local function footer(h)
   return vim.inspect(vim.api.nvim_win_get_config(h.session.term.float.win).footer)
 end
 
+--- Ask every open window to close (the host exits by itself, as it does for a user), and only then
+--- stop what is left. Stopping a host in the middle of a frame can leave Neovim's terminal channel
+--- spinning in its event loop (seen with the table/tree/tabs host), so a test ends a window the way
+--- a user does.
+local function close_politely()
+  for _, w in pairs(ui.open_lists) do
+    if w:is_open() then
+      pcall(w.close, w)
+    end
+  end
+  vim.wait(2000, function()
+    return session_mod.count() == 0
+  end, 10)
+end
+
 --- Open with `open(spec)`, run `fn(h)`, and always stop what was started.
 local function with_window(open, spec, fn)
   local h = open(spec)
@@ -48,6 +63,7 @@ local function with_window(open, spec, fn)
     end)
     fn(h)
   end)
+  close_politely()
   session_mod.reset()
   if job then
     pcall(vim.fn.jobstop, job)
@@ -109,8 +125,8 @@ describe("confirm with the real binary", function()
         end
         ok(vim.inspect(vim.api.nvim_win_get_config(hh.session.term.float.win).title):find("Discard changes", 1, true))
         ok(
-          vim.wo[hh.session.term.float.win].winhighlight:find("FloatTitle:PopupError", 1, true),
-          "danger title: " .. vim.wo[hh.session.term.float.win].winhighlight
+          vim.wo[hh.session.term.float.win].winhighlight:find("FloatTitle:OpenTUITitleDanger", 1, true),
+          "danger title (PopupError, guarded as OpenTUITitleDanger): " .. vim.wo[hh.session.term.float.win].winhighlight
         )
         send(hh, "y")
         wait("on_close", function()
@@ -190,6 +206,14 @@ describe("confirm with the real binary", function()
         send(h, "n")
       end
     end, 20)
+    -- confirm.sync waits for ever by design; if the key never arrives the window is closed, so the
+    -- spec fails (result nil) instead of hanging the run.
+    vim.defer_fn(function()
+      local h = ui.open_lists["it.confirm.sync"]
+      if h and h:is_open() then
+        h:close()
+      end
+    end, 20000)
     local ok_, err = pcall(function()
       result = ui.confirm.sync(spec { id = "it.confirm.sync" })
     end)

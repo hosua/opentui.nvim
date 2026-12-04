@@ -1,4 +1,4 @@
---- `:OpenTUI demo confirm|input|form`: the demo specs are valid, say what the callbacks heard, and
+--- `:OpenTUI demo confirm|input|form|tabs|table|tree|preview`: the demo specs are valid, say what the callbacks heard, and
 --- open through the real command path (fake host).
 local demo = require "opentui.demo"
 local dialog = require "opentui.dialog"
@@ -52,11 +52,36 @@ describe("demo specs", function()
     c:close()
   end)
 
+  it("the table, tree, preview and tabs demos are valid specs", function()
+    local pane = require "opentui.pane"
+    eq("table", pane.normalize("table", demo.table_spec()).kind)
+    local tree = pane.normalize("tree", demo.tree_spec())
+    eq("tree", tree.kind)
+    ok(#tree.rows > 0, "the plugin's own directory is listed")
+    local pv = pane.normalize("preview", demo.preview_spec())
+    eq("tree", pv.kind)
+    ok(pv.preview, "a pane that is always there")
+    local tabs = pane.normalize("tabs", demo.tabs_spec())
+    eq(
+      { "sessions", "processes", "cleanup" },
+      vim.tbl_map(function(t)
+        return t.id
+      end, tabs.tabs)
+    )
+    eq(
+      { "list", "table", "tree" },
+      vim.tbl_map(function(t)
+        return t.spec.kind
+      end, tabs.tabs)
+    )
+  end)
+
   it(":OpenTUI demo opens each kind through the host", function()
     local rec = fake.rig()
-    for _, kind in ipairs { "confirm", "input", "form" } do
+    for _, kind in ipairs { "confirm", "input", "form", "table", "tree", "preview", "tabs" } do
       local h = demo.open { kind }
-      eq(kind, h.norm.kind)
+      -- a preview window is a tree whose pane is always there
+      eq(kind == "preview" and "tree" or kind, h.norm.kind)
       ok(h:is_open())
       h:close()
       vim.wait(2000, function()
@@ -64,12 +89,13 @@ describe("demo specs", function()
       end)
       eq(false, h:is_open())
     end
-    eq(3, rec.launched)
+    eq(7, rec.launched)
     rec.done()
   end)
 
   it("completion lists the kinds", function()
-    eq({ "confirm", "input", "form", "popup" }, commands.args.demo)
+    eq({ "confirm", "input", "form", "tabs", "table", "tree", "preview", "popup" }, commands.args.demo)
     eq({ "form" }, commands.complete("f", "OpenTUI demo f", 0))
+    eq({ "tabs", "table" }, commands.complete("ta", "OpenTUI demo ta", 0))
   end)
 end)

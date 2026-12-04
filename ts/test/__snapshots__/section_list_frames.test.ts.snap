@@ -157,8 +157,8 @@ exports[`list frames wide: two columns, balanced, left wins ties 1`] = `
 `;
 
 exports[`list frames too small: a line asking for room instead of a broken layout 1`] = `
-"terminal too small: 
-20x4, need 28x6     
+"window too small:   
+20x4, needs 28x6    
                     
                     
 "

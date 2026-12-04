@@ -1,5 +1,5 @@
 --- The Lua twin of ts/test/helpers/schema.ts: a JSON-schema subset (type, required, properties,
---- additionalProperties, items, enum, const, minLength, minimum, $ref as a `#/` pointer) and a
+--- additionalProperties, items, enum, const, minLength, minimum, anyOf, $ref as a `#/` pointer) and a
 --- message validator over ts/src/lib/protocol.schema.json.
 local M = {}
 
@@ -30,6 +30,17 @@ function M.validate(root, schema, value, path)
   path = path or "$"
   if schema["$ref"] then
     return M.validate(root, resolve(root, schema["$ref"]), value, path)
+  end
+  if schema.anyOf then
+    local firsts = {}
+    for _, alt in ipairs(schema.anyOf) do
+      local e = M.validate(root, alt, value, path)
+      if #e == 0 then
+        return {}
+      end
+      firsts[#firsts + 1] = e[1]
+    end
+    return { ("%s: matches none of the alternatives (%s)"):format(path, table.concat(firsts, "; ")) }
   end
   local errs = {}
   local t = schema.type

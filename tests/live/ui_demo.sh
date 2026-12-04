@@ -36,6 +36,11 @@ smoke_expect 'selected .* \(.*\)'
 smoke_keys t
 smoke_expect 'action "tag"'
 smoke_keys D
+sleep 1.5
+# a danger key asks first
+smoke_expect 'this may lose work'
+smoke_keys y
+sleep 1
 smoke_expect 'action "discard"'
 smoke_keys x p w
 smoke_reject 'E[0-9]+:'

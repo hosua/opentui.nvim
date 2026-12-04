@@ -66,7 +66,7 @@ describe("md view", () => {
 
   test("a terminal below the minimum size says so", async () => {
     const { frame } = await mount(20, 4);
-    expect(await frame()).toContain("terminal too small");
+    expect(await frame()).toContain("window too small");
   });
 
   test("G goes to the end, gg back, ^d scrolls", async () => {

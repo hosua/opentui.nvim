@@ -4,6 +4,7 @@
 local rpc = require "opentui.rpc"
 local specs = require "opentui.spec"
 local dialog = require "opentui.dialog"
+local pane = require "opentui.pane"
 
 local M = {}
 
@@ -103,10 +104,7 @@ end
 
 --- The wire form of this window's spec, whatever its kind.
 function Session:wire()
-  if (self.norm.kind or "list") == "list" then
-    return specs.wire(self.norm)
-  end
-  return dialog.wire(self.norm)
+  return require("opentui.ui").wire(self.norm)
 end
 
 function Session:send(name, payload)
@@ -166,8 +164,16 @@ function Session:mark_ready()
 end
 
 function Session:on_event(p)
-  if (self.norm.kind or "list") ~= "list" then
+  local kind = self.norm.kind or "list"
+  if p.action == "ready" then
+    return self:mark_ready()
+  end
+  if vim.tbl_contains(dialog.KINDS, kind) then
     return dialog.on_event(self, p)
+  end
+  -- Tables, trees and tabs, and a list's preview and tab-borne events, have their own handler.
+  if kind ~= "list" or p.action == "preview" or p.tab ~= nil then
+    return pane.on_event(self, p)
   end
   if p.marked then
     self.marked = vim.deepcopy(p.marked)
@@ -175,15 +181,20 @@ function Session:on_event(p)
   if p.query ~= nil then
     self.query = p.query
   end
-  if p.action == "ready" then
-    self:mark_ready()
-  elseif p.action == "marks" then
+  if p.action == "marks" then
     return
   elseif p.action == "select" then
     local ctx = self:context(p)
     self:call("on_select", ctx.row, ctx)
   else
-    self:call("on_action", p.action, self:context(p))
+    local ctx = self:context(p)
+    local key = pane.danger_key(self.norm, p.action)
+    if key then
+      return pane.confirm_then(self.norm.renderer, key, ctx.row, function()
+        self:call("on_action", p.action, ctx)
+      end)
+    end
+    self:call("on_action", p.action, ctx)
   end
 end
 
@@ -321,8 +332,16 @@ function M.new(norm, o)
   end)
   -- Default size: fit the content, never more than 92% of the editor (the float is widened to its
   -- legend once the TUI publishes it).
-  local estimate = (norm.kind or "list") == "list" and specs.estimate or dialog.estimate
+  local kind = norm.kind or "list"
+  -- A list with a pane is sized by pane.estimate, which leaves room for the pane; every other
+  -- body is at least pane.MIN_WIDTH wide (the host draws nothing below 28 cells).
+  local estimate = kind == "list" and not norm.preview and specs.estimate
+    or (vim.tbl_contains(dialog.KINDS, kind) and dialog.estimate or pane.estimate)
   local ew, eh = estimate(norm)
+  if not vim.tbl_contains(dialog.KINDS, kind) then
+    -- a window of three short rows would otherwise open narrower than the host can draw
+    ew, eh = math.max(ew, pane.MIN_WIDTH), math.max(eh, 8)
+  end
   local ok, term = pcall(o.launch, {
     args = { "host" },
     title = norm.title or "opentui",

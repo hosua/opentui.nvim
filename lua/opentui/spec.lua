@@ -26,6 +26,9 @@ local TOP = {
   height = true,
   renderer = true,
   modal = true,
+  start = true,
+  preview = true,
+  esc = true,
 }
 local SECTION = { id = true, title = true, collapsed = true, rows = true, items = true, hide_count = true }
 local ROW = {
@@ -42,7 +45,7 @@ local ROW = {
   kind = true,
   level = true,
 }
-local KEY = { key = true, desc = true, action = true, priority = true, danger = true }
+local KEY = { key = true, desc = true, action = true, priority = true, danger = true, confirm = true }
 
 --- Row colours: the meaning tokens plus the text tokens a row may use.
 M.ROW_HL =
@@ -159,7 +162,8 @@ local function normalize_rows(rows, path, seen)
   return out
 end
 
-local function normalize_key(k, path, multi)
+--- @param o { kind: string|nil, multi: boolean|nil, preview: boolean|nil, tabbed: boolean|nil }
+local function normalize_key(k, path, o)
   if type(k) ~= "table" then
     fail(path, "expected a table, got " .. typename(k))
   end
@@ -168,7 +172,7 @@ local function normalize_key(k, path, multi)
   if not keys.to_tui(k.key) then
     fail(path .. ".key", ("unsupported key %q (use Neovim notation: x, <Space>, <C-x>, <CR>, <Tab>)"):format(k.key))
   end
-  if keys.is_reserved(k.key, multi) then
+  if keys.is_reserved_in(k.key, o) then
     fail(path .. ".key", ("%q is a standard navigation key and cannot be rebound"):format(k.key))
   end
   local priority = k.priority
@@ -181,6 +185,7 @@ local function normalize_key(k, path, multi)
     action = expect_string(k.action, path .. ".action"),
     priority = priority,
     danger = optional_bool(k.danger, path .. ".danger"),
+    confirm = optional_bool(k.confirm, path .. ".confirm"),
   }
 end
 
@@ -191,17 +196,65 @@ local function callback(v, path)
   return v
 end
 
+--- `esc = "close"`: Esc closes the window as `q` does (a transient picker). Default: q only.
+--- @param v any
+--- @param path string
+--- @return "close"|nil
+local function normalize_esc(v, path)
+  if v == nil then
+    return nil
+  end
+  if v ~= "close" then
+    fail(path, ('expected "close", got %s'):format(vim.inspect(v)))
+  end
+  return v
+end
+
+--- The inline `preview = { position, size, on_preview }` of a list, table or tree.
+--- @param v table|nil
+--- @param path string
+--- @return table|nil
+local function normalize_preview(v, path)
+  if v == nil then
+    return nil
+  end
+  if type(v) ~= "table" then
+    fail(path, "expected a table, got " .. typename(v))
+  end
+  reject_unknown(v, { position = true, size = true, on_preview = true }, path)
+  local position = v.position == nil and "right" or v.position
+  if position ~= "right" and position ~= "bottom" then
+    fail(path .. ".position", ('expected "right" or "bottom", got %s'):format(vim.inspect(v.position)))
+  end
+  if v.size ~= nil and (type(v.size) ~= "number" or v.size < 0.2 or v.size > 0.7) then
+    fail(path .. ".size", "expected a fraction between 0.2 and 0.7, got " .. vim.inspect(v.size))
+  end
+  if type(v.on_preview) ~= "function" then
+    fail(path .. ".on_preview", "expected function, got " .. typename(v.on_preview))
+  end
+  return { position = position, size = v.size, on_preview = v.on_preview }
+end
+
+--- The wire form of a normalised preview.
+function M.wire_preview(p)
+  if not p then
+    return nil
+  end
+  return { position = p.position, size = p.size, has_on_preview = true }
+end
+
 --- Validate a list spec and return the normalised local copy. Raises with the field path
 --- (`sections[2].rows[5].id: expected non-empty string, got nil`).
 --- @param spec table
 --- @return table norm
-function M.normalize(spec)
+function M.normalize(spec, opts)
+  opts = opts or {}
   if type(spec) ~= "table" then
     fail("spec", "expected a table, got " .. typename(spec))
   end
   reject_unknown(spec, TOP, "spec")
   local norm = {
-    id = expect_string(spec.id, "id"),
+    id = expect_string(spec.id == nil and opts.default_id or spec.id, "id"),
     title = optional_string(spec.title, "title"),
     columns = spec.columns == nil and "auto" or spec.columns,
     multi = optional_bool(spec.multi, "multi") or false,
@@ -212,6 +265,9 @@ function M.normalize(spec)
     on_action = callback(spec.on_action, "on_action"),
     on_close = callback(spec.on_close, "on_close"),
   }
+  norm.kind = "list"
+  norm.esc = normalize_esc(spec.esc, "esc")
+  norm.preview = normalize_preview(spec.preview, "preview")
   if not (norm.columns == "auto" or norm.columns == 1 or norm.columns == 2) then
     fail("columns", ('expected "auto", 1 or 2, got %s'):format(vim.inspect(norm.columns)))
   end
@@ -286,8 +342,20 @@ function M.normalize(spec)
   if spec.keys ~= nil then
     expect_list(spec.keys, "keys")
     for i, k in ipairs(spec.keys) do
-      norm.keys[i] = normalize_key(k, ("keys[%d]"):format(i), norm.multi)
+      norm.keys[i] = normalize_key(k, ("keys[%d]"):format(i), {
+        kind = "list",
+        multi = norm.multi,
+        preview = norm.preview ~= nil,
+        tabbed = opts.tabbed,
+      })
     end
+  end
+  if spec.start ~= nil then
+    expect_string(spec.start, "start")
+    if not M.find_row(norm, spec.start) then
+      fail("start", ("no row with id %q"):format(spec.start))
+    end
+    norm.start = spec.start
   end
   return norm
 end
@@ -352,6 +420,9 @@ function M.wire(norm)
     search = norm.search,
     sections = sections,
     keys = ks,
+    start = norm.start,
+    esc = norm.esc,
+    preview = M.wire_preview(norm.preview),
     has_on_select = norm.on_select ~= nil,
     has_on_action = norm.on_action ~= nil,
     has_on_close = norm.on_close ~= nil,
@@ -428,7 +499,7 @@ function M.patch_ops(norm, patch)
   if type(patch) ~= "table" then
     fail("patch", "expected a table, got " .. typename(patch))
   end
-  reject_unknown(patch, { title = true, marks = true, sections = true }, "patch")
+  reject_unknown(patch, { title = true, marks = true, sections = true, cursor = true }, "patch")
   local ops = {}
   if patch.title ~= nil then
     norm.title = expect_string(patch.title, "patch.title", { empty = true })
@@ -450,6 +521,13 @@ function M.patch_ops(norm, patch)
   end
   if patch.marks ~= nil then
     ops[#ops + 1] = M.set_marks(norm, patch.marks)
+  end
+  if patch.cursor ~= nil then
+    expect_string(patch.cursor, "patch.cursor")
+    if not M.find_row(norm, patch.cursor) then
+      fail("patch.cursor", ("no row with id %q"):format(patch.cursor))
+    end
+    ops[#ops + 1] = { path = "cursor", value = patch.cursor }
   end
   return ops
 end
@@ -493,6 +571,9 @@ end
 
 --- The validation helpers, for the specs of the other window kinds (opentui.dialog).
 M.util = {
+  normalize_key = normalize_key,
+  normalize_esc = normalize_esc,
+  normalize_preview = normalize_preview,
   fail = fail,
   typename = typename,
   expect_string = expect_string,

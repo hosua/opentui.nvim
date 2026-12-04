@@ -53,6 +53,21 @@ end
 
 local jobs = {}
 
+--- Ask every open window to close (the host exits by itself, as it does for a user), and only then
+--- stop what is left. Stopping a host in the middle of a frame can leave Neovim's terminal channel
+--- spinning in its event loop (seen with the table/tree/tabs host), so a test ends a window the way
+--- a user does.
+local function close_politely()
+  for _, w in pairs(ui.open_lists) do
+    if w:is_open() then
+      pcall(w.close, w)
+    end
+  end
+  vim.wait(2000, function()
+    return session_mod.count() == 0
+  end, 10)
+end
+
 --- Open the list, run `fn(h)`, and always stop what was started.
 local function with_window(s, fn)
   local h = ui.list(s)
@@ -62,6 +77,7 @@ local function with_window(s, fn)
     jobs[#jobs + 1] = job
   end
   local ok, err = pcall(fn, h)
+  close_politely()
   session_mod.reset()
   for _, j in ipairs(jobs) do
     pcall(vim.fn.jobstop, j)

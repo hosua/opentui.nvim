@@ -31,8 +31,14 @@ export interface ListSpec {
   columns?: "auto" | 1 | 2;
   multi?: boolean;
   search?: boolean;
+  /** `"close"`: Esc closes the window (a transient picker); the default is q only. */
+  esc?: "close";
+  /** The row the cursor starts on (its section is opened when it was collapsed). */
+  start?: string;
   sections: SectionSpec[];
   keys?: KeySpec[];
+  /** A preview pane beside or below the list (see ../preview). */
+  preview?: { position?: "right" | "bottom"; has_on_preview?: boolean };
 }
 
 /** Where the cursor can stop: a section header, or one of its rows. */
@@ -59,6 +65,9 @@ export interface EventOut {
   section?: string;
   marked: string[];
   query: string;
+  /** The tab the event came from, inside a tabs window. */
+  tab?: string;
+  value?: unknown;
 }
 export type Effect = { type: "event"; event: EventOut } | { type: "quit" };
 
@@ -134,8 +143,12 @@ export function initState(spec: ListSpec, page = 20): ListState {
     if (s.collapsed) collapsed[s.id] = true;
     if (Array.isArray(s.rows)) for (const r of s.rows) if (r.marked && !marked.includes(r.id)) marked.push(r.id);
   }
+  // The start row's section must be open for the cursor to stand on it.
+  const startSec =
+    spec.start === undefined ? undefined : spec.sections.find((s) => Array.isArray(s.rows) && s.rows.some((r) => r.id === spec.start));
+  if (startSec) delete collapsed[startSec.id];
   const st: ListState = { spec, collapsed, marked, cursor: { section: "" }, nav: initNav(), z: false, page };
-  const first = stops(st)[0];
+  const first = startSec ? { section: startSec.id, row: spec.start } : stops(st)[0];
   return { ...st, cursor: first ?? { section: "" } };
 }
 
@@ -246,6 +259,8 @@ function run(st: ListState, act: string, _key: string): { st: ListState; effects
       return { st: foldAll(base, false), effects: [] };
     case "close-all":
       return { st: foldAll(base, true), effects: [] };
+    case "esc-close":
+      return { st: base, effects: [{ type: "quit" }] };
     case "mark":
       return toggleMark(base);
     case "clear":
@@ -270,9 +285,11 @@ function nearestInSection(st: ListState, after: Stop[]): Stop | undefined {
 function applyOps(st: ListState, ops: { path: string; value: unknown }[]): ListState {
   let spec = st.spec;
   let marked = st.marked;
+  let goto: string | undefined;
   for (const op of ops) {
     if (op.path === "title" && typeof op.value === "string") spec = { ...spec, title: op.value };
     else if (op.path === "marks" && Array.isArray(op.value)) marked = op.value.filter((v): v is string => typeof v === "string");
+    else if (op.path === "cursor" && typeof op.value === "string") goto = op.value;
     else {
       const m = /^sections\.([^.]+)\.rows$/.exec(op.path);
       if (m && (Array.isArray(op.value) || op.value === "loading")) {
@@ -284,9 +301,16 @@ function applyOps(st: ListState, ops: { path: string; value: unknown }[]): ListS
   // The cursor stays on the same id; when that row is gone it takes the nearest stop by index.
   const before = stops(st);
   const idx = stopIndex(before, st.cursor);
-  const next: ListState = { ...st, spec };
+  let next: ListState = { ...st, spec };
+  // `cursor` (h:select) lands on the row, opening the section that holds it.
+  const target = goto === undefined ? undefined : spec.sections.find((s) => Array.isArray(s.rows) && s.rows.some((r) => r.id === goto));
+  if (target) {
+    const collapsed = { ...st.collapsed };
+    delete collapsed[target.id];
+    next = { ...next, collapsed, cursor: { section: target.id, row: goto } };
+  }
   const after = stops(next);
-  const keep = after.find((s) => same(s, st.cursor)) ?? nearestInSection(st, after);
+  const keep = target ? next.cursor : (after.find((s) => same(s, st.cursor)) ?? nearestInSection(st, after));
   const ids = new Set(spec.sections.flatMap((s) => (Array.isArray(s.rows) ? s.rows.map((r) => r.id) : [])));
   const cursor = keep ?? after[Math.min(idx, after.length - 1)] ?? st.cursor;
   return { ...next, marked: marked.filter((id) => ids.has(id)), cursor };

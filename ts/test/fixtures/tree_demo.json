@@ -1,0 +1,63 @@
+{
+ "kind": "tree",
+ "id": "files",
+ "title": "Files",
+ "multi": true,
+ "search": true,
+ "keys": [
+  {
+   "key": "o",
+   "desc": "open",
+   "action": "open",
+   "priority": 2
+  }
+ ],
+ "rows": [
+  {
+   "id": "src",
+   "label": "src",
+   "hint": "4 files",
+   "expanded": true,
+   "children": [
+    {
+     "id": "src/main.ts",
+     "label": "main.ts",
+     "hint": "M"
+    },
+    {
+     "id": "src/lib",
+     "label": "lib",
+     "expanded": true,
+     "children": [
+      {
+       "id": "src/lib/rpc.ts",
+       "label": "rpc.ts",
+       "hint": "A",
+       "hl": "ok"
+      },
+      {
+       "id": "src/lib/old.ts",
+       "label": "old.ts",
+       "hint": "D",
+       "hl": "danger"
+      }
+     ]
+    },
+    {
+     "id": "src/empty",
+     "label": "empty",
+     "children": []
+    }
+   ]
+  },
+  {
+   "id": "vendor",
+   "label": "vendor",
+   "lazy": true
+  },
+  {
+   "id": "README.md",
+   "label": "README.md"
+  }
+ ]
+}

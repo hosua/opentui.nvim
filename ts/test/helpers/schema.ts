@@ -1,5 +1,5 @@
 // A tiny JSON-schema subset validator for protocol.schema.json: type, required, properties,
-// additionalProperties, items, enum, const, minLength, minimum, and `$ref` as a `#/` pointer.
+// additionalProperties, items, enum, const, minLength, minimum, anyOf, and `$ref` as a `#/` pointer.
 // The Lua twin is tests/schema.lua; both read the same schema and the same fixtures.
 type Schema = Record<string, unknown>;
 
@@ -14,6 +14,10 @@ function resolve(root: Schema, ref: string): Schema {
 /** Errors as `path: message` strings; empty when valid. */
 export function validate(root: Schema, schema: Schema, value: unknown, path = "$"): string[] {
   if (typeof schema.$ref === "string") return validate(root, resolve(root, schema.$ref), value, path);
+  if (Array.isArray(schema.anyOf)) {
+    const tried = (schema.anyOf as Schema[]).map((alt) => validate(root, alt, value, path));
+    return tried.some((e) => e.length === 0) ? [] : [`${path}: matches none of the alternatives (${tried.map((e) => e[0]).join("; ")})`];
+  }
   const errs: string[] = [];
   const t = schema.type as string | undefined;
   if (t) {

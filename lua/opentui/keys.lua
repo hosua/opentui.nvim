@@ -92,17 +92,74 @@ function M.icon(key)
   return key
 end
 
---- @param key string Neovim notation
---- @param multi boolean
---- @return boolean
-function M.is_reserved(key, multi)
-  local norm = M.to_tui(key)
-  for _, r in ipairs(M.RESERVED) do
+--- Keys a table owns, a tree owns, and the extra ones the preview pane and the tab strip take.
+M.RESERVED_BY_KIND = {
+  list = M.RESERVED,
+  table = { "j", "k", "g", "G", "/", "n", "N", "q", "s", "<CR>", "<Esc>", "<C-d>", "<C-u>", "<Down>", "<Up>" },
+  tree = {
+    "j",
+    "k",
+    "J",
+    "K",
+    "l",
+    "h",
+    "g",
+    "G",
+    "z",
+    "/",
+    "n",
+    "N",
+    "q",
+    "<CR>",
+    "<Tab>",
+    "<Esc>",
+    "<C-d>",
+    "<C-u>",
+    "<Down>",
+    "<Up>",
+  },
+}
+M.RESERVED_PREVIEW = { "p", "<C-f>", "<C-b>" }
+--- A tab strip takes the digits (they pick a tab) and the brackets. A table or tree counts with digits.
+M.RESERVED_TABS = { "[", "]", "1", "2", "3", "4", "5", "6", "7", "8", "9" }
+M.RESERVED_COUNT = { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9" }
+
+local function matches(list, key, norm)
+  for _, r in ipairs(list) do
     if r == key or (norm and M.to_tui(r) == norm) then
       return true
     end
   end
-  return multi and norm == "space" or false
+  return false
+end
+
+--- @param key string Neovim notation
+--- @param multi boolean
+--- @return boolean
+function M.is_reserved(key, multi)
+  return M.is_reserved_in(key, { kind = "list", multi = multi })
+end
+
+--- Whether a plugin key collides with the window's own keys.
+--- @param key string Neovim notation
+--- @param o { kind: string|nil, multi: boolean|nil, preview: boolean|nil, tabbed: boolean|nil }
+--- @return boolean
+function M.is_reserved_in(key, o)
+  local norm = M.to_tui(key)
+  local kind = o.kind or "list"
+  if matches(M.RESERVED_BY_KIND[kind] or M.RESERVED, key, norm) then
+    return true
+  end
+  if o.multi and norm == "space" then
+    return true
+  end
+  if o.preview and matches(M.RESERVED_PREVIEW, key, norm) then
+    return true
+  end
+  if kind ~= "list" and matches(M.RESERVED_COUNT, key, norm) then
+    return true
+  end
+  return (o.tabbed and matches(M.RESERVED_TABS, key, norm)) or false
 end
 
 return M

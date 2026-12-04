@@ -33,6 +33,16 @@ M.table = {
   search = true, -- `/`, `n`, `N`
   start = true, -- list: the row the cursor begins on
   esc = true, -- esc = "close"
+  groups = true, -- section.groups: titled runs of rows inside a section (stops, folds, one block)
+  subtitle = true, -- section.subtitle: `▾ Title (N)  ·  subtitle` with section_style = "inline"
+  section_style = true, -- "inline": keymap-helper's headers, blocks and spacing
+  intro_title = true,
+  intro_collapsed = true,
+  intro_segs = true, -- styled intro lines that wrap at their separators
+  row_columns = true, -- mode padded, one shared key column capped at lhs_max
+  label_min = true, -- columns = "auto" keeps this much of a label before falling to one column
+  max_width = true, -- the window is sized to its content up to this many cells per column
+  close_restores_focus = true, -- h:close() returns the cursor to the window the list was opened from, at once
   select_desc = true, -- list, table, tree: the word for ⏎ in the legend; no `⏎ select` when there is no on_select
   modal = true,
   size = true, -- width and height

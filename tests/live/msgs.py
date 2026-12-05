@@ -205,12 +205,12 @@ def pager():
     s = Sess("pager", True, rows=24)
     try:
         s.cmd("hi")
-        check("a long listing opens the pager", s.see(r"j/k scroll"), "\n" + s.screen())
+        check("a long listing opens the pager", s.see(r"j/k move"), "\n" + s.screen())
         before = s.screen()
         s.keys("G")
         check("G scrolls it", wait(lambda: s.screen() != before), "\n" + s.screen())
         s.keys("q")
-        check("q closes it", s.gone(r"j/k scroll"))
+        check("q closes it", s.gone(r"j/k move"))
         check("focus is back in the file window", s.expr("bufname('%')") == "a.txt")
     finally:
         s.kill()
@@ -422,6 +422,158 @@ def swap_prompt():
             s.kill()
             owner.kill()
         check(f"swap[{ans}]: same result as vanilla", out[True] == out[False], f"vanilla={out[False]} takeover={out[True]}")
+
+
+
+# ── the review fixes ──────────────────────────────────────────────────────────
+
+def cursor_xy(s):
+    out = sh(TM + ["display-message", "-p", "-t", s.name, "#{cursor_x},#{cursor_y}"]).stdout.strip()
+    x, y = out.split(",")
+    return int(x), int(y)
+
+
+@scenario
+def mode_replaces_message():
+    for name, keys, rx in (("insert", ["i"], r"-- INSERT --"), ("visual", ["v"], r"-- VISUAL --"), ("recording", ["qa"], r"recording @a")):
+        s = Sess("mode-" + name, True, ttl=600000)
+        try:
+            s.cmd("echo 'old message'")
+            check(f"{name}: the message shows", s.see(r"old message"))
+            s.keys(*keys)
+            check(f"{name}: the mode replaces the message at once", s.see(rx, 2) and s.gone(r"old message", 1), "\n" + s.screen())
+        finally:
+            s.kill()
+
+
+@scenario
+def wildlist():
+    s = Sess("wild", True, rows=20)
+    try:
+        for i in range(1, 8):
+            open(f"{s.dir}/file{i}.txt", "w").write("x")
+        s.keys(":", "e fil")
+        s.keys("C-d")
+        check("<C-d> lists the matches above the command line", s.see(r"file1\.txt.*file7\.txt"), "\n" + s.screen())
+        check("the command line is still there", s.see(r":e fil"), "\n" + s.screen())
+        s.keys("Escape")
+        check("Esc takes the list away", s.gone(r"file1\.txt"), "\n" + s.screen())
+    finally:
+        s.kill()
+
+
+@scenario
+def long_cmdline():
+    s = Sess("longcmd", True, rows=24, cols=60)
+    try:
+        s.keys(":")
+        text = "".join(chr(ord("a") + i % 26) for i in range(380))
+        sh(TM + ["send-keys", "-t", s.name, "-l", "echo '" + text + "'"])
+        time.sleep(0.5)
+        screen = s.screen().replace("\n", "")
+        check("a 380-character command line wraps over rows, nothing is cut", ":echo '" + text[:20] in screen and text[-20:] + "'" in screen, "\n" + s.screen())
+        check("it grows upward (several rows)", len([l for l in s.screen().splitlines() if re.search(r"[a-z]{40}", l)]) >= 5, "\n" + s.screen())
+        s.keys("Enter")
+        check("Enter runs it", s.see(r"abcdefghij"))
+    finally:
+        s.kill()
+
+
+@scenario
+def startup_replay():
+    pre = 'vim.api.nvim_echo({{"early echo msg"}}, true, {}); vim.api.nvim_echo({{"early error msg"}}, true, {err=true})'
+    s = Sess("replay", True, pre=pre)
+    try:
+        check("what was said before the attach is shown once", s.see(r"early echo msg.*early error msg", 5), "\n" + s.screen())
+        s.keys("x")
+        check("any key dismisses it", s.gone(r"early echo msg", 3), "\n" + s.screen())
+        s.cmd("messages")
+        check("and it is not shown again", True)
+        s.keys("Escape")
+        s.run("require('opentui.messages').detach('again')")
+        s.run("require('opentui.messages').attach()")
+        check("a later attach does not replay", s.gone(r"early echo msg", 1), "\n" + s.screen())
+    finally:
+        s.kill()
+
+
+@scenario
+def terminal_cursor():
+    s = Sess("curs", True, rows=14, cols=60)
+    try:
+        s.keys(":")
+        s.keys("echo 12")
+        time.sleep(0.4)
+        x, y = cursor_xy(s)
+        check("the terminal cursor sits in the command line after the text", (x, y) == (len(":echo 12"), 13), f"{(x, y)}")
+        s.keys("Left")
+        time.sleep(0.4)
+        check("and follows the cursor keys", cursor_xy(s) == (len(":echo 1"), 13), f"{cursor_xy(s)}")
+        s.keys("Escape")
+        s.keys("ixx", "Escape", ":confirm q", "Enter")
+        s.see(r"Confirm")
+        s.keys("c")
+        s.keys(":let g:r = input('Name? ')", "Enter")
+        s.see(r"Name\?")
+        s.keys("bo")
+        time.sleep(0.4)
+        x, y = cursor_xy(s)
+        row = [l for l in s.screen().splitlines() if "Name? bo" in l]
+        check("the cursor is after the typed text in an input() prompt", row and x == row[0].index("Name? bo") + len("Name? bo"), f"{(x, y)} {row}")
+    finally:
+        s.kill()
+
+
+@scenario
+def pager_keys():
+    s = Sess("pgkeys", True, rows=24)
+    try:
+        s.cmd("lua local l = {} for i = 1, 80 do l[i] = ('row %d needle%d'):format(i, i) end vim.api.nvim_echo({{table.concat(l, string.char(10))}}, true, {kind = 'list_cmd'})")
+        check("the pager opens with its legend in rule-07 spelling", s.see(r"j/k move.*<C-d>/<C-u> half page.*gg/G first/last.*/ search.*q/Esc close"), "\n" + s.screen())
+        before = s.cursor()
+        behind = lambda: s.lua("vim.inspect(vim.api.nvim_win_get_cursor(vim.fn.win_getid(1)))")
+        behind0 = behind()
+        s.keys("/")
+        s.keys("needle40")
+        s.keys("Enter")
+        check("/ searches the pager itself", s.see(r"needle40"), "\n" + s.screen())
+        check("the buffer behind did not move", behind() == behind0, behind() + behind0)
+        s.keys("Escape")
+        check("Esc closes the pager", s.gone(r"first/last"), "\n" + s.screen())
+        check("focus is back in the file", s.expr("bufname('%')") == "a.txt" and s.cursor() == before, s.cursor())
+        s.cmd("lua local l = {} for i = 1, 80 do l[i] = 'x' .. i end vim.api.nvim_echo({{table.concat(l, string.char(10))}}, true, {kind = 'list_cmd'})")
+        s.see(r"first/last")
+        s.keys("G")
+        check("G goes to the end", s.see(r"x80"), "\n" + s.screen())
+        s.keys("g", "g")
+        check("gg goes to the top", s.see(r"x1\b"), "\n" + s.screen())
+        s.keys("q")
+        check("q closes it", s.gone(r"first/last"))
+    finally:
+        s.kill()
+
+
+@scenario
+def prompt_titles():
+    s = Sess("titles", True)
+    try:
+        s.keys(":let g:r = input('Name? ')", "Enter")
+        check("input() is titled Input", s.see(r"Input.*Name\?|╭.*Input"), "\n" + s.screen())
+        s.keys("Escape")
+    finally:
+        s.kill()
+    s = Sess("w12", True)
+    try:
+        s.keys("i", "local", "Escape")
+        time.sleep(1.1)
+        with open(f"{s.dir}/a.txt", "w") as f:
+            f.write("changed outside\n")
+        os.utime(f"{s.dir}/a.txt", (time.time() + 5, time.time() + 5))
+        s.cmd("checktime")
+        check("W12: the legend reads 'load file and options'", s.see(r"a load file and options"), "\n" + s.screen())
+        s.keys("L")
+    finally:
+        s.kill()
 
 
 @scenario

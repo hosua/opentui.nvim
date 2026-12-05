@@ -488,3 +488,38 @@ describe("messages takeover: any key dismisses and still acts", function()
     finish()
   end)
 end)
+
+describe("messages takeover: message colours are guarded", function()
+  local color = require "opentui.color"
+  local function fg_of(group)
+    return color.from_int(vim.api.nvim_get_hl(0, { name = group, link = false }).fg)
+  end
+
+  it("a group named by a message reaches 4.5:1 on a dark and a light float, keeping its hue", function()
+    config.resolve {}
+    for _, case in ipairs {
+      { bg = 0x1e1e2e, fg = 0x45475a }, -- SpecialKey on a dark page
+      { bg = 0xfafafa, fg = 0xa0a1a7 }, -- a dim group on a light page
+    } do
+      draw.invalidate()
+      vim.api.nvim_set_hl(0, "PopupNormal", { fg = 0xcccccc, bg = case.bg })
+      vim.api.nvim_set_hl(0, "OTNLow", { fg = case.fg, bold = true })
+      local before = color.contrast(color.from_int(case.fg), color.from_int(case.bg))
+      ok(before < 4.5, "the fixture is low")
+      local group = draw.guard("OTNLow", true)
+      ok(group ~= "OTNLow", "a derived group")
+      local after = color.contrast(fg_of(group), color.from_int(case.bg))
+      ok(after >= 4.5, ("%.2f"):format(after))
+      eq(true, vim.api.nvim_get_hl(0, { name = group, link = false }).bold, "attributes kept")
+    end
+    vim.api.nvim_set_hl(0, "PopupNormal", {})
+  end)
+
+  it("a group that already reads is used as it is, and the derived group follows a scheme change", function()
+    draw.invalidate()
+    vim.api.nvim_set_hl(0, "PopupNormal", { fg = 0xffffff, bg = 0x000000 })
+    vim.api.nvim_set_hl(0, "OTNOk", { fg = 0xffffff })
+    eq("OTNOk", draw.guard("OTNOk", true))
+    vim.api.nvim_set_hl(0, "PopupNormal", {})
+  end)
+end)

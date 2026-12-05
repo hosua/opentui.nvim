@@ -34,6 +34,9 @@ M.SOURCES = {
   hunk = { attr = "fg", "DiffText" },
 }
 
+--- How far above `ui.min_contrast` the guard aims.
+M.GUARD_MARGIN = 0.1
+
 --- The token a missing one is drawn as: a theme without diff groups still gets coloured diffs.
 M.FALLBACKS = { add = "ok", remove = "danger", change = "warn", hunk = "info" }
 
@@ -106,7 +109,16 @@ local legend_groups = {
   title = "OpenTUITitle",
   -- the title of a danger dialog: PopupError, guarded against the border row it sits on
   danger = "OpenTUITitleDanger",
+  -- the titles of the other levels (opentui.levels): their meaning colour, guarded the same way
+  warn = "OpenTUITitleWarn",
+  ok = "OpenTUITitleOk",
+  info = "OpenTUITitleInfo",
 }
+
+--- Title groups on the top border row: these sit on the title's background, not the footer's, and
+--- the meaning colours keep their hue (a yellow stays yellow, a red stays red).
+local TITLE_TOKENS = { title = true, danger = true, warn = true, ok = true, info = true }
+local KEEP_HUE = { danger = true, warn = true, ok = true, info = true }
 
 --- Diff tokens are read from groups every theme sets (Added, DiffText, ...), so a theme setting them is
 --- not a user overriding opentui: they are guarded like any other colour.
@@ -127,6 +139,9 @@ end
 --- @param o { background: string, min_contrast: number, is_explicit: (fun(group: string): boolean)|nil }
 --- @return { tokens: table<string,string>, transparent: boolean, adjusted: table[], legend: table }
 function M.compute(read, o)
+  -- The guard aims a little above the limit, so a colour that lands on it does not read 4.49 once
+  -- the terminal rounds it (one_light's title measured 4.50).
+  local floor = o.min_contrast > 0 and o.min_contrast + M.GUARD_MARGIN or 0
   local tokens = {}
   for name, src in pairs(M.SOURCES) do
     for _, group in ipairs(src) do
@@ -183,10 +198,10 @@ function M.compute(read, o)
   for token, name in pairs(legend_groups) do
     local source = M.GUARDED[token]
     -- the title sits on the top border row, which may have its own background
-    local on = (token == "title" or token == "danger") and title_bg and color.from_int(title_bg) or footer
-    -- the danger title keeps its hue (a red stays red); the others blend toward the text colour
-    local guard = token == "danger" and color.guard_hue or color.guard
-    local fg, changed = guard(tokens[token], on, text, o.min_contrast)
+    local on = TITLE_TOKENS[token] and title_bg and color.from_int(title_bg) or footer
+    -- a meaning title keeps its hue (a red stays red); the others blend toward the text colour
+    local guard = KEEP_HUE[token] and color.guard_hue or color.guard
+    local fg, changed = guard(tokens[token], on, text, floor)
     legend[name] = changed and not (o.is_explicit and o.is_explicit(source)) and { fg = fg } or { link = source }
   end
 
@@ -197,7 +212,7 @@ function M.compute(read, o)
     if not skip then
       local on = M.GUARDED_ON[token] and tokens[M.GUARDED_ON[token]] or page
       local guard = token == "danger" and color.guard_hue or color.guard
-      local after, changed = guard(before, on, text, o.min_contrast)
+      local after, changed = guard(before, on, text, floor)
       if changed then
         tokens[token] = after
         adjusted[#adjusted + 1] = {
@@ -231,6 +246,12 @@ function M.resolve()
     is_explicit = explicit,
   })
   apply_legend(r.legend)
+  -- meaning colours for text in the body (a level's glyph): the guarded tokens, judged on the page
+  for _, name in ipairs { "danger", "warn", "ok", "info" } do
+    if r.tokens[name] then
+      vim.api.nvim_set_hl(0, require("opentui.levels").text_group(name), { fg = r.tokens[name] })
+    end
+  end
   r.truecolor = vim.o.termguicolors
   return r
 end

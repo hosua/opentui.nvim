@@ -166,13 +166,36 @@ require("opentui.ui").notice({lines}, {opts})
 
         Messages that start no process: thin wrappers over popup.nvim's
         float.toast and float.note. `lines` is a string or a list of
-        strings. opts.level is "ok", "info" (default), "warn" or "error" and
-        colours the border. toast also takes timeout_ms (default 2500), position
-        and close_on_activity = false (only the timeout closes it; needs
+        strings. opts.level is "plain", "info" (default), "warn", "danger",
+        "ok" or "error" (= danger): it colours the border and, for warn and
+        danger, puts the glyph from setup({icons}) in front. toast also takes
+        timeout_ms (default 2500; false = stays), position and
+        close_on_activity = false (only the timeout closes it; needs
         popup.nvim b28266f). notice stays until the cursor moves, or with
         wait = true (and an optional title) it is a one-choice dialog that
-        waits for <CR>. Both take on_close(), run once when the window is
-        gone, and return { win, close(), is_open() }.
+        waits for <CR>. Both take dismiss_on ({ event = "User X" }, a list
+        of those, or a function polled every poll_ms), focusable (default
+        false) and, with focusable, keys and on_action(action, ctx). Both
+        take on_close(reason), run once when the window is gone: "event" (a
+        dismiss_on event or predicate), "timeout" (timeout_ms elapsed), "quit"
+        (a key, the cursor, close()) or "error" (dismiss_on threw). They
+        return { win, close(reason), is_open() }.
+        No timer or autocommand survives the close.
+
+                                                      *opentui-ui-confirm-yn*
+require("opentui.ui").confirm.yn({message}, {on_choice}, {opts})
+require("opentui.ui").confirm.ync({message}, {on_choice}, {opts})
+
+        A [y/n] (or [y/n/c]) question, default No. on_choice gets "y", "n",
+        "c" or nil. opts: any ui.confirm field but choices, lines, on_choice.
+
+                                                      *opentui-legend*
+setup({ legend = { position, separator, icons } })
+
+        How every legend is drawn. position: "bottom" (default), "top" (in
+        the title's border row) or "none". separator: text between entries
+        (default two spaces). icons: keys as icons or as names. Also
+        setup({ icons = { warn, danger, info, ok } }), the level glyphs.
 
                                                       *opentui-ui-table*
 require("opentui.ui").table({spec})                   returns a handle

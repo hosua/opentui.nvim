@@ -21,6 +21,8 @@ local TOP = {
   height = true,
   modal = true,
   renderer = true,
+  keys = true,
+  on_action = true,
 }
 
 --- The smallest and the biggest window an app may ask for.
@@ -101,6 +103,17 @@ function M.normalize(spec)
   if spec.on_close ~= nil and type(spec.on_close) ~= "function" then
     fail("spec.on_close", "expected function, got " .. typename(spec.on_close))
   end
+  -- the same `keys` table as every modal kind: the legend shows it, a press runs `on_action`
+  local ok_keys, app_keys = pcall(require("opentui.modal_keys").normalize, spec.keys, "spec.keys", { kind = "app" })
+  if not ok_keys then
+    error(app_keys, 0)
+  end
+  if spec.on_action ~= nil and type(spec.on_action) ~= "function" then
+    fail("spec.on_action", "expected function, got " .. typename(spec.on_action))
+  end
+  if spec.on_action and #app_keys == 0 then
+    fail("spec.on_action", "only with keys")
+  end
   local entry = vim.fn.fnamemodify(vim.fn.expand(spec.entry), ":p")
   if vim.fn.filereadable(entry) == 0 then
     fail("spec.entry", ("cannot read %s"):format(entry))
@@ -139,6 +152,8 @@ function M.normalize(spec)
     entry = entry,
     args = args,
     handlers = handlers,
+    keys = app_keys,
+    on_action = spec.on_action,
     on_close = spec.on_close,
     width = spec.width,
     height = spec.height,
@@ -167,6 +182,8 @@ function M.wire(norm)
     entry = norm.entry,
     args = norm.args,
     handlers = M.handler_names(norm),
+    keys = require("opentui.modal_keys").wire(norm.keys),
+    has_on_action = norm.on_action ~= nil or nil,
   }
 end
 

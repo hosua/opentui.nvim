@@ -4,6 +4,7 @@
 --- callbacks and each row's `data`, the wire form (no functions, no `data`), the patch operations
 --- `handle:update` turns into messages, and what each event from the TUI does.
 local specs = require "opentui.spec"
+local keys_mod = require "opentui.keys"
 
 local u = specs.util
 local fail = u.fail
@@ -449,7 +450,7 @@ local FIELDS = {
     free_keys = true,
     on_expand = true,
   },
-  tabs = { tabs = true, active = true, on_tab = true, esc = true },
+  tabs = { tabs = true, active = true, on_tab = true, esc = true, keys = true, on_action = true },
   -- ui.preview: a flat list of rows with a pane that is always there
   preview = {
     rows = true,
@@ -670,6 +671,42 @@ local function normalize_tab(t, path, esc, seen)
   return { id = id, title = u.expect_string(t.title, path .. ".title"), spec = res }
 end
 
+--- The prefix of a tabs-level key's action on the wire: the event comes back as `tabs:<action>` and
+--- runs the window's own `on_action`, so a tab's own action of the same name stays unambiguous.
+M.TABS_PREFIX = "tabs:"
+
+--- Add the window's `keys` to a tab's body (every tab shows them in its legend). A tab's own key
+--- wins: one on the same key is kept and the window's is left out; so is a key the body owns (`s` of a
+--- table). A form tab takes none.
+--- @param norm table the tabs window
+--- @param tab table a normalised tab
+function M.merge_tab_keys(norm, tab)
+  local body = tab.spec
+  if not norm.tab_keys or #norm.tab_keys == 0 or body.kind == "form" then
+    return
+  end
+  local taken = {}
+  for _, k in ipairs(body.keys or {}) do
+    taken[keys_mod.to_tui(k.key)] = true
+  end
+  body.keys = body.keys or {}
+  for _, k in ipairs(norm.tab_keys) do
+    local name = keys_mod.to_tui(k.key)
+    local reserved = keys_mod.is_reserved_in(k.key, {
+      kind = body.kind,
+      multi = body.multi,
+      preview = body.preview ~= nil,
+      tabbed = true,
+      free = body.free_keys,
+    })
+    if not taken[name] and not reserved then
+      local copy = vim.deepcopy(k)
+      copy.action = M.TABS_PREFIX .. k.action
+      body.keys[#body.keys + 1] = copy
+    end
+  end
+end
+
 local function normalize_tabs(spec)
   u.reject_unknown(spec, vim.tbl_extend("force", COMMON, FIELDS.tabs), "spec")
   u.normalize_esc(spec.esc, "esc")
@@ -682,8 +719,20 @@ local function normalize_tabs(spec)
     on_tab = u.callback(spec.on_tab, "on_tab"),
     on_close = u.callback(spec.on_close, "on_close"),
     esc = u.normalize_esc(spec.esc, "esc"),
+    on_action = u.callback(spec.on_action, "on_action"),
     tabs = {},
   }
+  -- `keys` of the window: the legend of every tab shows them (a tab's own keys win)
+  norm.tab_keys = {}
+  if spec.keys ~= nil then
+    u.expect_list(spec.keys, "keys")
+    for i, k in ipairs(spec.keys) do
+      norm.tab_keys[i] = u.normalize_key(k, ("keys[%d]"):format(i), { kind = "tabs", tabbed = true })
+    end
+  end
+  if norm.on_action and #norm.tab_keys == 0 then
+    fail("on_action", "only with keys")
+  end
   check_window(spec, norm)
   if spec.tabs == nil then
     fail("tabs", "expected a non-empty list, got nil")
@@ -699,6 +748,7 @@ local function normalize_tabs(spec)
   for i, t in ipairs(spec.tabs) do
     local path = ("tabs[%d]"):format(i)
     norm.tabs[i] = normalize_tab(t, path, spec.esc, seen)
+    M.merge_tab_keys(norm, norm.tabs[i])
   end
   if spec.active ~= nil then
     u.expect_string(spec.active, "active")
@@ -1028,6 +1078,7 @@ function M.add_tab_ops(norm, t)
     seen[x.id] = ("tabs[%d]"):format(i)
   end
   local tab = normalize_tab(entry, path, norm.esc, seen)
+  M.merge_tab_keys(norm, tab)
   local index = #norm.tabs + 1
   if t.index ~= nil then
     if type(t.index) ~= "number" or t.index % 1 ~= 0 or t.index < 1 or t.index > #norm.tabs + 1 then
@@ -1652,6 +1703,12 @@ function M.on_event(session, p)
   end
   local name = p.action == "select" and "on_select" or "on_action"
   local fn = body[name]
+  local action = p.action
+  if name == "on_action" and action:sub(1, #M.TABS_PREFIX) == M.TABS_PREFIX then
+    -- a key of the tabs window itself
+    action = action:sub(#M.TABS_PREFIX + 1)
+    fn = norm.on_action
+  end
   if not fn then
     return
   end
@@ -1661,7 +1718,7 @@ function M.on_event(session, p)
       if name == "on_select" then
         fn(ctx.row, ctx)
       else
-        fn(p.action, ctx)
+        fn(action, ctx)
       end
     end)
     if not ok then

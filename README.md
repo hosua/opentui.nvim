@@ -175,7 +175,39 @@ ui.notice({ "read this" }, { level = "warn", wait = true, on_close = function() 
 
 - `ui.confirm.sync` redraws the window and answers its keys while it waits, so it works from a mapping or `:lua` (where Neovim's own loop does not run until the call returns). `C-c` does nothing (as in every window); `q` and `Esc` cancel (nil). With **no UI attached** (headless, a script, CI) nobody can answer, so it does not wait and opens nothing: it returns the key of the choice marked `default` (nil when none is) and passes it to `on_choice`. Prefer `on_choice` when you can: a blocking call freezes everything else.
 - `ui.toast{ close_on_activity = false }` is for a message that must outlive the cursor moves its own cause triggers: only the timeout closes it. It needs popup.nvim from `b28266f` (an older copy ignores it; `ui.features.toast_close_on_activity` says).
-- `on_close()` of a toast or notice runs once when the window is gone, however it went: after `⏎` or `Esc` with `wait = true`, on close or timeout otherwise.
+- `on_close(reason)` of a toast or notice runs once when the window is gone, however it went: after `⏎` or `Esc` with `wait = true`, on close or timeout otherwise. The reason is one of `"event"` (a `dismiss_on` event or predicate closed it), `"timeout"` (`timeout_ms` elapsed), `"quit"` (a key, the cursor moving, `h:close()`) and `"error"` (a `dismiss_on` function threw). `h:close(reason)` reports the reason you give.
+
+#### A message that waits for an event
+
+```lua
+local n = ui.notice({ "caps lock is on" }, {
+  level = "warn", position = "top_right",
+  timeout_ms = false,                              -- stays until dismissed
+  dismiss_on = { event = "User CapsLockOff" },     -- or { event = "CursorMoved", pattern = "…" }, a list of those,
+  on_close = function(reason) end,                 -- or a function() -> boolean, polled every `poll_ms` (default 200)
+})
+n:close()                                          -- also closes it; reason "quit" (or the one you pass)
+```
+
+- A `dismiss_on` event that fires where Neovim forbids closing a window (`TextYankPost`) closes it as soon as the event is over; `on_close` waits until it is gone.
+- `timeout_ms = false`, `dismiss_on`, `poll_ms`, `focusable` (default false: never takes the cursor) work on `ui.toast` and `ui.notice`. They stay Lua floats: no process, and no timer or autocommand survives the close. `ui.features.dismiss_on`.
+- `focusable = true` takes the cursor and the `keys` table (below); `q` and `Esc` close it.
+
+#### Levels
+
+`level = "plain" | "info" | "warn" | "danger"` on `ui.notice`, `ui.toast` and `ui.confirm` (`"ok"` stays a level; `"error"` is an alias of `"danger"`; `danger = true` on a confirm is `level = "danger"`).
+
+- `plain`: no glyph, default tokens. `info`: the `info` token. `warn`: the `warn` token and `icons.warn`. `danger`: the `danger` token and `icons.danger`.
+- The glyphs are config (`setup({ icons = { warn = "⚠", danger = "✖" } })`): a user without a wide-glyph font changes them, `""` draws none. Colours are theme tokens, never hex. `ui.features.levels`.
+- `ui.confirm.yn(message, on_choice, opts)` asks `[y/n]` (default No); `ui.confirm.ync` adds `c` for cancel. The choice is `"y"`, `"n"`, `"c"` or nil. A capital answers as its lowercase choice (caps lock: `Y` is `y`); that is `fold_case = true`, which any `ui.confirm` may set (a choice that is the capital itself keeps it). `opts` is any `ui.confirm` field except `choices`, `lines` and `on_choice`. `ui.features.confirm_yn`.
+
+#### Keys on every modal
+
+`keys = { { key, desc, action, priority, danger } }` is accepted by `notice` and `toast` (with `focusable = true`), `confirm`, `input`, `form`, `app`, `list`, `table`, `tree` and `tabs`. The legend is built from it; a press runs `on_action(action, ctx)` (a danger key asks first). In an `input` and a `form` only chords (`<C-x>`, `<A-x>`) are accepted, because a plain key is text. A confirm's choice keys and the window's own keys are refused with the field path. `ui.features.keys_all`.
+
+`ui.tabs{ keys, on_action }` takes the table for the whole window: every tab's legend shows it, a tab's own key on the same key wins, and a key the tab's body owns (`s` in a table) is left out of that tab. A press runs the window's `on_action(action, ctx)` with `ctx.tab`; the tab's own `on_action` keeps its own actions, even of the same name. A form tab takes none.
+
+**Fallbacks.** With `renderer = "popup"` a confirm's footer lists the choices, `j/k move`, `⏎ pick`, your keys and `q/Esc cancel`, written per `setup({ legend })` (bottom, top, none, separator, icons); its keys are bound. An input's chord keys are mapped in the command line while the prompt is open (not when another plugin replaces `vim.ui.input`). A form's keys join its list. A list's legend is `popup.list_menu`'s own and ignores `legend`.
 
 - `confirm`: a choice's key answers at once, `⏎` answers the selected one, `j` `k` move, `Esc` and `q` cancel. A danger dialog is titled in the danger colour and draws the choices that are not the default as danger. The default choice starts selected.
 - `input`: `validate` puts its message under the field as you type and refuses `⏎` while it stands; `⇥` cycles the candidates of `complete`; `secret` masks the text with bullets.
@@ -443,10 +475,19 @@ require("opentui").setup {
     -- Milliseconds a one-line message and a warn toast stay. 0 keeps a one-line message until cleared.
     timeout_ms = 4000,
   },
+  -- How every legend is drawn, by the Lua floats and (through `mount`) the TUI. House style as defaults.
+  -- Key and description colours stay the groups PopupKey and PopupFooter: relink them to restyle.
+  legend = {
+    position = "bottom", -- "bottom" | "top" (in the title's border row) | "none"
+    separator = "  ",
+    icons = true,        -- ⏎ ␣ ⇥ ⌫ instead of Enter Space Tab BS
+  },
+  -- Glyph in front of a level's title (ui.notice, ui.toast, ui.confirm). "" draws none.
+  icons = { warn = "⚠", danger = "✖", info = "", ok = "" },
 }
 ```
 
-`setup()` is optional. Unknown keys produce a warning.
+`setup()` is optional. Unknown top-level keys produce a warning; an unknown key in `legend` or `icons` and a wrong type raise with the field path (`legend.position: expected "bottom", "top" or "none"`).
 
 ## Messages and the command line
 

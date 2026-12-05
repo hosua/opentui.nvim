@@ -651,7 +651,55 @@ local function confirm_sync(spec)
   return result
 end
 
-M.confirm = setmetatable({ sync = confirm_sync }, {
+--- A quick question: `ui.confirm.yn("Delete 3 files?", function(choice) end, opts)`. The choice is
+--- `"y"`, `"n"` or nil (Esc, q, closed); the default is No. `ync` adds `"c"` (cancel). `message`
+--- is a string or a list of lines; `opts` takes the fields of `ui.confirm` except `choices`,
+--- `lines` and `on_choice` (so `level`, `title`, `id`, `keys`, `width` …).
+--- @param message string|string[]
+--- @param on_choice fun(choice: string|nil)|nil
+--- @param opts table|nil
+--- @param with_cancel boolean
+--- @return table handle
+local function quick(message, on_choice, opts, with_cancel)
+  opts = opts or {}
+  if type(opts) ~= "table" then
+    error("opts: expected a table, got " .. type(opts), 3)
+  end
+  for _, k in ipairs { "choices", "lines", "on_choice" } do
+    if opts[k] ~= nil then
+      error(("opts.%s: not an option of confirm.%s (it sets its own)"):format(k, with_cancel and "ync" or "yn"), 3)
+    end
+  end
+  if type(message) == "string" then
+    message = vim.split(message, "\n", { plain = true })
+  end
+  if type(message) ~= "table" then
+    error("message: expected a string or a list of strings, got " .. type(message), 3)
+  end
+  local choices = {
+    { key = "y", label = "yes" },
+    { key = "n", label = "no", default = true },
+  }
+  if with_cancel then
+    choices[#choices + 1] = { key = "c", label = "cancel" }
+  end
+  local spec = vim.tbl_extend("force", { title = "Confirm", fold_case = true }, opts, {
+    lines = message,
+    choices = choices,
+    on_choice = on_choice,
+  })
+  return confirm(spec)
+end
+
+M.confirm = setmetatable({
+  sync = confirm_sync,
+  yn = function(message, on_choice, opts)
+    return quick(message, on_choice, opts, false)
+  end,
+  ync = function(message, on_choice, opts)
+    return quick(message, on_choice, opts, true)
+  end,
+}, {
   __call = function(_, spec)
     return confirm(spec)
   end,

@@ -505,8 +505,8 @@ function M.rules_changed()
     M.detach "both rules.error_modal and rules.dialog_takeover are off"
     return
   end
-  if not M.attached and wanted and cfg().enabled and M._has_ui() then
-    M.attach()
+  if not M.attached and wanted then
+    M.setup()
     return
   end
   if M.state then

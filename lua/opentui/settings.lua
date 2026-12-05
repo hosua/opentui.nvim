@@ -8,8 +8,7 @@
 --- `legend_position` and `icons` also have the older `setup({ legend = { position, icons } })`: it
 --- overrides the rule from `setup()`, the saved file overrides both.
 ---
---- This module loads nothing but `opentui.config`: a plugin that only calls `ui.list` never reads
---- the file, loads the messages code or opens a window from here. The window is `opentui.settings_ui`.
+--- Reading rules for a list never loads the message code or opens a settings window. The window is `opentui.settings_ui`.
 local M = {}
 
 --- The eight toggles in the order the window lists them.
@@ -128,16 +127,25 @@ end
 --- @return boolean ok, string|nil err
 function M.write(data)
   local path = M.path()
+  local function failure(err)
+    return false, ("could not save the settings to %s: %s"):format(path, tostring(err))
+  end
   if next(data) == nil then
-    vim.uv.fs_unlink(path)
+    local removed, err, code = vim.uv.fs_unlink(path)
+    if not removed and code ~= "ENOENT" then
+      return failure(err)
+    end
     return true
   end
   local dir = vim.fs.dirname(path)
-  vim.fn.mkdir(dir, "p")
+  local made, why = pcall(vim.fn.mkdir, dir, "p")
+  if not made then
+    return failure(why)
+  end
   local tmp = ("%s.%d.tmp"):format(path, vim.uv.os_getpid())
   local fh, err = io.open(tmp, "w")
   if not fh then
-    return false, ("could not save the settings to %s: %s"):format(path, tostring(err))
+    return failure(err)
   end
   -- stable key order, so the file diffs the same every time
   local keys = vim.tbl_filter(function(id)
@@ -147,12 +155,16 @@ function M.write(data)
   for _, id in ipairs(keys) do
     parts[#parts + 1] = ("  %s: %s"):format(vim.json.encode(id), vim.json.encode(data[id]))
   end
-  fh:write("{\n" .. table.concat(parts, ",\n") .. "\n}\n")
-  fh:close()
+  local wrote, werr = fh:write("{\n" .. table.concat(parts, ",\n") .. "\n}\n")
+  local closed, cerr = fh:close()
+  if not wrote or not closed then
+    vim.uv.fs_unlink(tmp)
+    return failure(werr or cerr)
+  end
   local ok, rerr = vim.uv.fs_rename(tmp, path)
   if not ok then
     vim.uv.fs_unlink(tmp)
-    return false, ("could not save the settings to %s: %s"):format(path, tostring(rerr))
+    return failure(rerr)
   end
   return true
 end
@@ -173,7 +185,7 @@ end
 
 --- The rules in effect: house style, then `setup({ rules })`, then the saved file.
 --- @return table<string, any> rules a copy
-function M.get()
+local function configured()
   local out = vim.deepcopy(M.DEFAULTS)
   local cfg = require("opentui.config").get()
   for id, v in pairs(cfg.rules or {}) do
@@ -187,10 +199,11 @@ function M.get()
   if mine.icons ~= nil then
     out.icons = mine.icons
   end
-  for id, v in pairs(saved_rules()) do
-    out[id] = v
-  end
   return out
+end
+
+function M.get()
+  return vim.tbl_extend("force", configured(), saved_rules())
 end
 
 --- One rule.
@@ -262,13 +275,19 @@ local function apply(id)
     pcall(theme.resolve)
     pcall(theme.refresh)
   end
-  if package.loaded["opentui.messages"] then
+  local takeover_changed = id == nil or id == "error_modal" or id == "dialog_takeover"
+  if
+    package.loaded["opentui.messages"]
+    or (takeover_changed and require("opentui.config").get().messages.enabled and M.takeover_wanted())
+  then
     pcall(require("opentui.messages").rules_changed)
   end
   for _, fn in pairs(subscribers) do
     pcall(fn, id, M.rule(id))
   end
 end
+
+local save_warning = false
 
 --- Change one rule now and save it. Raises with the field path on a bad value.
 --- @param id string
@@ -280,12 +299,17 @@ function M.set(id, value)
     error(("rules.%s: %s"):format(tostring(id), err), 0)
   end
   local mine = saved_rules()
-  mine[id] = value
+  if value == configured()[id] then
+    mine[id] = nil
+  else
+    mine[id] = value
+  end
   local ok, werr = M.write(mine)
   apply(id)
-  if not ok then
+  if not ok and not save_warning then
     warn(werr)
   end
+  save_warning = not ok
   return ok, werr
 end
 

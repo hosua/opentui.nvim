@@ -124,6 +124,44 @@ describe("saved settings", function()
     fresh()
   end)
 
+  it("restoring the configured default removes just that override", function()
+    fresh { rules = { legend_position = "none" }, legend = { position = "top" } }
+    settings.set("legend_position", "bottom")
+    settings.set("icons", false)
+    settings.set("legend_position", "top")
+    eq({ icons = false }, read_saved())
+    settings.set("icons", true)
+    eq(nil, read_saved(), "no overrides: remove the file")
+    config.resolve { rules = { icons = false } }
+    eq(false, settings.rule "icons", "no saved default pins a future setup")
+    fresh()
+  end)
+
+  it("a failed save applies in memory and warns only once", function()
+    fresh()
+    local blocker = tmpdir() .. "/file"
+    vim.fn.writefile({}, blocker)
+    local path = settings.path
+    settings.path = function()
+      return blocker .. "/dir/settings.json"
+    end
+    local success, failure = pcall(function()
+      local seen = notified(function()
+        for _, id in ipairs { "icons", "meaning_colors" } do
+          local wrote, err = settings.set(id, false)
+          eq(false, wrote)
+          ok(err:find(settings.path(), 1, true))
+          eq(false, settings.rule(id))
+        end
+      end)
+      eq(1, #seen)
+      eq(vim.log.levels.WARN, seen[1].level)
+    end)
+    settings.path = path
+    fresh()
+    assert(success, failure)
+  end)
+
   it("a bad value raises with the field path and saves nothing", function()
     fresh()
     raises(function()

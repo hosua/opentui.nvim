@@ -145,7 +145,7 @@ function M.border(title, entries, width, o)
     return title, nil, 0
   end
   if position == "top" then
-    local room = math.max(0, width - 2 - dw(title or ""))
+    local room = math.max(0, width - dw(title or ""))
     local chunks, used = M.chunks(entries, room, o)
     local out = { { title or "" } }
     for _, c in ipairs(chunks or {}) do

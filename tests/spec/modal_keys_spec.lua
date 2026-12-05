@@ -375,3 +375,116 @@ describe("keys on a toast and a notice", function()
     rec.done()
   end)
 end)
+
+describe("keys on a tabs window", function()
+  local pane = require "opentui.pane"
+  local function tabs_spec(extra)
+    return vim.tbl_extend("force", {
+      id = "mk.tabs",
+      tabs = {
+        { id = "a", title = "A", spec = { sections = { { id = "s", title = "S", rows = { { id = "r", label = "row" } } } } } },
+        {
+          id = "b",
+          title = "B",
+          spec = { columns = { { id = "c", title = "C" } }, rows = { { id = "r", cells = { c = "x" } } } },
+        },
+      },
+      keys = { { key = "R", desc = "refresh", action = "refresh" }, { key = "s", desc = "sync", action = "sync" } },
+    }, extra or {})
+  end
+
+  it("are accepted and appear in every tab's keys, under the tabs prefix", function()
+    local norm = pane.normalize("tabs", tabs_spec())
+    local function actions(tab)
+      return vim.tbl_map(function(k)
+        return k.action
+      end, tab.spec.keys)
+    end
+    eq({ "tabs:refresh", "tabs:sync" }, actions(norm.tabs[1]))
+    -- a table owns `s` (sort): the window's `s` is left out of that tab only
+    eq({ "tabs:refresh" }, actions(norm.tabs[2]))
+  end)
+
+  it("a tab's own key wins over the window's", function()
+    local spec = tabs_spec()
+    spec.tabs[1].spec.keys = { { key = "R", desc = "reload this tab", action = "reload" } }
+    local norm = pane.normalize("tabs", spec)
+    local ks = norm.tabs[1].spec.keys
+    eq("reload", ks[1].action)
+    eq(1, #vim.tbl_filter(function(k)
+      return k.key == "R"
+    end, ks))
+  end)
+
+  it("reach the wire of every tab", function()
+    local rec = fake.rig()
+    ui.tabs(tabs_spec { on_action = function() end })
+    local id = hello(rec)
+    local wire = rec.last("mount").payload.spec
+    local first = wire.tabs[1].spec.keys
+    eq("tabs:refresh", first[#first - 1].action)
+    ok(vim.json.encode(wire):find "refresh")
+    eq(id ~= nil, true)
+    rec.done()
+  end)
+
+  it("a press runs the window's on_action with the plain action name and the tab", function()
+    local rec = fake.rig()
+    local got = {}
+    ui.tabs(tabs_spec {
+      on_action = function(action, ctx)
+        got[#got + 1] = { action, ctx.tab }
+      end,
+    })
+    local id = hello(rec)
+    rec.peer(id, "event", { action = "tabs:refresh", tab = "a" })
+    eq({ { "refresh", "a" } }, got)
+    rec.done()
+  end)
+
+  it("a tab's own action of the same name stays the tab's", function()
+    local rec = fake.rig()
+    local own, win = {}, {}
+    local spec = tabs_spec {
+      on_action = function(a)
+        win[#win + 1] = a
+      end,
+    }
+    spec.tabs[1].spec.keys = { { key = "x", desc = "own", action = "refresh" } }
+    spec.tabs[1].spec.on_action = function(a)
+      own[#own + 1] = a
+    end
+    ui.tabs(spec)
+    local id = hello(rec)
+    rec.peer(id, "event", { action = "refresh", tab = "a" })
+    rec.peer(id, "event", { action = "tabs:refresh", tab = "a" })
+    eq({ "refresh" }, own)
+    eq({ "refresh" }, win)
+    rec.done()
+  end)
+
+  it("a tab added later gets them too", function()
+    local rec = fake.rig()
+    local h = ui.tabs(tabs_spec { on_action = function() end })
+    hello(rec)
+    h:add_tab { id = "n", title = "New", spec = { rows = { { id = "x", label = "x" } } } }
+    local added = h.norm.tabs[3]
+    eq("n", added.id)
+    eq({ "tabs:refresh", "tabs:sync" }, vim.tbl_map(function(k)
+      return k.action
+    end, added.spec.keys))
+    rec.done()
+  end)
+
+  it("raises with the field path", function()
+    raises(function()
+      pane.normalize("tabs", tabs_spec { keys = { { key = "1", desc = "x", action = "a" } } })
+    end, "keys[1].key")
+    raises(function()
+      pane.normalize("tabs", tabs_spec { keys = { { key = "x", desc = "x" } } })
+    end, "keys[1].action")
+    raises(function()
+      pane.normalize("tabs", tabs_spec { keys = {}, on_action = function() end })
+    end, "on_action: only with keys")
+  end)
+end)

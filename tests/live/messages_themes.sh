@@ -78,9 +78,19 @@ for theme in catppuccin ashes one_light; do
   row_contrast "$theme" "command line" ':echo typed'
   smoke_keys Escape
   smoke_keys ":lua print((string.rep(\"plain listing row\\n\", 60)))" Enter
-  need 'j/k scroll' "pager"
+  need 'j/k move' "pager"
   contrast "$theme" "pager"
   smoke_type q
-  gone 'j/k scroll' "q closes the pager"
+  gone 'j/k move' "q closes the pager"
+  smoke_keys ":digraphs" Enter
+  need 'j/k move' "pager with :digraphs (SpecialKey colours)"
+  contrast "$theme" "pager :digraphs"
+  smoke_type q
+  gone 'j/k move' "q closes it"
+  smoke_keys ":hi" Enter
+  need 'j/k move' "pager with :hi (a colour sample per group)"
+  contrast "$theme" "pager :hi"
+  smoke_type q
+  gone 'j/k move' "q closes it"
 done
 echo "live messages_themes: ok"

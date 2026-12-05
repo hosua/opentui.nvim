@@ -39,12 +39,14 @@ local LEGEND_HL = { key_hl = "OpenTUILegendKey", desc_hl = "OpenTUILegendDesc" }
 local NO_SEARCH = "Search:NormalFloat,CurSearch:NormalFloat,IncSearch:NormalFloat"
 
 local function winhl_of(layer)
-  local base = "NormalFloat:MsgArea," .. NO_SEARCH
+  -- the pager is a buffer you search (`/`): its matches stay painted
+  local nosearch = layer.searchable and "" or ("," .. NO_SEARCH)
+  local base = "NormalFloat:MsgArea" .. nosearch
   if layer.border then
     local highlights = require "popup.highlights"
     local border = layer.level == "danger" and "PopupError" or "PopupBorder"
     local title = layer.level == "danger" and "OpenTUITitleDanger" or "OpenTUITitle"
-    return highlights.WINHL .. ",FloatBorder:" .. border .. ",FloatTitle:" .. title .. "," .. NO_SEARCH
+    return highlights.WINHL .. ",FloatBorder:" .. border .. ",FloatTitle:" .. title .. nosearch
   end
   if layer.hl then
     return base .. ",MsgArea:" .. layer.hl
@@ -60,15 +62,74 @@ local function footer_of(layer)
   return chunks
 end
 
+-- ── message colours: any group a message names is held to the contrast guard ──
+
+local guards = {}
+
+local function hl_of(name)
+  local ok, h = pcall(vim.api.nvim_get_hl, 0, { name = name, link = false })
+  return ok and h or {}
+end
+
+--- The colour the window's text sits on: a float's own background, else the editor's.
+--- @param bordered boolean
+--- @return integer
+local function page_bg(bordered)
+  for _, g in ipairs(bordered and { "PopupNormal", "NormalFloat", "Normal" } or { "MsgArea", "Normal" }) do
+    local h = hl_of(g)
+    if h.bg then
+      return h.bg
+    end
+  end
+  return vim.o.background == "light" and 0xffffff or 0x000000
+end
+
+--- The group to draw `name` with: itself when it already reads at `ui.min_contrast` on the window, else
+--- a derived group with the same hue and attributes and a lightness that does (opentui.color.guard_hue).
+--- @param name string
+--- @param bordered boolean
+--- @return string
+function M.guard(name, bordered)
+  local key = name .. (bordered and "|b" or "|p")
+  if guards[key] then
+    return guards[key]
+  end
+  local color = require "opentui.color"
+  local h = hl_of(name)
+  local result = name
+  if h.fg and not h.reverse then
+    local min = require("opentui.config").get().ui.min_contrast
+    local bg = h.bg or page_bg(bordered)
+    local text = hl_of("Normal").fg or (vim.o.background == "light" and 0x000000 or 0xffffff)
+    local fg, changed = color.guard_hue(color.from_int(h.fg), color.from_int(bg), color.from_int(text), min)
+    if changed then
+      result = "OpenTUIMsgHl" .. name:gsub("%W", "_")
+      local attrs = vim.tbl_extend("force", {}, h, { fg = tonumber(fg:sub(2), 16) })
+      attrs.default = nil
+      vim.api.nvim_set_hl(0, result, attrs)
+    end
+  end
+  guards[key] = result
+  return result
+end
+
+--- Forget the derived groups and repaint (the colour scheme changed).
+function M.invalidate()
+  guards = {}
+  for _, w in pairs(M.wins) do
+    w.sig = ""
+  end
+end
+
 --- @param layer table
 --- @return table spans including the cursor cell
 local function spans_of(layer)
   local spans = {}
   for _, s in ipairs(layer.spans or {}) do
-    spans[#spans + 1] = s
+    spans[#spans + 1] = vim.tbl_extend("force", s, { hl = M.guard(s.hl, layer.border == true) })
   end
   if layer.hl and not layer.border then
-    spans[#spans + 1] = { row = 0, col_start = 0, col_end = -1, hl = layer.hl }
+    spans[#spans + 1] = { row = 0, col_start = 0, col_end = -1, hl = M.guard(layer.hl, false) }
   end
   if layer.cursor then
     local c = layer.cursor
@@ -126,6 +187,9 @@ function M.sync(layers)
   for name, layer in pairs(layers) do
     local sig = sig_of(layer)
     local w = M.wins[name]
+    if w then
+      w.cursor = layer.cursor
+    end
     if w and float.is_open(w.f) then
       if w.sig ~= sig then
         M.writes = M.writes + 1
@@ -146,9 +210,22 @@ function M.sync(layers)
     else
       open(name, layer)
       M.wins[name].sig = sig
+      M.wins[name].cursor = layer.cursor
     end
   end
   return M.writes ~= before
+end
+
+--- The window and cell where the cursor belongs while a cmdline or a prompt is open, for the
+--- screen flush (the terminal cursor follows it).
+--- @return { win: integer, row: integer, col: integer }|nil
+function M.cursor_target()
+  for _, name in ipairs { "prompt", "cmdline" } do
+    local w = M.wins[name]
+    if w and w.cursor and require("popup.float").is_open(w.f) then
+      return { win = w.f.win, row = w.cursor.row + 1, col = w.cursor.col }
+    end
+  end
 end
 
 --- Close every window of the takeover (detach, or a new takeover on top of a dead one).
@@ -173,11 +250,13 @@ end
 --- @type { f: table, prev: integer }|nil
 M.pager = nil
 
+-- Rule 07 spelling. The pager is a plain read-only buffer: movement, `/`, `n` and `N` are Neovim's own.
 local PAGER_LEGEND = {
-  { key = "j/k", desc = "scroll" },
-  { key = "C-d/C-u", desc = "page" },
-  { key = "g/G", desc = "top/end" },
-  { key = "q", desc = "close" },
+  { key = "j/k", desc = "move" },
+  { key = "<C-d>/<C-u>", desc = "half page" },
+  { key = "gg/G", desc = "first/last" },
+  { key = "/", desc = "search" },
+  { key = "q/Esc", desc = "close" },
 }
 
 function M.close_pager()
@@ -207,28 +286,11 @@ function M.open_pager(req, model, on_close)
   width = math.max(width, legend_w)
   local prev = vim.api.nvim_get_current_win()
   local close_and_cb
-  local function scroll(cmd)
-    return function()
-      vim.cmd("normal! " .. cmd)
-    end
-  end
   local keys = {}
-  keys["j"] = scroll "\5"
-  keys["k"] = scroll "\25"
-  keys["<Down>"] = scroll "\5"
-  keys["<Up>"] = scroll "\25"
-  keys["<C-d>"] = scroll "\4"
-  keys["<C-u>"] = scroll "\21"
-  keys["<C-f>"] = scroll "\6"
-  keys["<C-b>"] = scroll "\2"
-  keys["<Space>"] = scroll "\6"
-  keys["g"] = scroll "gg"
-  keys["G"] = scroll "G"
   keys["q"] = function()
     close_and_cb()
   end
   keys["<Esc>"] = keys["q"]
-  keys["<CR>"] = keys["q"]
   M.writes = M.writes + 1
   local f = float.open {
     rect = {
@@ -238,7 +300,9 @@ function M.open_pager(req, model, on_close)
       height = height,
     },
     lines = lines,
-    spans = spans,
+    spans = vim.tbl_map(function(sp)
+      return vim.tbl_extend("force", sp, { hl = M.guard(sp.hl, true) })
+    end, spans),
     title = " " .. req.title .. " ",
     footer = footer_of { legend = PAGER_LEGEND },
     footer_pos = "center",
@@ -246,7 +310,7 @@ function M.open_pager(req, model, on_close)
     enter = true,
     zindex = 280,
     filetype = "opentui_messages_pager",
-    winhl = winhl_of { border = true, level = req.level },
+    winhl = winhl_of { border = true, level = req.level, searchable = true },
     ns = NS,
     keys = keys,
     wo = { wrap = true, cursorline = false },

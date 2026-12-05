@@ -253,6 +253,9 @@ function H.cmdline_show(st, content, pos, firstc, prompt, indent, level)
   local c = st.cmds[level] or {}
   c.text, c.pos, c.firstc, c.prompt, c.indent = flat(content), pos or 0, firstc or "", prompt or "", indent or 0
   c.special = nil
+  -- Neovim's own "Press any key to continue" (what hit-enter became): the message that waits is
+  -- the prompt, so it is not drawn as a second one
+  c.hit = c.prompt:find "^Press .- to continue" ~= nil
   st.cmds[level] = c
   -- typing a command replaces what the message area said
   st.msgs = vim.tbl_filter(function(m)
@@ -308,7 +311,7 @@ end
 function M.active_cmd(st)
   local top
   for level, c in pairs(st.cmds) do
-    if not top or level > top.level then
+    if not c.hit and (not top or level > top.level) then
       top = { level = level, c = c }
     end
   end

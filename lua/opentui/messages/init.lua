@@ -35,8 +35,13 @@ M._ui_detach = vim.ui_detach
 M._has_ui = function()
   return #vim.api.nvim_list_uis() > 0
 end
-M._redraw = function()
+--- `at` is where the cursor belongs (a cmdline or prompt float): the terminal cursor moves there.
+M._redraw = function(at)
   if vim.api.nvim__redraw then
+    if at and vim.api.nvim_win_is_valid(at.win) then
+      pcall(vim.api.nvim_win_set_cursor, at.win, { at.row, at.col })
+      return vim.api.nvim__redraw { win = at.win, cursor = true, flush = true }
+    end
     return vim.api.nvim__redraw { flush = true }
   end
   vim.cmd.redraw()
@@ -241,7 +246,7 @@ local function do_flush(st)
     if M._fault == "redraw" then
       error "injected redraw fault"
     end
-    M._redraw()
+    M._redraw(draw.cursor_target())
   end
 end
 
@@ -328,8 +333,10 @@ end
 
 --- Start the takeover. Refuses (and says why in `M.refused`) when headless, in VS Code, beside ui2 or
 --- another consumer.
+--- @param o { replay: boolean|nil }|nil `replay`: show what was said before the attach, once
 --- @return boolean attached, string|nil why
-function M.attach()
+function M.attach(o)
+  o = o or {}
   if M.attached then
     return true
   end
@@ -342,6 +349,15 @@ function M.attach()
   require("opentui.theme").resolve()
   M.state = model.new(read_env())
   M.attached = true
+  if o.replay then
+    -- messages sent before the attach went to Neovim's own handling: show what it would have shown
+    local rok, out = pcall(vim.api.nvim_exec2, "messages", { output = true })
+    local text = rok and vim.trim(out.output or "") or ""
+    if text ~= "" and text ~= "No messages" then
+      model.apply(M.state, "msg_show", "replay", { { 0, text, 0 } }, false, false, false)
+      schedule_flush(M.state)
+    end
+  end
   hl_names = {}
   saved_cmdheight = vim.o.cmdheight
   local opts = { ext_messages = true }
@@ -360,6 +376,7 @@ function M.attach()
   end
   M.unsubscribe = require("opentui.theme").subscribe(function()
     require("opentui.theme").resolve()
+    draw.invalidate()
     if M.state then
       schedule_flush(M.state)
     end
@@ -438,7 +455,7 @@ function M.setup()
     return
   end
   if M._has_ui() then
-    M.attach()
+    M.attach { replay = vim.v.vim_did_enter == 0 }
     return
   end
   -- no UI yet: attach when one connects (never, when headless)
@@ -448,7 +465,7 @@ function M.setup()
     once = true,
     callback = function()
       if cfg().enabled then
-        M.attach()
+        M.attach { replay = vim.v.vim_did_enter == 0 }
       end
     end,
   })

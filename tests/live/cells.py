@@ -75,7 +75,11 @@ def check(text, default_bg):
         title = "\u256d" in line
         if "\u2502" not in line and not legend and not title:
             continue
-        for ch, fg, bg, _b, rev in r:
+        # only the cells between the float's own box characters: the status line or buffer text on
+        # the same row (the takeover's modal sits over them) is not part of the float
+        box = [i for i, c in enumerate(r) if c[0] in "\u2502\u256d\u256e\u2570\u256f"]
+        lo, hi = (box[0], box[-1]) if box else (0, len(r) - 1)
+        for ch, fg, bg, _b, rev in r[lo:hi + 1]:
             if not ch.strip() or ch in "\u2502\u256d\u256e\u2570\u256f\u2500" or fg is None:
                 continue
             bgc = bg or default_bg

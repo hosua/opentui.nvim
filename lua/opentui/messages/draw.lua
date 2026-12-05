@@ -184,6 +184,8 @@ end
 --- @return boolean changed whether any window was written
 function M.sync(layers)
   define_groups()
+  -- a theme switch may fire no event (base46 does not): colours are read afresh on every pass
+  guards = {}
   local float = require "popup.float"
   local before = M.writes
   for name in pairs(M.wins) do
@@ -283,6 +285,7 @@ end
 --- @param on_close fun()|nil
 function M.open_pager(req, model, on_close)
   define_groups()
+  guards = {}
   M.close_pager()
   local float = require "popup.float"
   local env = { lines = vim.o.lines, columns = vim.o.columns }

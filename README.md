@@ -175,7 +175,7 @@ ui.notice({ "read this" }, { level = "warn", wait = true, on_close = function() 
 
 - `ui.confirm.sync` redraws the window and answers its keys while it waits, so it works from a mapping or `:lua` (where Neovim's own loop does not run until the call returns). `C-c` does nothing (as in every window); `q` and `Esc` cancel (nil). With **no UI attached** (headless, a script, CI) nobody can answer, so it does not wait and opens nothing: it returns the key of the choice marked `default` (nil when none is) and passes it to `on_choice`. Prefer `on_choice` when you can: a blocking call freezes everything else.
 - `ui.toast{ close_on_activity = false }` is for a message that must outlive the cursor moves its own cause triggers: only the timeout closes it. It needs popup.nvim from `b28266f` (an older copy ignores it; `ui.features.toast_close_on_activity` says).
-- `on_close(reason)` of a toast or notice runs once when the window is gone, however it went: after `⏎` or `Esc` with `wait = true`, on close or timeout otherwise. The reason is `"quit"` (closed, timed out, cursor moved), `"event"` (a `dismiss_on` trigger fired) or `"error"` (a `dismiss_on` function threw).
+- `on_close(reason)` of a toast or notice runs once when the window is gone, however it went: after `⏎` or `Esc` with `wait = true`, on close or timeout otherwise. The reason is one of `"event"` (a `dismiss_on` event or predicate closed it), `"timeout"` (`timeout_ms` elapsed), `"quit"` (a key, the cursor moving, `h:close()`) and `"error"` (a `dismiss_on` function threw). `h:close(reason)` reports the reason you give.
 
 #### A message that waits for an event
 
@@ -186,7 +186,7 @@ local n = ui.notice({ "caps lock is on" }, {
   dismiss_on = { event = "User CapsLockOff" },     -- or { event = "CursorMoved", pattern = "…" }, a list of those,
   on_close = function(reason) end,                 -- or a function() -> boolean, polled every `poll_ms` (default 200)
 })
-n:close()                                          -- also closes it; reason "quit"
+n:close()                                          -- also closes it; reason "quit" (or the one you pass)
 ```
 
 - `timeout_ms = false`, `dismiss_on`, `poll_ms`, `focusable` (default false: never takes the cursor) work on `ui.toast` and `ui.notice`. They stay Lua floats: no process, and no timer or autocommand survives the close. `ui.features.dismiss_on`.

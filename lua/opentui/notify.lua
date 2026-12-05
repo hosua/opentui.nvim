@@ -246,6 +246,10 @@ local function watch(win, m, fn)
     end
     called = true
     m.closed = true
+    -- popup.nvim's own toast timer cannot name itself: a close at or after the deadline is the clock
+    if not m.reason and m.deadline and vim.uv.now() >= m.deadline - 5 then
+      m.reason = "timeout"
+    end
     for _, c in ipairs(m.cleanup) do
       pcall(c)
     end
@@ -263,6 +267,18 @@ local function watch(win, m, fn)
     pattern = tostring(win),
     once = true,
     callback = m.finish,
+  })
+  -- popup.nvim closes its toast and note from inside an autocommand of these events, and Neovim does
+  -- not always deliver WinClosed for a window closed that way: look again once the event is over
+  vim.api.nvim_create_autocmd({ "CursorMoved", "CursorMovedI", "InsertEnter", "BufLeave", "WinScrolled" }, {
+    once = true,
+    callback = function()
+      vim.schedule(function()
+        if not vim.api.nvim_win_is_valid(win) then
+          m.finish()
+        end
+      end)
+    end,
   })
 end
 
@@ -361,7 +377,7 @@ local function timeout(m, h, ms)
     0,
     vim.schedule_wrap(function()
       if not m.closed then
-        h.close "quit"
+        h.close "timeout"
       end
     end)
   )
@@ -568,6 +584,7 @@ function M.toast(lines, opts)
     close_on_activity = opts.close_on_activity,
     winhl = "NormalFloat:PopupNormal,FloatBorder:" .. levels.border_group(level or "info"),
   })
+  m.deadline = vim.uv.now() + (opts.timeout_ms or M.TOAST_MS)
   watch(win, m, opts.on_close)
   if opts.position == "top_right" or opts.position == "bottom_right" then
     stack(win, opts.position)

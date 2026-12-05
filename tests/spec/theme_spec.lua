@@ -445,3 +445,37 @@ describe("theme guard: danger keeps its hue, dim is guarded", function()
     eq("#9aa5ce", r.tokens.dim)
   end)
 end)
+
+describe("the guard's margin", function()
+  it("aims above the limit: a colour at 4.54 is nudged to 4.6 or better", function()
+    local r = theme.compute(
+      reader {
+        PopupNormal = { fg = 0x202020, bg = 0xffffff },
+        DiagnosticWarn = { fg = 0x767676 }, -- 4.54:1 on white: over 4.5, under the margin
+      },
+      { background = "light", min_contrast = 4.5 }
+    )
+    ok(color.contrast(r.tokens.warn, "#ffffff") >= 4.6, r.tokens.warn)
+    ok(color.contrast(r.tokens.warn, "#ffffff") < 6, "a nudge, not a rewrite: " .. r.tokens.warn)
+    local off = theme.compute(
+      reader { PopupNormal = { fg = 0x202020, bg = 0xffffff }, DiagnosticWarn = { fg = 0x767676 } },
+      { background = "light", min_contrast = 0 }
+    )
+    eq("#767676", off.tokens.warn, "0 turns the guard off")
+    eq(0.1, theme.GUARD_MARGIN)
+  end)
+
+  it("the legend and title groups clear 4.6 too", function()
+    local r = theme.compute(
+      reader {
+        PopupNormal = { fg = 0x202020, bg = 0xffffff },
+        PopupTitle = { fg = 0x767676 },
+        DiagnosticWarn = { fg = 0x767676 },
+      },
+      { background = "light", min_contrast = 4.5 }
+    )
+    local g = r.legend.OpenTUITitleWarn
+    ok(g and g.fg, "the warn title group was adjusted")
+    ok(color.contrast(g.fg, "#ffffff") >= 4.6, g.fg)
+  end)
+end)

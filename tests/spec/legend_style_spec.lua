@@ -54,15 +54,13 @@ describe("legend config", function()
     config.resolve()
   end)
 
-  it("an unknown legend key is reported, not ignored", function()
-    local saved = vim.notify
-    local seen
-    vim.notify = function(m)
-      seen = m
-    end
-    config.resolve { legend = { colour = "red" } }
-    vim.notify = saved
-    ok(seen and seen:find("legend.colour", 1, true), tostring(seen))
+  it("an unknown legend or icons key is an error with the field path", function()
+    raises(function()
+      config.resolve { legend = { colour = "red" } }
+    end, "legend.colour: unknown field")
+    raises(function()
+      config.resolve { icons = { fatal = "!" } }
+    end, "icons.fatal: unknown field")
     config.resolve()
   end)
 end)

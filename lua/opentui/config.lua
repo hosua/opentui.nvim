@@ -76,6 +76,11 @@ function M.validate(opts)
     if type(legend) ~= "table" then
       fail("legend", "expected a table, got " .. type(legend))
     end
+    for k in pairs(legend) do
+      if M.defaults.legend[k] == nil then
+        fail("legend." .. tostring(k), "unknown field")
+      end
+    end
     if legend.position ~= nil and not vim.tbl_contains(M.LEGEND_POSITIONS, legend.position) then
       fail("legend.position", ('expected "bottom", "top" or "none", got %s'):format(vim.inspect(legend.position)))
     end
@@ -92,6 +97,9 @@ function M.validate(opts)
       fail("icons", "expected a table, got " .. type(icons))
     end
     for k, v in pairs(icons) do
+      if M.defaults.icons[k] == nil then
+        fail("icons." .. tostring(k), "unknown field")
+      end
       if type(v) ~= "string" or v:find "\n" then
         fail("icons." .. tostring(k), "expected a one-line string, got " .. vim.inspect(v))
       end

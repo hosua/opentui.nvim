@@ -34,6 +34,9 @@ M.SOURCES = {
   hunk = { attr = "fg", "DiffText" },
 }
 
+--- How far above `ui.min_contrast` the guard aims.
+M.GUARD_MARGIN = 0.1
+
 --- The token a missing one is drawn as: a theme without diff groups still gets coloured diffs.
 M.FALLBACKS = { add = "ok", remove = "danger", change = "warn", hunk = "info" }
 
@@ -136,6 +139,9 @@ end
 --- @param o { background: string, min_contrast: number, is_explicit: (fun(group: string): boolean)|nil }
 --- @return { tokens: table<string,string>, transparent: boolean, adjusted: table[], legend: table }
 function M.compute(read, o)
+  -- The guard aims a little above the limit, so a colour that lands on it does not read 4.49 once
+  -- the terminal rounds it (one_light's title measured 4.50).
+  local floor = o.min_contrast > 0 and o.min_contrast + M.GUARD_MARGIN or 0
   local tokens = {}
   for name, src in pairs(M.SOURCES) do
     for _, group in ipairs(src) do
@@ -195,7 +201,7 @@ function M.compute(read, o)
     local on = TITLE_TOKENS[token] and title_bg and color.from_int(title_bg) or footer
     -- a meaning title keeps its hue (a red stays red); the others blend toward the text colour
     local guard = KEEP_HUE[token] and color.guard_hue or color.guard
-    local fg, changed = guard(tokens[token], on, text, o.min_contrast)
+    local fg, changed = guard(tokens[token], on, text, floor)
     legend[name] = changed and not (o.is_explicit and o.is_explicit(source)) and { fg = fg } or { link = source }
   end
 
@@ -206,7 +212,7 @@ function M.compute(read, o)
     if not skip then
       local on = M.GUARDED_ON[token] and tokens[M.GUARDED_ON[token]] or page
       local guard = token == "danger" and color.guard_hue or color.guard
-      local after, changed = guard(before, on, text, o.min_contrast)
+      local after, changed = guard(before, on, text, floor)
       if changed then
         tokens[token] = after
         adjusted[#adjusted + 1] = {

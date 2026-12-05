@@ -34,13 +34,17 @@ end
 
 local LEGEND_HL = { key_hl = "OpenTUILegendKey", desc_hl = "OpenTUILegendDesc" }
 
+-- 'hlsearch' paints every window: a message that contains the last search pattern would get the
+-- theme's Search colours (2.9:1 on one_light). A message is not a match.
+local NO_SEARCH = "Search:NormalFloat,CurSearch:NormalFloat,IncSearch:NormalFloat"
+
 local function winhl_of(layer)
-  local base = "NormalFloat:MsgArea"
+  local base = "NormalFloat:MsgArea," .. NO_SEARCH
   if layer.border then
     local highlights = require "popup.highlights"
     local border = layer.level == "danger" and "PopupError" or "PopupBorder"
     local title = layer.level == "danger" and "OpenTUITitleDanger" or "OpenTUITitle"
-    return highlights.WINHL .. ",FloatBorder:" .. border .. ",FloatTitle:" .. title
+    return highlights.WINHL .. ",FloatBorder:" .. border .. ",FloatTitle:" .. title .. "," .. NO_SEARCH
   end
   if layer.hl then
     return base .. ",MsgArea:" .. layer.hl

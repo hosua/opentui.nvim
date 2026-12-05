@@ -13,6 +13,7 @@ SOCK = f"otn-msgs-{os.getpid()}"
 TM = ["tmux", "-L", SOCK, "-f", "/dev/null"]
 TMP = tempfile.mkdtemp(prefix="otn-msgs-")
 FAILS, PASSES = [], 0
+NSESS = 0
 
 
 def sh(cmd, timeout=8):
@@ -36,35 +37,47 @@ INIT = """
 vim.opt.runtimepath:prepend(%(root)r)
 dofile(%(root)r .. "/tests/deps.lua").setup(%(root)r)
 vim.o.termguicolors = true
-vim.o.swapfile = false
+vim.o.swapfile = %(swap)s
 vim.o.showcmd = true
 vim.o.ruler = %(ruler)s
 vim.o.laststatus = %(laststatus)d
 vim.o.cmdheight = %(cmdheight)d
+%(pre)s
 vim.cmd "runtime plugin/opentui.lua"
 require("opentui").setup { auto_build = false, messages = { enabled = %(enabled)s, timeout_ms = %(ttl)d, set_cmdheight = %(setch)s } }
+%(post)s
 """
 
 
 class Sess:
     def __init__(self, name, takeover=True, rows=30, cols=100, cmdheight=1, laststatus=2, ruler=False,
-                 ttl=600000, setch=False, extra="", fname="a.txt", text=None):
-        self.name = f"{name}-{'t' if takeover else 'v'}"
-        self.dir = f"{TMP}/{self.name}"
-        os.makedirs(self.dir)
+                 ttl=600000, setch=False, extra="", fname="a.txt", text=None, swap=False, pre="", post="",
+                 dirname=None, xdg=None, enabled=None):
+        global NSESS
+        NSESS += 1
+        self.name = f"{name}-{'t' if takeover else 'v'}{NSESS}"
+        self.dir = dirname or f"{TMP}/{self.name}"
+        os.makedirs(self.dir, exist_ok=True)
+        xd = xdg or f"{self.dir}/xdg"
         for k in ("config", "data", "state", "cache"):
-            os.makedirs(f"{self.dir}/xdg/{k}")
-        open(f"{self.dir}/a.txt", "w").write(text or "foo one\nbar foo two\nbaz\nfoo three\nlast line\n")
+            os.makedirs(f"{xd}/{k}", exist_ok=True)
+        if not os.path.exists(f"{self.dir}/a.txt"):
+            open(f"{self.dir}/a.txt", "w").write(text or "foo one\nbar foo two\nbaz\nfoo three\nlast line\n")
         open(f"{self.dir}/b.txt", "w").write("b file\nsecond\n")
         init = INIT % dict(root=ROOT, enabled="true" if takeover else "false", cmdheight=cmdheight,
                            laststatus=laststatus, ruler="true" if ruler else "false", ttl=ttl,
-                           setch="true" if setch else "false")
-        open(f"{self.dir}/init.lua", "w").write(init)
-        self.sock = f"{self.dir}/sock"
-        env = " ".join(f"XDG_{k.upper()}_HOME={self.dir}/xdg/{k}" for k in ("config", "data", "state", "cache"))
-        cmd = (f"cd {self.dir} && env {env} TERM=xterm-256color nvim --clean -u {self.dir}/init.lua "
-               f"{extra} --listen {self.sock} {fname}")
+                           setch="true" if setch else "false", swap="true" if swap else "false", pre=pre, post=post)
+        self.initf = f"{self.dir}/init_{NSESS}.lua"
+        open(self.initf, "w").write(init)
+        self.sock = f"{self.dir}/sock{NSESS}"
+        env = " ".join(f"XDG_{k.upper()}_HOME={xd}/{k}" for k in ("config", "data", "state", "cache"))
+        cmd = (f"cd {self.dir} && env {env} TERM=xterm-256color nvim --clean -u {self.initf} "
+               f"{extra} --listen {self.sock} {fname}" + ("; echo EXIT=$?; sleep 20" if os.environ.get("MSGS_DEBUG") else ""))
         sh(TM + ["new-session", "-d", "-s", self.name, "-x", str(cols), "-y", str(rows), cmd])
+        if swap:
+            # polling a Neovim that sits in the swap-file dialog with remote-expr is not what we test
+            wait(lambda: os.path.exists(self.sock), 10)
+            return
         wait(lambda: os.path.exists(self.sock) and self.expr("1") == "1", 10)
         if takeover:
             wait(lambda: self.lua("require('opentui.messages').attached") == "true", 10)
@@ -357,6 +370,59 @@ def prompts():
         finally:
             s.kill()
 
+# ── the stale-swap prompt at startup (dead owner): drawn, answered, and nothing left behind ──
+
+NOSHORT_A = 'vim.api.nvim_create_autocmd("SourcePost", { callback = function() vim.o.shortmess = (vim.o.shortmess:gsub("A", "")) end })'
+
+
+def floats(s):
+    """Windows of the takeover still open (any float whose buffer is ours)."""
+    return s.lua("(function() local n = 0 for _, w in ipairs(vim.api.nvim_list_wins()) do local ft = vim.bo[vim.api.nvim_win_get_buf(w)].filetype if ft:find('^opentui_messages') then n = n + 1 end end return n end)()")
+
+
+@scenario
+def swap_prompt():
+    for ans in ("o", "e", "q", "a", "d", "r", "Escape"):
+        out = {}
+        # a fresh stale swap for each run: some answers delete or recover it
+        for takeover in (False, True):
+            tag = f"{ans}_{'t' if takeover else 'v'}"
+            d = f"{TMP}/swapdir_{tag}"
+            os.makedirs(d)
+            xd = f"{TMP}/xdg_sw_{tag}"
+            open(f"{d}/a.txt", "w").write("swap one\nswap two\n")
+            owner = Sess("sw-owner", False, swap=True, dirname=d, xdg=xd, pre=NOSHORT_A)
+            owner.keys("i", "dirty", "Escape")
+            wait(lambda: owner.buf().startswith("dirtyswap"))
+            owner.run("vim.cmd('preserve')")
+            pid = int(owner.expr("getpid()"))
+            os.kill(pid, 9)
+            # a swap whose owner is still a zombie is not "dead" yet
+            wait(lambda: not os.path.exists(f"/proc/{pid}/cmdline") or not open(f"/proc/{pid}/cmdline").read(), 5)
+            s = Sess("sw", takeover, swap=True, dirname=d, xdg=xd, pre=NOSHORT_A)
+            s.see(r"Swap file|swap file|ATTENTION", 8)
+            if takeover:
+                check(f"swap[{ans}]: prompt drawn in a float with its choices", s.see(r"Confirm.*Swap file.*O open", 8), "\n" + s.screen())
+                check(f"swap[{ans}]: still attached (nothing failed while drawing)", s.lua("tostring(require('opentui.messages').attached)") == "true", s.lua("tostring(require('opentui.messages').last_detach)"))
+                check(f"swap[{ans}]: no E325 error modal beside the prompt", not re.search(r"Error.*E325", s.screen(), re.S), "\n" + s.screen())
+            s.keys(ans)
+            time.sleep(0.8)
+            if ans in ("r", "Escape"):
+                # these end with a message that waits for a key (Neovim's hit-enter prompt, our modal)
+                s.keys("Enter")
+                time.sleep(0.5)
+            if s.alive() and s.expr("1") == "1":
+                out[takeover] = (s.buf(), s.expr("&readonly"), s.expr("mode()"))
+                if takeover:
+                    check(f"swap[{ans}]: nothing of ours is left on screen", wait(lambda: floats(s) == "0", 4), floats(s) + "\n" + s.screen())
+                    s.run("require('opentui.messages').detach('check')")
+                    check(f"swap[{ans}]: detach leaves no window", floats(s) == "0", floats(s))
+            else:
+                out[takeover] = "exited"
+            s.kill()
+            owner.kill()
+        check(f"swap[{ans}]: same result as vanilla", out[True] == out[False], f"vanilla={out[False]} takeover={out[True]}")
+
 
 @scenario
 def prompt_float_is_display_only():
@@ -508,6 +574,8 @@ def same_text_as_vanilla():
 def main():
     want = sys.argv[1:]
     sh(TM + ["kill-server"])
+    # a session that never ends keeps the tmux server up when a test kills Neovim with -9
+    sh(TM + ["new-session", "-d", "-s", "keepalive", "-x", "80", "-y", "24", "sleep 3600"])
     try:
         for fn in [v for v in globals().values() if getattr(v, "is_scenario", False)]:
             if want and not any(fn.__name__.startswith(w) for w in want):

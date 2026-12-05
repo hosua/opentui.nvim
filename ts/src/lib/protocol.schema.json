@@ -880,6 +880,12 @@
             }
           }
         },
+        "icons": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
         "capabilities": {
           "type": "object",
           "required": ["truecolor"],

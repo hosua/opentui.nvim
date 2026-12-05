@@ -150,6 +150,7 @@ function Session:on_hello(p)
     spec = self:wire(),
     theme = theme,
     legend = require("opentui.legend_style").get(),
+    icons = vim.deepcopy(require("opentui.config").get().icons),
     size = { width = width, height = height },
     capabilities = { truecolor = theme.truecolor },
   })

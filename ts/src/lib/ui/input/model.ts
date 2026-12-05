@@ -9,6 +9,8 @@ export interface InputSpec {
   kind: "input";
   id: string;
   title?: string;
+  /** The spec's `keys` (chords only: a plain key is typed into the field). */
+  keys?: import("../useDialog.ts").DialogKey[];
   prompt?: string;
   default?: string;
   secret?: boolean;

@@ -2,9 +2,10 @@
 // for `mount` (the args, the theme), renders the app's exported function inside the app context,
 // and turns the other messages into what the app sees: `emit` into events, `focus` into
 // `useApp().focused`, `patch` of `busy` into `useApp().busy`, `theme` into new tokens.
-import { useTerminalDimensions } from "@opentui/react";
+import { useKeyboard, useTerminalDimensions } from "@opentui/react";
 import { Component, createElement, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type AppContextValue, type AppMain, AppProvider, makeBus, useRpcHelpers } from "../lib/app.tsx";
+import { fromNvimKey, keyName } from "../lib/keys.ts";
 import { type PatchPayload, PROTOCOL } from "../lib/protocol.ts";
 import type { Rpc } from "../lib/rpc.ts";
 import { DEFAULT_THEME, type Theme, ThemeProvider, themeFromMessage } from "../lib/theme.ts";
@@ -70,6 +71,8 @@ export function AppHost(p: AppHostProps) {
   }, []);
   const [theme, setTheme] = useState<Theme>(p.theme ?? DEFAULT_THEME);
   const [focused, setFocused] = useState(true);
+  // the spec's `keys` table: a press goes to Lua as `{ action: "key" }`; the legend entries are added there
+  const specKeys = useRef<{ key: string; action: string }[]>([]);
   const [busy, setBusy] = useState<string | undefined>(undefined);
   const bus = useMemo(() => makeBus(), []);
   const exit = useRef(p.onExit);
@@ -86,6 +89,9 @@ export function AppHost(p: AppHostProps) {
         if (spec?.kind !== "app") return;
         setTheme(themeFromMessage(m.theme as never));
         setTitle(spec.title ?? "");
+        specKeys.current = Array.isArray((spec as { keys?: unknown }).keys)
+          ? (spec as { keys: { key: string; action: string }[] }).keys
+          : [];
         setArgs(spec.args && !Array.isArray(spec.args) ? spec.args : {});
       }),
       rpc.on("theme", (m) => setTheme(themeFromMessage(m as never))),
@@ -116,6 +122,13 @@ export function AppHost(p: AppHostProps) {
       rpc.notify("event", { action: "ready" });
     }
   }, [args, rpc]);
+
+  useKeyboard((e) => {
+    if (!focused || specKeys.current.length === 0) return;
+    const k = keyName(e);
+    const own = k ? specKeys.current.find((x) => fromNvimKey(x.key) === k) : undefined;
+    if (own) rpc.notify("event", { action: "key", value: own.action });
+  });
 
   const helpers = useRpcHelpers(rpc, setTitle, close);
   const ctx: AppContextValue = useMemo(

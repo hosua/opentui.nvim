@@ -152,7 +152,7 @@ function M.normalize_dismiss_on(v, path)
     -- "User CapsLockOff" is the event User with the pattern CapsLockOff
     local event, rest = vim.trim(t.event):match "^(%S+)%s+(.+)$"
     out[i] = { event = event or vim.trim(t.event), pattern = t.pattern or rest }
-    if not out[i].event:match "^%a[%w_]*$" then
+    if vim.fn.exists("##" .. out[i].event) ~= 1 then
       error(("%s.event: expected an autocommand event name, got %s"):format(p, vim.inspect(t.event)), 0)
     end
   end
@@ -234,28 +234,31 @@ end
 --- @param fn fun(reason: string)|nil
 local function watch(win, m, fn)
   local called = false
+  --- Idempotent: the window's WinClosed and `h.close` both call it (Neovim delays WinClosed for a
+  --- window closed from inside an autocommand, and the timers must stop and `on_close` run at once).
+  function m.finish()
+    if called then
+      return
+    end
+    called = true
+    m.closed = true
+    for _, c in ipairs(m.cleanup) do
+      pcall(c)
+    end
+    m.cleanup = {}
+    if fn then
+      local ok, err = pcall(fn, m.reason or "quit")
+      if not ok then
+        vim.schedule(function()
+          vim.notify("opentui: on_close failed: " .. tostring(err), vim.log.levels.ERROR)
+        end)
+      end
+    end
+  end
   vim.api.nvim_create_autocmd("WinClosed", {
     pattern = tostring(win),
     once = true,
-    callback = function()
-      if called then
-        return
-      end
-      called = true
-      m.closed = true
-      for _, c in ipairs(m.cleanup) do
-        pcall(c)
-      end
-      m.cleanup = {}
-      if fn then
-        local ok, err = pcall(fn, m.reason or "quit")
-        if not ok then
-          vim.schedule(function()
-            vim.notify("opentui: on_close failed: " .. tostring(err), vim.log.levels.ERROR)
-          end)
-        end
-      end
-    end,
+    callback = m.finish,
   })
 end
 
@@ -277,6 +280,9 @@ local function handle(win, buf, m)
     if vim.api.nvim_win_is_valid(win) then
       m.reason = m.reason or reason or "quit"
       pcall(vim.api.nvim_win_close, win, true)
+    end
+    if m.finish then
+      m.finish()
     end
   end
   return h
@@ -394,7 +400,12 @@ local function open_float(lines, o)
   local position = style.get().position
   local legend_w = entries and position ~= "none" and style.width(entries) or 0
   local title = o.title and (" " .. o.title .. " ") or nil
-  width = math.max(width, legend_w - 2, title and (vim.fn.strdisplaywidth(title) + 2) or 0)
+  local title_w = title and vim.fn.strdisplaywidth(title) or 0
+  if position == "top" then
+    -- the title and the legend share one border row
+    legend_w = legend_w + title_w
+  end
+  width = math.max(width, legend_w, title_w + 2)
   local geo = geometry.toast(width, #text, geometry.env(), o.position == "bottom_right" and "bottom_right" or nil)
   local legend_hl = { key_hl = "OpenTUILegendKey", desc_hl = "OpenTUILegendDesc" }
   local t, footer
@@ -606,6 +617,7 @@ function M.notice(lines, opts)
       local reason = type(a) == "table" and b or a
       m.reason = m.reason or reason or "quit"
       require("popup.float").close(f)
+      m.finish()
     end
     return h
   end

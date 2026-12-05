@@ -2,13 +2,13 @@
 // Neovim, through the old file feed for legacy consumers), shows TooSmall when there is no room,
 // and draws its own border, title and legend rows when it runs outside Neovim.
 import { type ReactNode, useEffect } from "react";
-import { footerItems, type LegendItem, legendDropOrder, type PriorityItem, publishLegend } from "../legend.ts";
+import { footerItems, type LegendItem, type LegendStyle, legendDropOrder, type PriorityItem, publishLegend } from "../legend.ts";
 import { fit, type Row } from "../rows.ts";
 import type { Rpc } from "../rpc.ts";
 import { type Theme, ThemeProvider } from "../theme.ts";
 import { paint } from "../truecolor.ts";
 import { Line, TooSmall } from "../ui.tsx";
-import { chrome } from "./window_view.ts";
+import { chrome, type Level, type LevelIcons } from "./window_view.ts";
 
 export const MIN_SIZE = { w: 28, h: 6 };
 /** A dialog is a few rows: confirm, input and form ask for less room than a list. */
@@ -25,6 +25,12 @@ export interface WindowProps {
   min?: { w: number; h: number };
   /** The title in the danger colour (a confirm that destroys something). */
   danger?: boolean;
+  /** The level colours the title and puts its glyph in front (standalone chrome). */
+  level?: Level;
+  /** The level glyphs (`setup({ icons })`); the mount message carries them. */
+  icons?: LevelIcons;
+  /** How the legend is drawn (`setup({ legend })`); the mount message carries it. */
+  legendStyle?: LegendStyle;
   /** Draws the border, title and legend itself. Default: when not inside Neovim. */
   chrome?: boolean;
   children: (inner: { w: number; h: number }) => ReactNode;
@@ -65,7 +71,17 @@ export function Window(p: WindowProps) {
   const inner = own ? { w: p.size.w - 2, h: p.size.h - 2 } : p.size;
   if (!own) return <ThemeProvider theme={p.theme}>{p.children(inner)}</ThemeProvider>;
   // Standalone: the chrome is rows, so the body is drawn by the caller between the border rows.
-  const top = chrome([], { w: p.size.w, h: p.size.h, title: p.title, legend: p.legend, theme: p.theme, danger: p.danger });
+  const top = chrome([], {
+    w: p.size.w,
+    h: p.size.h,
+    title: p.title,
+    legend: p.legend,
+    theme: p.theme,
+    danger: p.danger,
+    level: p.level,
+    icons: p.icons,
+    legendStyle: p.legendStyle,
+  });
   const bottom = top[top.length - 1] as Row;
   const bg = p.theme.transparent ? undefined : p.theme.tokens.bg;
   const edge = paint(p.theme.tokens.border, tc);

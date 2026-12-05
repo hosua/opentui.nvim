@@ -24,6 +24,8 @@ export interface FormSpec {
   kind: "form";
   id: string;
   title?: string;
+  /** The spec's `keys` (chords only: a text field takes plain keys). */
+  keys?: import("../useDialog.ts").DialogKey[];
   fields: FieldSpec[];
 }
 export interface FormState {

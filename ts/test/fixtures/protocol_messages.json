@@ -173,6 +173,51 @@
    }
   },
   {
+   "name": "mount with the legend style and the level glyphs",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "mount",
+    "payload": {
+     "spec": {
+      "kind": "confirm",
+      "id": "c",
+      "title": "Heads up",
+      "level": "warn",
+      "lines": ["careful"],
+      "choices": [
+       { "key": "y", "label": "go" },
+       { "key": "n", "label": "stop", "default": true }
+      ],
+      "keys": [{ "key": "<C-s>", "desc": "save all", "action": "save" }],
+      "has_on_action": true
+     },
+     "theme": { "tokens": { "bg": "#1a1b26", "fg": "#c0caf5" }, "transparent": false, "truecolor": true },
+     "legend": { "position": "top", "separator": " | ", "icons": false },
+     "icons": { "warn": "!", "danger": "x" },
+     "size": { "width": 80, "height": 24 },
+     "capabilities": { "truecolor": true }
+    }
+   }
+  },
+  {
+   "name": "mount with a bad legend position",
+   "valid": false,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "mount",
+    "payload": {
+     "spec": { "kind": "list", "id": "demo", "title": "Demo", "sections": [], "keys": [] },
+     "theme": { "tokens": { "bg": "#1a1b26" }, "transparent": false, "truecolor": true },
+     "legend": { "position": "left" },
+     "size": { "width": 80, "height": 24 },
+     "capabilities": { "truecolor": true }
+    }
+   }
+  },
+  {
    "name": "mount with a bad theme",
    "valid": false,
    "message": {

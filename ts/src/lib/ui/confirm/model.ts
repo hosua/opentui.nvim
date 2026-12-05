@@ -3,6 +3,7 @@
 import { fromNvimKey } from "../../keys.ts";
 import type { PriorityItem } from "../../legend.ts";
 import type { DialogEffect, PatchOp } from "../common.ts";
+import type { DialogKey } from "../useDialog.ts";
 
 export interface ChoiceSpec {
   /** Neovim notation: `y`, `<Space>`. What comes back to Lua. */
@@ -17,8 +18,12 @@ export interface ConfirmSpec {
   title?: string;
   /** Title in the danger colour (drawn by the float); non-default choices are drawn as danger. */
   danger?: boolean;
+  /** Colours the title and puts the level's glyph in front; `danger: true` is `"danger"`. */
+  level?: "plain" | "info" | "warn" | "danger" | "ok";
   lines?: string[];
   choices: ChoiceSpec[];
+  /** The spec's `keys` table: legend entries and `{ action: "key" }` events (see useDialog). */
+  keys?: DialogKey[];
 }
 export interface ConfirmState {
   spec: ConfirmSpec;

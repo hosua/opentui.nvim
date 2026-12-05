@@ -3,7 +3,7 @@
 // It holds no plugin knowledge: Lua owns the data and the actions, this only draws and reports.
 import { useTerminalDimensions } from "@opentui/react";
 import { useEffect, useRef, useState } from "react";
-import type { PriorityItem } from "../lib/legend.ts";
+import { DEFAULT_LEGEND_STYLE, type LegendStyle, legendStyleFromMount, type PriorityItem } from "../lib/legend.ts";
 import type { PatchPayload } from "../lib/protocol.ts";
 import { PROTOCOL } from "../lib/protocol.ts";
 import type { Rpc } from "../lib/rpc.ts";
@@ -22,6 +22,7 @@ import type { TreeSpec } from "../lib/ui/tree/model.ts";
 import type { DialogApi } from "../lib/ui/useDialog.ts";
 import { Widget } from "../lib/ui/Widget.tsx";
 import { DIALOG_MIN_SIZE, Window } from "../lib/ui/Window.tsx";
+import { DEFAULT_ICONS, type Level, type LevelIcons } from "../lib/ui/window_view.ts";
 import { VERSION } from "../version.ts";
 
 /** What a mount can carry: the kinds of window the host knows. */
@@ -51,6 +52,8 @@ export function HostApp(p: HostProps) {
   const [mounts, setMounts] = useState(0);
   const [theme, setTheme] = useState<Theme>(p.theme ?? DEFAULT_THEME);
   const [legend, setLegend] = useState<PriorityItem[]>([]);
+  const [legendStyle, setLegendStyle] = useState<LegendStyle>(DEFAULT_LEGEND_STYLE);
+  const [icons, setIcons] = useState<LevelIcons>(DEFAULT_ICONS);
   const widget = useRef<DialogApi | null>(null);
   const rpc = p.rpc;
 
@@ -62,6 +65,8 @@ export function HostApp(p: HostProps) {
         const spec = m.spec as unknown as AnySpec;
         if (!(KINDS as readonly string[]).includes(spec?.kind)) return;
         setTheme(themeFromMessage(m.theme as never));
+        setLegendStyle(legendStyleFromMount(m.legend));
+        if (m.icons && typeof m.icons === "object") setIcons({ ...DEFAULT_ICONS, ...(m.icons as LevelIcons) });
         setSpec(spec);
         setMounts((n) => n + 1);
       }),
@@ -93,7 +98,8 @@ export function HostApp(p: HostProps) {
     else rpc.notify("event", e.event as never);
   };
   const body = (inner: { w: number; h: number }) => {
-    const props = { size: inner, apiRef: widget, onLegend: setLegend, onEffect: effect };
+    const keys = spec.kind === "confirm" || spec.kind === "input" || spec.kind === "form" ? spec.keys : undefined;
+    const props = { size: inner, apiRef: widget, onLegend: setLegend, onEffect: effect, keys };
     switch (spec.kind) {
       case "list":
       case "table":
@@ -117,6 +123,9 @@ export function HostApp(p: HostProps) {
       legend={legend}
       min={BODIES.includes(spec.kind) ? undefined : DIALOG_MIN_SIZE}
       danger={spec.kind === "confirm" && spec.danger === true}
+      level={spec.kind === "confirm" ? (spec.level as Level | undefined) : undefined}
+      icons={icons}
+      legendStyle={legendStyle}
     >
       {body}
     </Window>

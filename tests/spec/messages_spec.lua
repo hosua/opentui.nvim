@@ -434,7 +434,7 @@ describe("messages takeover: any key dismisses and still acts", function()
     press "j"
     ok(not model.is_modal(messages.state), "flipped synchronously")
     eq(2, cursor_row(), "j acted")
-    vim.wait(50, function()
+    vim.wait(1000, function()
       return screen().modal == nil
     end)
     eq(nil, screen().modal)

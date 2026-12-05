@@ -39,12 +39,9 @@ local function renderer_section()
     )
   end
   for _, a in ipairs(r.adjusted) do
-    h.warn(
-      ("contrast: %s %s had %.1f:1, blended to %s (%.1f:1)"):format(a.token, a.from, a.before, a.to, a.after),
-      {
-        "set rules.contrast_guard = false (or :OpenTUI settings) to turn the guard off, or define the highlight group yourself",
-      }
-    )
+    h.warn(("contrast: %s %s had %.1f:1, blended to %s (%.1f:1)"):format(a.token, a.from, a.before, a.to, a.after), {
+      "set rules.contrast_guard = false (or :OpenTUI settings) to turn the guard off, or define the highlight group yourself",
+    })
   end
 end
 

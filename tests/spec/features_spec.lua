@@ -278,6 +278,8 @@ describe("ui.features", function()
       confirm_yn = true, -- tests/spec/confirm_yn_spec.lua
       keys_all = true, -- tests/spec/modal_keys_spec.lua
       legend_config = true, -- tests/spec/legend_style_spec.lua
+      rules = true, -- tests/spec/settings_spec.lua
+      settings_window = true, -- tests/spec/settings_spec.lua
     }
     for flag in pairs(features.table) do
       ok(PROBES[flag] or elsewhere[flag], "no check for features." .. flag)

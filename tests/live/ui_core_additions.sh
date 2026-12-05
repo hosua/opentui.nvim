@@ -16,7 +16,14 @@ source "$S/live_lib.sh"
 [ -x "$root/bin/opentui-nvim" ] || { echo "live ui_core_additions: binary not built, skipping"; exit 0; }
 live_setup
 cp -r "$LIVE_REAL_DATA/base46" "$LIVE_TMP/data/nvim/base46"
+# The config may already have loaded its own copy of opentui.nvim: drop it so the one under test
+# (first on the runtimepath) is the one the cases use.
 cat > "$LIVE_TMP/cases.lua" <<'LUA'
+for name in pairs(package.loaded) do
+  if name:match "^opentui" then
+    package.loaded[name] = nil
+  end
+end
 local ui = require "opentui.ui"
 _G.said = {}
 _G.case = {}

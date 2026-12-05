@@ -261,6 +261,20 @@ local function open_confirm(norm, handle, on_closed)
   do
     -- bottom keeps the footer; top moves the legend into the title's row; none takes it away
     local width = vim.api.nvim_win_get_width(f.win)
+    if style.get().position == "top" then
+      -- the title and the legend share one row: widen the float to hold both, as the TUI's window
+      -- is widened to its legend (never past the screen)
+      local want = math.min(style.width(styled) + vim.fn.strdisplaywidth(" " .. title .. " "), vim.o.columns - 4)
+      if want > width then
+        width = want
+        vim.api.nvim_win_set_config(f.win, {
+          relative = "editor",
+          width = width,
+          row = vim.api.nvim_win_get_config(f.win).row,
+          col = math.max(0, math.floor((vim.o.columns - width - 2) / 2)),
+        })
+      end
+    end
     local t, foot = style.border(" " .. title .. " ", styled, width, legend_hl)
     vim.api.nvim_win_set_config(f.win, { title = t, title_pos = "center", footer = foot or "" })
   end
@@ -901,7 +915,12 @@ local function popup_pane(norm, handle, on_closed)
         end
         return redraw()
       end
-      if body.on_action then
+      -- a key of the tabs window itself comes prefixed (pane.TABS_PREFIX): the window's on_action runs it
+      local run, plain = body.on_action, action
+      if action:sub(1, #pane.TABS_PREFIX) == pane.TABS_PREFIX then
+        run, plain = norm.on_action, action:sub(#pane.TABS_PREFIX + 1)
+      end
+      if run then
         local orig = original(ctx and ctx.row)
         local c = ctx_of(body, orig, tab_id)
         if body.kind == "list" and ctx then
@@ -913,10 +932,10 @@ local function popup_pane(norm, handle, on_closed)
             return (pane.find_row(body, id))
           end)
           return pane.confirm_then(norm.renderer, key, orig, function()
-            body.on_action(action, c)
+            run(plain, c)
           end, names)
         end
-        body.on_action(action, c)
+        run(plain, c)
       end
     end
     l.on_close = nil

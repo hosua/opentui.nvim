@@ -175,7 +175,34 @@ ui.notice({ "read this" }, { level = "warn", wait = true, on_close = function() 
 
 - `ui.confirm.sync` redraws the window and answers its keys while it waits, so it works from a mapping or `:lua` (where Neovim's own loop does not run until the call returns). `C-c` does nothing (as in every window); `q` and `Esc` cancel (nil). With **no UI attached** (headless, a script, CI) nobody can answer, so it does not wait and opens nothing: it returns the key of the choice marked `default` (nil when none is) and passes it to `on_choice`. Prefer `on_choice` when you can: a blocking call freezes everything else.
 - `ui.toast{ close_on_activity = false }` is for a message that must outlive the cursor moves its own cause triggers: only the timeout closes it. It needs popup.nvim from `b28266f` (an older copy ignores it; `ui.features.toast_close_on_activity` says).
-- `on_close()` of a toast or notice runs once when the window is gone, however it went: after `⏎` or `Esc` with `wait = true`, on close or timeout otherwise.
+- `on_close(reason)` of a toast or notice runs once when the window is gone, however it went: after `⏎` or `Esc` with `wait = true`, on close or timeout otherwise. The reason is `"quit"` (closed, timed out, cursor moved), `"event"` (a `dismiss_on` trigger fired) or `"error"` (a `dismiss_on` function threw).
+
+#### A message that waits for an event
+
+```lua
+local n = ui.notice({ "caps lock is on" }, {
+  level = "warn", position = "top_right",
+  timeout_ms = false,                              -- stays until dismissed
+  dismiss_on = { event = "User CapsLockOff" },     -- or { event = "CursorMoved", pattern = "…" }, a list of those,
+  on_close = function(reason) end,                 -- or a function() -> boolean, polled every `poll_ms` (default 200)
+})
+n:close()                                          -- also closes it; reason "quit"
+```
+
+- `timeout_ms = false`, `dismiss_on`, `poll_ms`, `focusable` (default false: never takes the cursor) work on `ui.toast` and `ui.notice`. They stay Lua floats: no process, and no timer or autocommand survives the close. `ui.features.dismiss_on`.
+- `focusable = true` takes the cursor and the `keys` table (below); `q` and `Esc` close it.
+
+#### Levels
+
+`level = "plain" | "info" | "warn" | "danger"` on `ui.notice`, `ui.toast` and `ui.confirm` (`"ok"` stays a level; `"error"` is an alias of `"danger"`; `danger = true` on a confirm is `level = "danger"`).
+
+- `plain`: no glyph, default tokens. `info`: the `info` token. `warn`: the `warn` token and `icons.warn`. `danger`: the `danger` token and `icons.danger`.
+- The glyphs are config (`setup({ icons = { warn = "⚠", danger = "✖" } })`): a user without a wide-glyph font changes them, `""` draws none. Colours are theme tokens, never hex. `ui.features.levels`.
+- `ui.confirm.yn(message, on_choice, opts)` asks `[y/n]` (default No); `ui.confirm.ync` adds `c` for cancel. The choice is `"y"`, `"n"`, `"c"` or nil. `opts` is any `ui.confirm` field except `choices`, `lines` and `on_choice`. `ui.features.confirm_yn`.
+
+#### Keys on every modal
+
+`keys = { { key, desc, action, priority, danger } }` is accepted by `notice` and `toast` (with `focusable = true`), `confirm`, `input`, `form`, `app`, `list`, `table`, `tree` and `tabs`. The legend is built from it; a press runs `on_action(action, ctx)` (a danger key asks first). In an `input` and a `form` only chords (`<C-x>`, `<A-x>`) are accepted, because a plain key is text. A confirm's choice keys and the window's own keys are refused with the field path. `ui.features.keys_all`.
 
 - `confirm`: a choice's key answers at once, `⏎` answers the selected one, `j` `k` move, `Esc` and `q` cancel. A danger dialog is titled in the danger colour and draws the choices that are not the default as danger. The default choice starts selected.
 - `input`: `validate` puts its message under the field as you type and refuses `⏎` while it stands; `⇥` cycles the candidates of `complete`; `secret` masks the text with bullets.
@@ -443,10 +470,19 @@ require("opentui").setup {
     -- Milliseconds a one-line message and a warn toast stay. 0 keeps a one-line message until cleared.
     timeout_ms = 4000,
   },
+  -- How every legend is drawn, by the Lua floats and (through `mount`) the TUI. House style as defaults.
+  -- Key and description colours stay the groups PopupKey and PopupFooter: relink them to restyle.
+  legend = {
+    position = "bottom", -- "bottom" | "top" (in the title's border row) | "none"
+    separator = "  ",
+    icons = true,        -- ⏎ ␣ ⇥ ⌫ instead of Enter Space Tab BS
+  },
+  -- Glyph in front of a level's title (ui.notice, ui.toast, ui.confirm). "" draws none.
+  icons = { warn = "⚠", danger = "✖", info = "", ok = "" },
 }
 ```
 
-`setup()` is optional. Unknown keys produce a warning.
+`setup()` is optional. Unknown keys produce a warning; a wrong type in `legend` or `icons` raises with the field path (`legend.position: expected "bottom", "top" or "none"`).
 
 ## Messages and the command line
 

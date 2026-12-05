@@ -68,6 +68,20 @@ function M.check()
   local src = debug.getinfo(require("opentui").setup, "S").source:gsub("^@", "")
   h.info("loaded from " .. vim.fn.fnamemodify(src, ":~"))
 
+  local settings = require "opentui.settings"
+  local off = {}
+  for id, v in pairs(settings.get()) do
+    if v ~= settings.DEFAULTS[id] then
+      off[#off + 1] = ("%s = %s"):format(id, tostring(v))
+    end
+  end
+  table.sort(off)
+  if #off == 0 then
+    h.ok "rules: the eight toggles are at the house style"
+  else
+    h.info("rules changed from the house style: " .. table.concat(off, ", ") .. " (:OpenTUI settings)")
+  end
+
   require("opentui.messages.health").check()
 
   h.start "opentui: bun and binary"

@@ -89,7 +89,6 @@ end
 -- ── the saved file ───────────────────────────────────────────────────────────
 
 local saved ---@type table<string, any>|nil  nil = not read since the config changed
-local warned_corrupt = false
 
 local function warn(msg)
   vim.notify("opentui: " .. msg, vim.log.levels.WARN)
@@ -168,7 +167,6 @@ end
 --- Forget what was read: the next `get()` reads the file again. Called when `setup()` runs.
 function M.invalidate()
   saved = nil
-  warned_corrupt = false
 end
 
 -- ── the resolved rules ───────────────────────────────────────────────────────
@@ -297,11 +295,6 @@ function M.reset()
   M.write {}
   M.invalidate()
   apply(nil)
-end
-
---- Exposed for the specs: whether a corrupt file was already reported.
-function M._warned()
-  return warned_corrupt
 end
 
 return M

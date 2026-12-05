@@ -351,7 +351,8 @@ class Host(unittest.TestCase):
         self.open("table", spec, "ProofPane")
         try:
             tmux("resize-window", "-x", "105", "-y", "42")
-            frame = until(screen, lambda f: "ProofPane" not in f)
+            # wait for the redrawn body, not just the pane gone: a blank frame mid-redraw has neither
+            frame = until(screen, lambda f: name in f and "ProofPane" not in f)
             self.assertIn(name, frame)
             until(footer, lambda leg: "q close" in leg and "C-f" not in leg)
         finally:

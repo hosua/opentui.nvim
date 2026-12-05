@@ -94,6 +94,33 @@ describe("dismiss_on: an event", function()
   end)
 end)
 
+describe("dismiss_on: an event under textlock", function()
+  for _, kind in ipairs { "toast", "notice" } do
+    it(kind .. " closes on TextYankPost once the yank is over, and on_close fires only then", function()
+      vim.cmd "enew"
+      vim.api.nvim_buf_set_lines(0, 0, -1, false, { "one", "two" })
+      local rec = recorder()
+      local m = ui[kind]({ "yanked" }, {
+        timeout_ms = false,
+        dismiss_on = { event = "TextYankPost" },
+        on_close = rec.fn,
+      })
+      vim.cmd "normal! yy"
+      eq({}, rec.reasons, "on_close waits: the window could not be closed under textlock")
+      vim.wait(1000, function()
+        return not m.is_open()
+      end, 10)
+      eq(false, m.is_open(), "the float is gone")
+      vim.wait(200, function()
+        return #rec.reasons > 0
+      end, 10)
+      eq({ "event" }, rec.reasons)
+      eq(false, pcall(vim.api.nvim_get_autocmds, { group = "opentui_modal_" .. m.win }))
+      vim.cmd "bwipeout!"
+    end)
+  end
+end)
+
 describe("dismiss_on: a predicate", function()
   it("closes when it turns true, polled every poll_ms, with reason event", function()
     local rec = recorder()

@@ -299,7 +299,23 @@ local function handle(win, buf, m)
     end
     if vim.api.nvim_win_is_valid(win) then
       m.reason = m.reason or reason or "quit"
-      pcall(vim.api.nvim_win_close, win, true)
+      if not pcall(vim.api.nvim_win_close, win, true) and vim.api.nvim_win_is_valid(win) then
+        -- not now (textlock under TextYankPost, an autocommand that forbids it): once the current
+        -- call is over. `on_close` waits until the window is really gone.
+        if not m.retrying then
+          m.retrying = true
+          vim.schedule(function()
+            m.retrying = false
+            if vim.api.nvim_win_is_valid(win) then
+              pcall(vim.api.nvim_win_close, win, true)
+            end
+            if m.finish then
+              m.finish()
+            end
+          end)
+        end
+        return
+      end
     end
     if m.finish then
       m.finish()
@@ -326,12 +342,8 @@ local function dismiss_on(m, h, triggers, predicate, poll_ms)
         group = group,
         pattern = t.pattern,
         callback = function()
-          if not pcall(h.close, "event") then
-            -- a window cannot be closed under textlock (TextYankPost …): once the event is over
-            vim.schedule(function()
-              h.close "event"
-            end)
-          end
+          -- under textlock (TextYankPost …) h.close retries once the event is over
+          h.close "event"
         end,
       })
     end

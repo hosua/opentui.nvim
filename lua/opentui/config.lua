@@ -18,6 +18,14 @@ M.defaults = {
     -- background; below it they are blended toward the text colour. 0 turns the guard off.
     min_contrast = 4.5,
   },
+  -- Takeover of Neovim's messages and command line (design/docs/11-messages.md). Off until turned on.
+  messages = {
+    enabled = false,
+    -- false keeps the user's 'cmdheight'; true lets Neovim set it to 0 while attached.
+    set_cmdheight = false,
+    -- Milliseconds a one-line message and a warn toast stay. 0 keeps a one-line message until cleared.
+    timeout_ms = 4000,
+  },
 }
 
 local resolved

@@ -156,6 +156,39 @@ describe("dismiss_on: a predicate", function()
 end)
 
 describe("close reasons and timers", function()
+  it("the four reasons: event, timeout, quit, error", function()
+    local seen = {}
+    local function rec(name)
+      return function(r)
+        seen[name] = r
+      end
+    end
+    local a = ui.toast({ "a" }, { timeout_ms = false, dismiss_on = { event = "User R1" }, on_close = rec "a" })
+    vim.api.nvim_exec_autocmds("User", { pattern = "R1" })
+    local b = ui.toast({ "b" }, { timeout_ms = 30, focusable = true, on_close = rec "b" })
+    local c = ui.toast({ "c" }, { timeout_ms = false, on_close = rec "c" })
+    c:close()
+    vim.wait(1000, function()
+      return not b.is_open()
+    end, 10)
+    local saved = vim.notify
+    vim.notify = function() end
+    local d = ui.toast({ "d" }, {
+      timeout_ms = false,
+      dismiss_on = function()
+        error "x"
+      end,
+      poll_ms = 20,
+      on_close = rec "d",
+    })
+    vim.wait(1000, function()
+      return not d.is_open()
+    end, 10)
+    vim.notify = saved
+    eq({ a = "event", b = "timeout", c = "quit", d = "error" }, seen)
+    eq(false, a.is_open())
+  end)
+
   it("h:close() reports quit, or the reason it is given", function()
     local rec = recorder()
     local m = ui.toast({ "x" }, { timeout_ms = false, on_close = rec.fn })
@@ -201,13 +234,42 @@ describe("close reasons and timers", function()
     eq(base, timers())
   end)
 
-  it("a timeout closes a toast that has no event, reason quit", function()
+  it("a timeout closes a toast that has no event, reason timeout", function()
     local rec = recorder()
     local m = ui.toast({ "x" }, { timeout_ms = 40, focusable = true, on_close = rec.fn })
     vim.wait(1000, function()
       return not m.is_open()
     end, 10)
-    eq({ "quit" }, rec.reasons)
+    eq({ "timeout" }, rec.reasons)
+  end)
+
+  it("the plain popup.nvim toast reports timeout too, and quit when it was closed early", function()
+    local rec = recorder()
+    local m = ui.toast({ "x" }, { timeout_ms = 40, on_close = rec.fn })
+    vim.wait(1000, function()
+      return not m.is_open()
+    end, 10)
+    eq({ "timeout" }, rec.reasons)
+    local rec2 = recorder()
+    local m2 = ui.toast({ "x" }, { timeout_ms = 5000, on_close = rec2.fn })
+    m2.close()
+    eq({ "quit" }, rec2.reasons)
+    local rec3 = recorder()
+    ui.toast({ "x" }, { timeout_ms = 5000, on_close = rec3.fn })
+    vim.api.nvim_exec_autocmds("CursorMoved", {})
+    -- popup.nvim closes it from inside the autocommand, and Neovim delivers WinClosed a little later
+    vim.wait(1000, function()
+      return #rec3.reasons > 0
+    end, 10)
+    eq({ "quit" }, rec3.reasons, "the cursor moving is the user, not the clock")
+  end)
+
+  it("an event wins over a timeout that has not elapsed; a timeout does not report event", function()
+    local rec = recorder()
+    local m = ui.toast({ "x" }, { timeout_ms = 5000, dismiss_on = { event = "User Early" }, on_close = rec.fn })
+    vim.api.nvim_exec_autocmds("User", { pattern = "Early" })
+    eq(false, m.is_open())
+    eq({ "event" }, rec.reasons)
   end)
 
   it("timeout_ms = false has no timer at all", function()

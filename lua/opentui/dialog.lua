@@ -62,6 +62,9 @@ end
 local function normalize_confirm(norm, spec)
   -- `level` picks the title's colour and glyph; `danger = true` is `level = "danger"`
   norm.level = levels.check(spec.level, "level")
+  -- `fold_case`: a capital answers as its lowercase choice (caps lock, a held Shift) unless a choice
+  -- has that capital itself. ui.confirm.yn and ync turn it on.
+  norm.fold_case = u.optional_bool(spec.fold_case, "fold_case") or false
   norm.danger = u.optional_bool(spec.danger, "danger") or false
   if norm.danger then
     if norm.level ~= nil and norm.level ~= "danger" then
@@ -238,7 +241,7 @@ end
 
 local KINDS = {
   confirm = {
-    fields = { danger = true, level = true, lines = true, choices = true, on_choice = true },
+    fields = { danger = true, level = true, lines = true, choices = true, on_choice = true, fold_case = true },
     fill = normalize_confirm,
   },
   input = {
@@ -316,6 +319,7 @@ function M.wire(norm)
   if norm.kind == "confirm" then
     base.danger = norm.danger
     base.level = norm.level
+    base.fold_case = norm.fold_case or nil
     -- An empty list would cross the wire as an empty map, so it is left out.
     base.lines = #norm.lines > 0 and norm.lines or nil
     base.choices = vim.deepcopy(norm.choices)

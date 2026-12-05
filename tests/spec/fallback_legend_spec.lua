@@ -1,0 +1,190 @@
+--- The popup fallback keeps the TUI's legend entries (spec 08, "same legend entries"): a confirm's
+--- footer lists the choices, the moves, the spec's keys and the cancel key, written per
+--- `setup({ legend })`; an input's chord keys work while its prompt is the command line; a form's
+--- keys are in its list. What popup.nvim cannot style is pending, with the request.
+local ui = require "opentui.ui"
+local config = require "opentui.config"
+
+local function footer_text(win)
+  local f = vim.api.nvim_win_get_config(win).footer
+  if type(f) ~= "table" then
+    return nil
+  end
+  return table.concat(vim.tbl_map(function(c)
+    return c[1]
+  end, f))
+end
+
+local function title_text(win)
+  local t = vim.api.nvim_win_get_config(win).title
+  if type(t) ~= "table" then
+    return t
+  end
+  return table.concat(vim.tbl_map(function(c)
+    return c[1]
+  end, t))
+end
+
+local function confirm(extra)
+  return ui.confirm(vim.tbl_extend("force", {
+    id = "fl.confirm",
+    title = "Quit",
+    renderer = "popup",
+    lines = { "unsaved work" },
+    choices = { { key = "y", label = "yes" }, { key = "n", label = "no", default = true } },
+    keys = { { key = "<C-s>", desc = "save all", action = "save" } },
+    on_action = function() end,
+  }, extra or {}))
+end
+
+describe("confirm fallback legend", function()
+  it("lists the choices, the moves, the spec's keys and the cancel key", function()
+    local h = confirm()
+    local foot = footer_text(h.fallback.win())
+    for _, want in ipairs { "j/k move", "⏎ pick", "y yes", "n no", "<C-s> save all", "q/Esc cancel" } do
+      ok(foot:find(want, 1, true), want .. " is in: " .. tostring(foot))
+    end
+    h:close()
+  end)
+
+  it("a spec key runs on_action and a danger key asks first", function()
+    local got = {}
+    local h = confirm {
+      on_action = function(a)
+        got[#got + 1] = a
+      end,
+    }
+    local map = vim.api.nvim_buf_call(vim.api.nvim_win_get_buf(h.fallback.win()), function()
+      return vim.fn.maparg("<C-s>", "n", false, true)
+    end)
+    map.callback()
+    eq({ "save" }, got)
+    h:close()
+  end)
+
+  it("icons off writes names, the separator is the config's", function()
+    config.resolve { legend = { icons = false, separator = " | " } }
+    local h = confirm()
+    local foot = footer_text(h.fallback.win())
+    ok(foot:find("Enter pick", 1, true), foot)
+    ok(foot:find("y yes | n no", 1, true), foot)
+    h:close()
+    config.resolve()
+  end)
+
+  it("position top puts the legend after the title; none leaves no legend", function()
+    config.resolve { legend = { position = "top" } }
+    local h = confirm()
+    ok(title_text(h.fallback.win()):find("Quit", 1, true))
+    ok(title_text(h.fallback.win()):find("y yes", 1, true), title_text(h.fallback.win()))
+    eq(nil, footer_text(h.fallback.win()))
+    h:close()
+    config.resolve { legend = { position = "none" } }
+    local h2 = confirm()
+    eq(nil, footer_text(h2.fallback.win()))
+    ok(not tostring(title_text(h2.fallback.win())):find("yes", 1, true))
+    h2:close()
+    config.resolve()
+  end)
+
+  it("yn: a capital answers as its lowercase choice", function()
+    for _, key in ipairs { "Y", "N", "C" } do
+      local got
+      local h = ui.confirm.ync("Sure?", function(c)
+        got = c
+      end, { renderer = "popup", id = "fl.yn" })
+      vim.api.nvim_set_current_win(h.fallback.win())
+      vim.api.nvim_feedkeys(key, "x", false)
+      vim.wait(500, function()
+        return got ~= nil
+      end)
+      eq(key:lower(), got)
+    end
+  end)
+
+  it("a confirm with its own capital choice keeps it", function()
+    local got
+    local h = ui.confirm {
+      id = "fl.caps",
+      renderer = "popup",
+      fold_case = true,
+      choices = { { key = "Y", label = "yes, always" }, { key = "y", label = "yes" } },
+      on_choice = function(c)
+        got = c
+      end,
+    }
+    vim.api.nvim_set_current_win(h.fallback.win())
+    vim.api.nvim_feedkeys("Y", "x", false)
+    vim.wait(500, function()
+      return got ~= nil
+    end)
+    eq("Y", got)
+  end)
+end)
+
+describe("input fallback keys", function()
+  it("a chord is mapped in the command line while the prompt is open, and unmapped after", function()
+    local saved = vim.ui.input
+    local answer
+    vim.ui.input = function(_, cb)
+      answer = cb
+    end
+    local got = {}
+    local h = ui.input {
+      id = "fl.input",
+      renderer = "popup",
+      keys = { { key = "<C-g>", desc = "generate", action = "gen" } },
+      on_action = function(a)
+        got[#got + 1] = a
+      end,
+      on_submit = function() end,
+    }
+    vim.wait(500, function()
+      return answer ~= nil
+    end)
+    local map = vim.fn.maparg("<C-g>", "c", false, true)
+    ok(map and map.callback, "mapped in the command line")
+    map.callback()
+    vim.wait(500, function()
+      return #got > 0
+    end)
+    eq({ "gen" }, got)
+    answer "text"
+    eq("", vim.fn.maparg("<C-g>", "c"), "unmapped once answered")
+    vim.ui.input = saved
+    h:close()
+  end)
+end)
+
+describe("form fallback keys", function()
+  it("are in the list's legend and run on_action", function()
+    local got = {}
+    local h = ui.form {
+      id = "fl.form",
+      renderer = "popup",
+      fields = { { id = "a", label = "A", type = "toggle" } },
+      keys = { { key = "<A-r>", desc = "reset", action = "reset" } },
+      on_action = function(a)
+        got[#got + 1] = a
+      end,
+    }
+    local win = h.fallback.win()
+    local foot = footer_text(win)
+    ok(foot and foot:find("reset", 1, true), tostring(foot))
+    local map = vim.api.nvim_buf_call(vim.api.nvim_win_get_buf(win), function()
+      return vim.fn.maparg("<A-r>", "n", false, true)
+    end)
+    map.callback()
+    eq({ "reset" }, got)
+    h:close()
+  end)
+end)
+
+describe("popup.list_menu legend (not styleable)", function()
+  pending(
+    "legend position, separator and icons on a list fallback",
+    "popup.list_menu builds its border legend itself: it takes no separator, icons or position. "
+      .. "Request: popup.nvim list_menu.open { legend = { position, separator, icons } } or a footer_chunks builder, "
+      .. "as popup.confirm already has opts.footer."
+  )
+end)

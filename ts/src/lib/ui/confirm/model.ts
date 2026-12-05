@@ -20,6 +20,8 @@ export interface ConfirmSpec {
   danger?: boolean;
   /** Colours the title and puts the level's glyph in front; `danger: true` is `"danger"`. */
   level?: "plain" | "info" | "warn" | "danger" | "ok";
+  /** A capital answers as its lowercase choice, unless a choice is that capital itself. */
+  fold_case?: boolean;
   lines?: string[];
   choices: ChoiceSpec[];
   /** The spec's `keys` table: legend entries and `{ action: "key" }` events (see useDialog). */
@@ -65,6 +67,13 @@ export function isDanger(spec: ConfirmSpec, c: ChoiceSpec): boolean {
 
 const keyOf = (c: ChoiceSpec) => fromNvimKey(c.key) ?? c.key;
 
+/** With `fold_case`: the choice a capital letter stands for (`Y` for `y`), when no choice is the capital. */
+function foldedChoice(spec: ConfirmSpec, key: string): ChoiceSpec | undefined {
+  if (!spec.fold_case || key.length !== 1 || key === key.toLowerCase()) return undefined;
+  const lower = key.toLowerCase();
+  return spec.choices.find((c) => keyOf(c) === lower);
+}
+
 /** Legend text of a choice key: `y`, `space`. */
 const labelOf = (c: ChoiceSpec) => {
   const k = keyOf(c);
@@ -105,7 +114,7 @@ export function reduce(st: ConfirmState, a: ConfirmAction): { state: ConfirmStat
     }
     case "key": {
       // A choice's own key wins over everything below, `q` included.
-      const own = st.spec.choices.find((c) => keyOf(c) === a.key);
+      const own = st.spec.choices.find((c) => keyOf(c) === a.key) ?? foldedChoice(st.spec, a.key);
       if (own) return { state: st, ...answer(own) };
       switch (a.key) {
         case "return": {

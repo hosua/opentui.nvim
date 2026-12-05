@@ -189,6 +189,7 @@ local n = ui.notice({ "caps lock is on" }, {
 n:close()                                          -- also closes it; reason "quit" (or the one you pass)
 ```
 
+- A `dismiss_on` event that fires where Neovim forbids closing a window (`TextYankPost`) closes it as soon as the event is over; `on_close` waits until it is gone.
 - `timeout_ms = false`, `dismiss_on`, `poll_ms`, `focusable` (default false: never takes the cursor) work on `ui.toast` and `ui.notice`. They stay Lua floats: no process, and no timer or autocommand survives the close. `ui.features.dismiss_on`.
 - `focusable = true` takes the cursor and the `keys` table (below); `q` and `Esc` close it.
 
@@ -198,11 +199,15 @@ n:close()                                          -- also closes it; reason "qu
 
 - `plain`: no glyph, default tokens. `info`: the `info` token. `warn`: the `warn` token and `icons.warn`. `danger`: the `danger` token and `icons.danger`.
 - The glyphs are config (`setup({ icons = { warn = "⚠", danger = "✖" } })`): a user without a wide-glyph font changes them, `""` draws none. Colours are theme tokens, never hex. `ui.features.levels`.
-- `ui.confirm.yn(message, on_choice, opts)` asks `[y/n]` (default No); `ui.confirm.ync` adds `c` for cancel. The choice is `"y"`, `"n"`, `"c"` or nil. `opts` is any `ui.confirm` field except `choices`, `lines` and `on_choice`. `ui.features.confirm_yn`.
+- `ui.confirm.yn(message, on_choice, opts)` asks `[y/n]` (default No); `ui.confirm.ync` adds `c` for cancel. The choice is `"y"`, `"n"`, `"c"` or nil. A capital answers as its lowercase choice (caps lock: `Y` is `y`); that is `fold_case = true`, which any `ui.confirm` may set (a choice that is the capital itself keeps it). `opts` is any `ui.confirm` field except `choices`, `lines` and `on_choice`. `ui.features.confirm_yn`.
 
 #### Keys on every modal
 
 `keys = { { key, desc, action, priority, danger } }` is accepted by `notice` and `toast` (with `focusable = true`), `confirm`, `input`, `form`, `app`, `list`, `table`, `tree` and `tabs`. The legend is built from it; a press runs `on_action(action, ctx)` (a danger key asks first). In an `input` and a `form` only chords (`<C-x>`, `<A-x>`) are accepted, because a plain key is text. A confirm's choice keys and the window's own keys are refused with the field path. `ui.features.keys_all`.
+
+`ui.tabs{ keys, on_action }` takes the table for the whole window: every tab's legend shows it, a tab's own key on the same key wins, and a key the tab's body owns (`s` in a table) is left out of that tab. A press runs the window's `on_action(action, ctx)` with `ctx.tab`; the tab's own `on_action` keeps its own actions, even of the same name. A form tab takes none.
+
+**Fallbacks.** With `renderer = "popup"` a confirm's footer lists the choices, `j/k move`, `⏎ pick`, your keys and `q/Esc cancel`, written per `setup({ legend })` (bottom, top, none, separator, icons); its keys are bound. An input's chord keys are mapped in the command line while the prompt is open (not when another plugin replaces `vim.ui.input`). A form's keys join its list. A list's legend is `popup.list_menu`'s own and ignores `legend`.
 
 - `confirm`: a choice's key answers at once, `⏎` answers the selected one, `j` `k` move, `Esc` and `q` cancel. A danger dialog is titled in the danger colour and draws the choices that are not the default as danger. The default choice starts selected.
 - `input`: `validate` puts its message under the field as you type and refuses `⏎` while it stands; `⇥` cycles the candidates of `complete`; `secret` masks the text with bullets.
@@ -482,7 +487,7 @@ require("opentui").setup {
 }
 ```
 
-`setup()` is optional. Unknown keys produce a warning; a wrong type in `legend` or `icons` raises with the field path (`legend.position: expected "bottom", "top" or "none"`).
+`setup()` is optional. Unknown top-level keys produce a warning; an unknown key in `legend` or `icons` and a wrong type raise with the field path (`legend.position: expected "bottom", "top" or "none"`).
 
 ## Messages and the command line
 

@@ -303,11 +303,21 @@ describe("form fallback keys", function()
   end)
 end)
 
-describe("popup.list_menu legend (not styleable)", function()
-  pending(
-    "legend position, separator and icons on a list fallback",
-    "popup.list_menu builds its border legend itself: it takes no separator, icons or position. "
-      .. "Request: popup.nvim list_menu.open { legend = { position, separator, icons } } or a footer_chunks builder, "
-      .. "as popup.confirm already has opts.footer."
-  )
+describe("list_menu border settings", function()
+  it("a form uses the configured title, legend and key names", function()
+    config.resolve { rules = { centered_title = false, icons = false, legend_position = "top" } }
+    local h = ui.form {
+      renderer = "popup",
+      fields = { { id = "enabled", label = "Enabled", type = "toggle" } },
+    }
+    local win = h.fallback.win()
+    local cfg = vim.api.nvim_win_get_config(win)
+    local title = title_text(win)
+    local footer = footer_text(win)
+    h:close()
+    config.resolve()
+    eq("left", cfg.title_pos)
+    ok(title:find("Enter change", 1, true), title)
+    eq(nil, footer)
+  end)
 end)

@@ -75,13 +75,75 @@ function M.menu_spec(norm, ctx_of, on_close)
   }
 end
 
+--- popup.confirm and popup.list_menu both return a float; use the same fitting and
+--- positioning rules after they lay it out, without changing their key bindings.
+local function set_border(win, title, entries, hl)
+  local style = require "opentui.legend_style"
+  title = " " .. title .. " "
+  local width = vim.api.nvim_win_get_width(win)
+  local position = style.get().position
+  if position ~= "none" then
+    local want = style.width(entries) + (position == "top" and vim.fn.strdisplaywidth(title) or 0)
+    want = math.min(want, vim.o.columns - 4)
+    if want > width then
+      width = want
+      vim.api.nvim_win_set_config(win, {
+        relative = "editor",
+        row = vim.api.nvim_win_get_config(win).row,
+        col = math.max(0, math.floor((vim.o.columns - width - 2) / 2)),
+        width = width,
+      })
+    end
+  end
+  local t, foot = style.border(title, entries, width, hl)
+  vim.api.nvim_win_set_config(
+    win,
+    { title = t, title_pos = require("opentui.settings").title_pos(), footer = foot or "" }
+  )
+end
+
+local function open_menu(spec)
+  local menu = require "popup.list_menu"
+  local settings = require "opentui.settings"
+  if not settings.rule "meaning_colors" then
+    local plain = menu.HL.label
+    spec.hl = { error = plain, warn = plain, ok = plain, info = plain, mark = plain }
+  end
+  local f = menu.open(spec)
+  if not f then
+    return nil
+  end
+  local style = require "opentui.legend_style"
+  local legend = style.get()
+  if
+    legend.position ~= "bottom"
+    or not legend.icons
+    or legend.separator ~= "  "
+    or settings.title_pos() ~= "center"
+  then
+    -- Consume popup's own footer, including dismiss and plugin keys. Only key chunks are
+    -- rewritten; e.g. a description containing the text "Enter" must not become a glyph.
+    local entries = {}
+    local key
+    for _, chunk in ipairs(menu.border_footer(spec)) do
+      if chunk[2] == menu.HL.key then
+        key = style.key_text(chunk[1], legend.icons)
+      elseif key then
+        entries[#entries + 1] = { key, vim.trim(chunk[1]) }
+        key = nil
+      end
+    end
+    set_border(f.win, spec.title, entries, { key_hl = menu.HL.key, desc_hl = menu.HL.key_desc })
+  end
+  return f
+end
+
 --- Open the list menu. Returns an object with `close(reason)`, `is_open()`, `reopen(norm)`.
 --- @param norm table normalised spec (the caller keeps it current)
 --- @param handle table the plugin-facing handle, for `ctx.handle`
 --- @param on_closed fun(reason: string) called once when the menu is gone
 --- @return table|nil
 local function open_list(norm, handle, on_closed)
-  local menu = require "popup.list_menu"
   local state = { closed = false }
   local function ctx_of(item)
     local row, section
@@ -120,7 +182,7 @@ local function open_list(norm, handle, on_closed)
     on_closed(reason)
   end
   local function show()
-    state.menu = menu.open(M.menu_spec(norm, ctx_of, finish))
+    state.menu = open_menu(M.menu_spec(norm, ctx_of, finish))
     return state.menu
   end
   if not show() then
@@ -206,9 +268,10 @@ end
 local function open_confirm(norm, handle, on_closed)
   local state = shell(norm, on_closed)
   state.handle = handle
+  local meaning = require("opentui.settings").rule "meaning_colors"
   local choices, default = {}, 1
   for i, c in ipairs(norm.choices) do
-    choices[i] = { key = c.key, label = c.label, value = c.key, danger = dialog.is_danger(norm, c) }
+    choices[i] = { key = c.key, label = c.label, value = c.key, danger = meaning and dialog.is_danger(norm, c) }
     if c.default then
       default = i
     end
@@ -253,36 +316,13 @@ local function open_confirm(norm, handle, on_closed)
   }
   -- popup.confirm only knows `danger`: the other levels colour the title through the window's groups
   -- (with rules.meaning_colors off the danger title follows the same groups, so it is plain too)
-  local meaning = require("opentui.settings").rule "meaning_colors" ~= false
   if norm.level and (norm.level ~= "danger" or not meaning) and norm.level ~= "plain" then
     local wh = vim.wo[f.win].winhighlight
     local group = "FloatTitle:" .. levels.title_group(norm.level)
     vim.wo[f.win].winhighlight = wh:find("FloatTitle:", 1, true) and wh:gsub("FloatTitle:[%w_]+", group)
       or (wh .. "," .. group)
   end
-  do
-    -- bottom keeps the footer; top moves the legend into the title's row; none takes it away
-    local width = vim.api.nvim_win_get_width(f.win)
-    if style.get().position == "top" then
-      -- the title and the legend share one row: widen the float to hold both, as the TUI's window
-      -- is widened to its legend (never past the screen)
-      local want = math.min(style.width(styled) + vim.fn.strdisplaywidth(" " .. title .. " "), vim.o.columns - 4)
-      if want > width then
-        width = want
-        vim.api.nvim_win_set_config(f.win, {
-          relative = "editor",
-          width = width,
-          row = vim.api.nvim_win_get_config(f.win).row,
-          col = math.max(0, math.floor((vim.o.columns - width - 2) / 2)),
-        })
-      end
-    end
-    local t, foot = style.border(" " .. title .. " ", styled, width, legend_hl)
-    vim.api.nvim_win_set_config(
-      f.win,
-      { title = t, title_pos = require("opentui.settings").title_pos(), footer = foot or "" }
-    )
-  end
+  set_border(f.win, title, styled, legend_hl)
   if norm.fold_case then
     -- a capital answers as its lowercase choice (caps lock), unless a choice is that capital
     local own = {}
@@ -445,7 +485,6 @@ function M.field_text(f)
 end
 
 local function open_form(norm, handle, on_closed)
-  local menu = require "popup.list_menu"
   local state = shell(norm, on_closed)
   state.handle = handle
   local last
@@ -537,7 +576,7 @@ local function open_form(norm, handle, on_closed)
     if state.menu then
       state.menu.close()
     end
-    state.menu = menu.open {
+    state.menu = open_menu {
       title = norm.title or "Form",
       groups = { { title = "Settings", hide_count = true, items = items() } },
       keys = form_keys(norm, state, submit),
@@ -991,6 +1030,7 @@ end
 --- @param on_closed fun(reason: string) called once when the window is gone
 --- @return table|nil
 function M.open(norm, handle, on_closed)
+  require("opentui.theme").resolve()
   local kind = norm.kind or "list"
   if kind == "confirm" then
     return open_confirm(norm, handle, on_closed)

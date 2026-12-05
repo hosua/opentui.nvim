@@ -248,12 +248,15 @@ end
 --- The tokens for the current colour scheme, as the `theme` and `mount` messages carry them.
 --- @return { tokens: table<string,string>, transparent: boolean, truecolor: boolean, adjusted: table[] }
 function M.resolve()
-  require("popup.highlights").apply()
-  M.define_groups()
   local settings = require "opentui.settings"
+  local min = settings.min_contrast()
+  local highlights = require "popup.highlights"
+  highlights.MIN_CONTRAST = min -- popup also reapplies its guard on float open and theme changes
+  highlights.apply()
+  M.define_groups()
   local r = M.compute(attr_of, {
     background = vim.o.background,
-    min_contrast = settings.min_contrast(),
+    min_contrast = min,
     is_explicit = explicit,
     meaning_colors = settings.rule "meaning_colors",
   })

@@ -149,6 +149,7 @@ function Session:on_hello(p)
   self:send("mount", {
     spec = self:wire(),
     theme = theme,
+    legend = require("opentui.legend_style").get(),
     size = { width = width, height = height },
     capabilities = { truecolor = theme.truecolor },
   })
@@ -501,6 +502,7 @@ function M.new(norm, o)
     args = args,
     title = norm.title or "opentui",
     danger = norm.danger,
+    level = norm.level,
     env = { OPENTUI_NVIM_SESSION = id },
     width = width,
     height = height,

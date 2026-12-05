@@ -48,6 +48,15 @@
         "title": {
           "type": "string"
         },
+        "keys": {
+          "type": "array",
+          "items": {
+            "$ref": "#/defs/key"
+          }
+        },
+        "has_on_action": {
+          "type": "boolean"
+        },
         "entry": {
           "type": "string",
           "minLength": 1
@@ -78,6 +87,18 @@
         },
         "title": {
           "type": "string"
+        },
+        "keys": {
+          "type": "array",
+          "items": {
+            "$ref": "#/defs/key"
+          }
+        },
+        "has_on_action": {
+          "type": "boolean"
+        },
+        "level": {
+          "enum": ["plain", "info", "warn", "danger", "ok"]
         },
         "danger": {
           "type": "boolean"
@@ -132,6 +153,15 @@
         "title": {
           "type": "string"
         },
+        "keys": {
+          "type": "array",
+          "items": {
+            "$ref": "#/defs/key"
+          }
+        },
+        "has_on_action": {
+          "type": "boolean"
+        },
         "prompt": {
           "type": "string"
         },
@@ -166,6 +196,15 @@
         },
         "title": {
           "type": "string"
+        },
+        "keys": {
+          "type": "array",
+          "items": {
+            "$ref": "#/defs/key"
+          }
+        },
+        "has_on_action": {
+          "type": "boolean"
         },
         "fields": {
           "type": "array",
@@ -823,6 +862,21 @@
             "height": {
               "type": "integer",
               "minimum": 1
+            }
+          }
+        },
+        "legend": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "position": {
+              "enum": ["bottom", "top", "none"]
+            },
+            "separator": {
+              "type": "string"
+            },
+            "icons": {
+              "type": "boolean"
             }
           }
         },

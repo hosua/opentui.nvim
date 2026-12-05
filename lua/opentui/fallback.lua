@@ -192,8 +192,9 @@ local function shell(norm, on_closed)
   return state
 end
 
-local function open_confirm(norm, _, on_closed)
+local function open_confirm(norm, handle, on_closed)
   local state = shell(norm, on_closed)
+  state.handle = handle
   local choices, default = {}, 1
   for i, c in ipairs(norm.choices) do
     choices[i] = { key = c.key, label = c.label, value = c.key, danger = dialog.is_danger(norm, c) }
@@ -204,8 +205,9 @@ local function open_confirm(norm, _, on_closed)
   local lines = vim.tbl_map(function(l)
     return { { "  " .. l } }
   end, norm.lines)
+  local levels = require "opentui.levels"
   local f = require("popup.confirm").open {
-    title = norm.title or "Confirm",
+    title = levels.titled(norm.title or "Confirm", norm.level),
     danger = norm.danger,
     lines = lines,
     choices = choices,
@@ -223,6 +225,25 @@ local function open_confirm(norm, _, on_closed)
       state.finish "select"
     end,
   }
+  -- popup.confirm only knows `danger`: the other levels colour the title through the window's groups
+  if norm.level and norm.level ~= "danger" and norm.level ~= "plain" then
+    local wh = vim.wo[f.win].winhighlight
+    local group = "FloatTitle:" .. levels.title_group(norm.level)
+    vim.wo[f.win].winhighlight = wh:find("FloatTitle:", 1, true) and wh:gsub("FloatTitle:[%w_]+", group)
+      or (wh .. "," .. group)
+  end
+  -- the spec's `keys`: bound on the float, run as on_action (the legend is popup.confirm's own)
+  for _, k in ipairs(norm.keys or {}) do
+    vim.keymap.set("n", k.key, function()
+      local function run()
+        state.call("on_action", k.action, { handle = state.handle, dialog = "confirm" })
+      end
+      if k.danger and k.confirm ~= false then
+        return require("opentui.pane").confirm_then(norm.renderer, k, nil, run, nil)
+      end
+      run()
+    end, { buffer = f.buf, nowait = true, silent = true })
+  end
   state.teardown = function()
     require("popup.float").close(f)
   end

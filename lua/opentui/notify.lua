@@ -189,7 +189,11 @@ local function check_opts(opts, allowed)
   if opts.title ~= nil and type(opts.title) ~= "string" then
     fail("opts.title", "expected string, got " .. type(opts.title))
   end
-  if opts.timeout_ms ~= nil and opts.timeout_ms ~= false and (type(opts.timeout_ms) ~= "number" or opts.timeout_ms <= 0) then
+  if
+    opts.timeout_ms ~= nil
+    and opts.timeout_ms ~= false
+    and (type(opts.timeout_ms) ~= "number" or opts.timeout_ms <= 0)
+  then
     fail("opts.timeout_ms", "expected a number > 0 or false, got " .. vim.inspect(opts.timeout_ms))
   end
   if opts.focusable ~= nil and type(opts.focusable) ~= "boolean" then

@@ -39,9 +39,12 @@ describe("ui.confirm.yn", function()
     hello(rec)
     local spec = rec.last("mount").payload.spec
     eq("Quit", spec.title)
-    eq({ "y", "n", "c" }, vim.tbl_map(function(c)
-      return c.key
-    end, spec.choices))
+    eq(
+      { "y", "n", "c" },
+      vim.tbl_map(function(c)
+        return c.key
+      end, spec.choices)
+    )
     eq(true, spec.choices[2].default)
     rec.done()
   end)
@@ -95,7 +98,13 @@ describe("ui.confirm.yn", function()
   end)
 
   it("the default choice is the one confirm.sync returns without a UI", function()
-    eq("n", ui.confirm.sync { title = "Q", choices = { { key = "y", label = "yes" }, { key = "n", label = "no", default = true } } })
+    eq(
+      "n",
+      ui.confirm.sync {
+        title = "Q",
+        choices = { { key = "y", label = "yes" }, { key = "n", label = "no", default = true } },
+      }
+    )
   end)
 
   it("raises with the field path", function()
@@ -117,8 +126,14 @@ describe("ui.confirm.yn", function()
   end)
 
   it("a choice key stays valid: the keys of yn and ync are not reserved", function()
-    eq(nil, select(2, dialog.check("confirm", {
-      choices = { { key = "y", label = "yes" }, { key = "c", label = "cancel" } },
-    })))
+    eq(
+      nil,
+      select(
+        2,
+        dialog.check("confirm", {
+          choices = { { key = "y", label = "yes" }, { key = "c", label = "cancel" } },
+        })
+      )
+    )
   end)
 end)

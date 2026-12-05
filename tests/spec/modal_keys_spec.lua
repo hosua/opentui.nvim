@@ -38,7 +38,9 @@ describe("modal_keys", function()
   end)
 
   it("entries are the legend's, with icons", function()
-    local e = modal_keys.entries(modal_keys.normalize({ { key = "<CR>", desc = "open", action = "o" } }, "keys", { kind = "notice" }))
+    local e = modal_keys.entries(
+      modal_keys.normalize({ { key = "<CR>", desc = "open", action = "o" } }, "keys", { kind = "notice" })
+    )
     eq({ { "⏎", "open" } }, e)
   end)
 
@@ -48,9 +50,13 @@ describe("modal_keys", function()
     end, "keys[1].action")
     raises(function()
       modal_keys.normalize({ { key = "j", desc = "x", action = "a" } }, "keys", { kind = "confirm" })
-    end, "keys[1].key: \"j\" is a standard navigation key")
+    end, 'keys[1].key: "j" is a standard navigation key')
     raises(function()
-      modal_keys.normalize({ { key = "s", desc = "x", action = "a" }, { key = "s", desc = "y", action = "b" } }, "keys", { kind = "app" })
+      modal_keys.normalize(
+        { { key = "s", desc = "x", action = "a" }, { key = "s", desc = "y", action = "b" } },
+        "keys",
+        { kind = "app" }
+      )
     end, 'keys[2].key: duplicate key "s"')
     raises(function()
       modal_keys.normalize({ { key = "x", desc = "x", action = "a" } }, "keys", { kind = "input" })
@@ -210,7 +216,8 @@ describe("keys on an app", function()
   end
 
   it("validates and sends keys on the wire", function()
-    local norm = app.normalize { id = "mk.app", entry = entry(), keys = { { key = "r", desc = "reload", action = "reload" } } }
+    local norm =
+      app.normalize { id = "mk.app", entry = entry(), keys = { { key = "r", desc = "reload", action = "reload" } } }
     eq("reload", norm.keys[1].action)
     eq("reload", app.wire(norm).keys[1].action)
   end)
@@ -306,22 +313,37 @@ describe("keys on a toast and a notice", function()
   it("a legend at top, none, and with icons off", function()
     local config = require "opentui.config"
     config.resolve { legend = { position = "none" } }
-    local a = ui.toast({ "x" }, { timeout_ms = false, focusable = true, keys = { { key = "<CR>", desc = "open", action = "o" } } })
+    local a = ui.toast(
+      { "x" },
+      { timeout_ms = false, focusable = true, keys = { { key = "<CR>", desc = "open", action = "o" } } }
+    )
     eq(nil, vim.api.nvim_win_get_config(a.win).footer)
     a.close()
     config.resolve { legend = { position = "top" } }
-    local b = ui.toast({ "x" }, { timeout_ms = false, focusable = true, keys = { { key = "<CR>", desc = "open", action = "o" } } })
-    local title = table.concat(vim.tbl_map(function(c)
-      return c[1]
-    end, vim.api.nvim_win_get_config(b.win).title), "")
+    local b = ui.toast(
+      { "x" },
+      { timeout_ms = false, focusable = true, keys = { { key = "<CR>", desc = "open", action = "o" } } }
+    )
+    local title = table.concat(
+      vim.tbl_map(function(c)
+        return c[1]
+      end, vim.api.nvim_win_get_config(b.win).title),
+      ""
+    )
     ok(title:find("⏎ open", 1, true), title)
     eq(nil, vim.api.nvim_win_get_config(b.win).footer)
     b.close()
     config.resolve { legend = { icons = false } }
-    local c = ui.toast({ "x" }, { timeout_ms = false, focusable = true, keys = { { key = "<CR>", desc = "open", action = "o" } } })
-    local foot = table.concat(vim.tbl_map(function(ch)
-      return ch[1]
-    end, vim.api.nvim_win_get_config(c.win).footer), "")
+    local c = ui.toast(
+      { "x" },
+      { timeout_ms = false, focusable = true, keys = { { key = "<CR>", desc = "open", action = "o" } } }
+    )
+    local foot = table.concat(
+      vim.tbl_map(function(ch)
+        return ch[1]
+      end, vim.api.nvim_win_get_config(c.win).footer),
+      ""
+    )
     ok(foot:find("Enter open", 1, true), foot)
     c.close()
     config.resolve()

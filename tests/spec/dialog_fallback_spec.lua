@@ -38,7 +38,7 @@ describe("confirm fallback", function()
       ok(text:find(want, 1, true), want .. " is in:\n" .. text)
     end
     -- a danger confirm carries the danger glyph in front of its title
-    ok(vim.trim(vim.api.nvim_win_get_config(h.fallback.win()).title[1][1]):find("Discard changes$"))
+    ok(vim.trim(vim.api.nvim_win_get_config(h.fallback.win()).title[1][1]):find "Discard changes$")
     h:close()
     eq(wins, #vim.api.nvim_list_wins())
   end)

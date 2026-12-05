@@ -12,13 +12,15 @@ end
 --- Open timers of this process: the count of luv handles of type timer.
 local function timers()
   local n = 0
-  for _, h in ipairs(vim.uv.walk and (function()
-    local all = {}
-    vim.uv.walk(function(handle)
-      all[#all + 1] = handle
-    end)
-    return all
-  end)() or {}) do
+  for _, h in
+    ipairs(vim.uv.walk and (function()
+      local all = {}
+      vim.uv.walk(function(handle)
+        all[#all + 1] = handle
+      end)
+      return all
+    end)() or {})
+  do
     if h:get_type() == "timer" and not h:is_closing() then
       n = n + 1
     end
@@ -56,7 +58,10 @@ describe("dismiss_on: an event", function()
 
   it("the pattern may be its own field", function()
     local rec = recorder()
-    local m = ui.toast({ "x" }, { timeout_ms = false, dismiss_on = { event = "User", pattern = "Gone" }, on_close = rec.fn })
+    local m = ui.toast(
+      { "x" },
+      { timeout_ms = false, dismiss_on = { event = "User", pattern = "Gone" }, on_close = rec.fn }
+    )
     vim.api.nvim_exec_autocmds("User", { pattern = "Gone" })
     eq(false, m.is_open())
     eq({ "event" }, rec.reasons)

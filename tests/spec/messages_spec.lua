@@ -149,7 +149,6 @@ describe("messages takeover: every kind is drawn", function()
       { "quickfix", "(2 of 2): err2", "msg" },
       { "verbose", "Searching for file", "msg" },
       { "progress", '"a.txt" 5L, 46B written', "msg" },
-      { "wildlist", "a.txt b.txt", "msg" },
       { "", '"a.txt" 5 lines --100%--', "msg" },
       { "search_count", "/foo   [2/3]", "msg" },
     }

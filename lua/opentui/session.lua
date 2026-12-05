@@ -146,10 +146,13 @@ function Session:on_hello(p)
   if self.term and self.term.size then
     width, height = self.term.size()
   end
+  local legend = require("opentui.legend_style").get()
   self:send("mount", {
     spec = self:wire(),
     theme = theme,
-    legend = require("opentui.legend_style").get(),
+    legend = legend,
+    -- the resolved settings (05-rpc-protocol.md): the TUI never reads the settings file itself
+    settings = { legend = legend, rules = require("opentui.settings").get() },
     icons = vim.deepcopy(require("opentui.config").get().icons),
     size = { width = width, height = height },
     capabilities = { truecolor = theme.truecolor },

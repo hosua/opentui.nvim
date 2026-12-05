@@ -252,7 +252,9 @@ local function open_confirm(norm, handle, on_closed)
     end,
   }
   -- popup.confirm only knows `danger`: the other levels colour the title through the window's groups
-  if norm.level and norm.level ~= "danger" and norm.level ~= "plain" then
+  -- (with rules.meaning_colors off the danger title follows the same groups, so it is plain too)
+  local meaning = require("opentui.settings").rule "meaning_colors" ~= false
+  if norm.level and (norm.level ~= "danger" or not meaning) and norm.level ~= "plain" then
     local wh = vim.wo[f.win].winhighlight
     local group = "FloatTitle:" .. levels.title_group(norm.level)
     vim.wo[f.win].winhighlight = wh:find("FloatTitle:", 1, true) and wh:gsub("FloatTitle:[%w_]+", group)
@@ -276,7 +278,10 @@ local function open_confirm(norm, handle, on_closed)
       end
     end
     local t, foot = style.border(" " .. title .. " ", styled, width, legend_hl)
-    vim.api.nvim_win_set_config(f.win, { title = t, title_pos = "center", footer = foot or "" })
+    vim.api.nvim_win_set_config(
+      f.win,
+      { title = t, title_pos = require("opentui.settings").title_pos(), footer = foot or "" }
+    )
   end
   if norm.fold_case then
     -- a capital answers as its lowercase choice (caps lock), unless a choice is that capital

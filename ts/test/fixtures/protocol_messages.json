@@ -202,6 +202,50 @@
    }
   },
   {
+   "name": "mount with the resolved settings",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "mount",
+    "payload": {
+     "spec": { "kind": "list", "id": "demo", "title": "Demo", "sections": [], "keys": [] },
+     "theme": { "tokens": { "bg": "#1a1b26" }, "transparent": false, "truecolor": true },
+     "settings": {
+      "legend": { "position": "none", "separator": "  ", "icons": false },
+      "rules": {
+       "legend_position": "none",
+       "icons": false,
+       "contrast_guard": true,
+       "danger_confirm": true,
+       "centered_title": false,
+       "meaning_colors": true,
+       "error_modal": true,
+       "dialog_takeover": true
+      }
+     },
+     "size": { "width": 80, "height": 24 },
+     "capabilities": { "truecolor": true }
+    }
+   }
+  },
+  {
+   "name": "mount with a rule that is not one of the eight",
+   "valid": false,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "mount",
+    "payload": {
+     "spec": { "kind": "list", "id": "demo", "title": "Demo", "sections": [], "keys": [] },
+     "theme": { "tokens": { "bg": "#1a1b26" }, "transparent": false, "truecolor": true },
+     "settings": { "rules": { "sparkles": true } },
+     "size": { "width": 80, "height": 24 },
+     "capabilities": { "truecolor": true }
+    }
+   }
+  },
+  {
    "name": "mount with a bad legend position",
    "valid": false,
    "message": {

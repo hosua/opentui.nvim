@@ -65,7 +65,8 @@ export function HostApp(p: HostProps) {
         const spec = m.spec as unknown as AnySpec;
         if (!(KINDS as readonly string[]).includes(spec?.kind)) return;
         setTheme(themeFromMessage(m.theme as never));
-        setLegendStyle(legendStyleFromMount(m.legend));
+        const st = m.settings as { legend?: unknown; rules?: unknown } | undefined;
+        setLegendStyle(legendStyleFromMount(st?.legend ?? m.legend, st?.rules));
         if (m.icons && typeof m.icons === "object") setIcons({ ...DEFAULT_ICONS, ...(m.icons as LevelIcons) });
         setSpec(spec);
         setMounts((n) => n + 1);

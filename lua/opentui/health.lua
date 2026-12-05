@@ -67,6 +67,8 @@ function M.check()
   local src = debug.getinfo(require("opentui").setup, "S").source:gsub("^@", "")
   h.info("loaded from " .. vim.fn.fnamemodify(src, ":~"))
 
+  require("opentui.messages.health").check()
+
   h.start "opentui: bun and binary"
   local opentui = require "opentui"
   local build = require "opentui.build"

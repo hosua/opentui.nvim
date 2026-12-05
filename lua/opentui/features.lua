@@ -85,6 +85,13 @@ M.table = {
   notice_wait = true,
   notice_on_close = true,
 
+  -- core additions: the plan's steps 1-3
+  dismiss_on = true, -- ui.toast, ui.notice: timeout_ms = false, dismiss_on (events or a predicate), poll_ms, focusable; on_close(reason) says "event"
+  levels = true, -- level = "plain" | "info" | "warn" | "danger" (and "ok", "error" = "danger") on ui.notice, ui.toast, ui.confirm; glyphs from config `icons`
+  confirm_yn = true, -- ui.confirm.yn and ui.confirm.ync
+  keys_all = true, -- the `keys` table on every modal kind: notice and toast (focusable), confirm, input, form, app
+  legend_config = true, -- setup({ legend = { position, separator, icons } }), read by the Lua floats and sent to the TUI in `mount`
+
   -- apps
   app_handlers = true,
   app_emit = true, -- h:emit(name, payload)

@@ -106,7 +106,16 @@ local legend_groups = {
   title = "OpenTUITitle",
   -- the title of a danger dialog: PopupError, guarded against the border row it sits on
   danger = "OpenTUITitleDanger",
+  -- the titles of the other levels (opentui.levels): their meaning colour, guarded the same way
+  warn = "OpenTUITitleWarn",
+  ok = "OpenTUITitleOk",
+  info = "OpenTUITitleInfo",
 }
+
+--- Title groups on the top border row: these sit on the title's background, not the footer's, and
+--- the meaning colours keep their hue (a yellow stays yellow, a red stays red).
+local TITLE_TOKENS = { title = true, danger = true, warn = true, ok = true, info = true }
+local KEEP_HUE = { danger = true, warn = true, ok = true, info = true }
 
 --- Diff tokens are read from groups every theme sets (Added, DiffText, ...), so a theme setting them is
 --- not a user overriding opentui: they are guarded like any other colour.
@@ -183,9 +192,9 @@ function M.compute(read, o)
   for token, name in pairs(legend_groups) do
     local source = M.GUARDED[token]
     -- the title sits on the top border row, which may have its own background
-    local on = (token == "title" or token == "danger") and title_bg and color.from_int(title_bg) or footer
-    -- the danger title keeps its hue (a red stays red); the others blend toward the text colour
-    local guard = token == "danger" and color.guard_hue or color.guard
+    local on = TITLE_TOKENS[token] and title_bg and color.from_int(title_bg) or footer
+    -- a meaning title keeps its hue (a red stays red); the others blend toward the text colour
+    local guard = KEEP_HUE[token] and color.guard_hue or color.guard
     local fg, changed = guard(tokens[token], on, text, o.min_contrast)
     legend[name] = changed and not (o.is_explicit and o.is_explicit(source)) and { fg = fg } or { link = source }
   end

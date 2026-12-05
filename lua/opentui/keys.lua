@@ -132,6 +132,28 @@ M.RESERVED_BY_KIND = {
     "<Up>",
   },
 }
+--- The other modals. A confirm owns what moves its choices and cancels; an input and a form are
+--- typed into, so a plugin key there must be a chord (`<C-x>`, `<A-x>`: see M.chord); a notice owns
+--- `q` and `Esc`; an app takes any key (it is TypeScript and reads its own).
+M.RESERVED_BY_KIND.notice = { "q", "<Esc>" }
+M.RESERVED_BY_KIND.confirm = { "j", "k", "<CR>", "<Esc>", "<Down>", "<Up>" }
+M.RESERVED_BY_KIND.input = { "<CR>", "<Esc>", "<Tab>", "<S-Tab>", "<BS>", "<Up>", "<Down>", "<Left>", "<Right>" }
+M.RESERVED_BY_KIND.form =
+  { "j", "k", "h", "l", "q", "<CR>", "<Space>", "<Esc>", "<Down>", "<Up>", "<Left>", "<Right>", "<C-s>" }
+M.RESERVED_BY_KIND.app = {}
+--- Kinds with no counts: digits are free keys there.
+M.NO_COUNT = { notice = true, confirm = true, input = true, form = true, app = true }
+--- Kinds typed into: a plugin key must be a chord, or the key would be text.
+M.CHORD_ONLY = { input = true, form = true }
+
+--- Whether `key` (Neovim notation) is a chord: Ctrl or Alt plus a key.
+--- @param key string
+--- @return boolean
+function M.chord(key)
+  local name = M.to_tui(key)
+  return name ~= nil and (name:match "^C%-" ~= nil or name:match "^A%-" ~= nil)
+end
+
 M.RESERVED_PREVIEW = { "p", "<C-f>", "<C-b>" }
 --- A tab strip takes the digits (they pick a tab) and the brackets. A table or tree counts with digits.
 M.RESERVED_TABS = { "[", "]", "1", "2", "3", "4", "5", "6", "7", "8", "9" }
@@ -175,7 +197,7 @@ function M.is_reserved_in(key, o)
   if o.preview and matches(M.RESERVED_PREVIEW, key, norm) then
     return true
   end
-  if kind ~= "list" and matches(M.RESERVED_COUNT, key, norm) then
+  if kind ~= "list" and not M.NO_COUNT[kind] and matches(M.RESERVED_COUNT, key, norm) then
     return true
   end
   return (o.tabbed and matches(M.RESERVED_TABS, key, norm)) or false

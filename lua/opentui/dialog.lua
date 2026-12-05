@@ -4,6 +4,8 @@
 --- `on_event`, which calls the plugin's callbacks and answers the TUI through the session.
 local specs = require "opentui.spec"
 local keys = require "opentui.keys"
+local levels = require "opentui.levels"
+local modal_keys = require "opentui.modal_keys"
 
 local u = specs.util
 local fail = u.fail
@@ -20,6 +22,8 @@ local COMMON = {
   renderer = true,
   modal = true,
   on_close = true,
+  keys = true,
+  on_action = true,
 }
 
 --- Keys a confirm dialog owns for itself; a choice cannot take them. `q` is free: a choice bound to
@@ -56,7 +60,17 @@ local function reserved(key)
 end
 
 local function normalize_confirm(norm, spec)
+  -- `level` picks the title's colour and glyph; `danger = true` is `level = "danger"`
+  norm.level = levels.check(spec.level, "level")
   norm.danger = u.optional_bool(spec.danger, "danger") or false
+  if norm.danger then
+    if norm.level ~= nil and norm.level ~= "danger" then
+      fail("danger", ('danger = true is level = "danger", and level is %q'):format(norm.level))
+    end
+    norm.level = "danger"
+  elseif norm.level == "danger" then
+    norm.danger = true
+  end
   norm.lines = {}
   if spec.lines ~= nil then
     u.expect_list(spec.lines, "lines")
@@ -224,7 +238,7 @@ end
 
 local KINDS = {
   confirm = {
-    fields = { danger = true, lines = true, choices = true, on_choice = true },
+    fields = { danger = true, level = true, lines = true, choices = true, on_choice = true },
     fill = normalize_confirm,
   },
   input = {
@@ -271,6 +285,16 @@ function M.normalize(kind, spec)
     end
   end
   k.fill(norm, spec)
+  -- the same `keys` table on every kind; a confirm's choices already own their keys
+  local taken = {}
+  for _, c in ipairs(norm.choices or {}) do
+    taken[keys.to_tui(c.key)] = ("the choice %q"):format(c.label)
+  end
+  norm.keys = modal_keys.normalize(spec.keys, "keys", { kind = kind, taken = taken })
+  norm.on_action = u.callback(spec.on_action, "on_action")
+  if norm.on_action and #norm.keys == 0 then
+    fail("on_action", "only with keys")
+  end
   return norm
 end
 
@@ -287,9 +311,11 @@ end
 --- @param norm table
 --- @return table
 function M.wire(norm)
-  local base = { kind = norm.kind, id = norm.id, title = norm.title }
+  local base = { kind = norm.kind, id = norm.id, title = norm.title, keys = modal_keys.wire(norm.keys) }
+  base.has_on_action = norm.on_action ~= nil or nil
   if norm.kind == "confirm" then
     base.danger = norm.danger
+    base.level = norm.level
     -- An empty list would cross the wire as an empty map, so it is left out.
     base.lines = #norm.lines > 0 and norm.lines or nil
     base.choices = vim.deepcopy(norm.choices)
@@ -316,7 +342,7 @@ function M.estimate(norm)
   local function wid(s)
     return vim.fn.strdisplaywidth(s or "")
   end
-  local w, h = wid(norm.title) + 6, 0
+  local w, h = wid(levels.titled(norm.title, norm.level)) + 6, 0
   if norm.kind == "confirm" then
     w = math.max(w, 34)
     for _, l in ipairs(norm.lines) do
@@ -608,6 +634,20 @@ local HANDLERS = { confirm = event_confirm, input = event_input, form = event_fo
 function M.on_event(session, p)
   if p.action == "ready" then
     return session:mark_ready()
+  end
+  if p.action == "key" then
+    -- a key of the spec's `keys` table, pressed in the TUI: the plugin's `on_action(action, ctx)`
+    local k = modal_keys.find(session.norm.keys, p.value)
+    if not k then
+      error(("%s is not an action of this dialog's keys"):format(vim.inspect(p.value)))
+    end
+    local function run()
+      session:call("on_action", k.action, { handle = session.api, dialog = session.norm.kind })
+    end
+    if k.danger and k.confirm ~= false then
+      return require("opentui.pane").confirm_then(session.norm.renderer, k, nil, run, nil)
+    end
+    return run()
   end
   HANDLERS[session.norm.kind](session, p)
 end

@@ -273,6 +273,11 @@ describe("ui.features", function()
       busy = true,
       select = true,
       select_tab = true,
+      dismiss_on = true, -- tests/spec/modal_event_spec.lua
+      levels = true, -- tests/spec/levels_spec.lua
+      confirm_yn = true, -- tests/spec/confirm_yn_spec.lua
+      keys_all = true, -- tests/spec/modal_keys_spec.lua
+      legend_config = true, -- tests/spec/legend_style_spec.lua
     }
     for flag in pairs(features.table) do
       ok(PROBES[flag] or elsewhere[flag], "no check for features." .. flag)

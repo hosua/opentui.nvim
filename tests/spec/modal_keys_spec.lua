@@ -350,6 +350,7 @@ describe("keys on a toast and a notice", function()
   end)
 
   it("a danger key asks first", function()
+    local rec = fake.rig()
     local ran = 0
     local t = ui.toast({ "x" }, {
       timeout_ms = false,
@@ -371,5 +372,6 @@ describe("keys on a toast and a notice", function()
     eq(true, asked.norm.danger)
     asked:close()
     t.close()
+    rec.done()
   end)
 end)

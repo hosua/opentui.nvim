@@ -30,6 +30,15 @@ local TITLE = {
   ok = "OpenTUITitleOk",
 }
 
+--- The group for text of a level in a window's body (the glyph): the token's colour, guarded against
+--- the page, set by opentui.theme on every resolve. Nil for `plain`.
+--- @param level string|nil
+--- @return string|nil group
+function M.text_group(level)
+  local token = TOKENS[M.resolve(level) or "plain"]
+  return token and ("OpenTUIText" .. token:sub(1, 1):upper() .. token:sub(2)) or nil
+end
+
 --- @param level any
 --- @return boolean
 function M.valid(level)

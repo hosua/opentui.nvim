@@ -272,12 +272,12 @@ local function on_event(ev, ...)
   if not st then
     return
   end
-  if M._fault == "callback" and ev == "msg_show" then
-    error "injected callback fault"
-  end
   if ev == "msg_show" then
     local kind, content = ...
     last_msg = { kind = kind, content = content }
+  end
+  if M._fault == "callback" and ev == "msg_show" then
+    error "injected callback fault"
   end
   if model.apply(st, ev, ...) then
     schedule_flush(st)

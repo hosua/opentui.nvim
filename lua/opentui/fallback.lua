@@ -192,6 +192,17 @@ local function shell(norm, on_closed)
   return state
 end
 
+--- Run the `on_action` of a dialog's `keys` entry; a danger key asks first.
+local function run_key(state, norm, k, handle)
+  local function run()
+    state.call("on_action", k.action, { handle = handle, dialog = norm.kind })
+  end
+  if k.danger and k.confirm ~= false then
+    return require("opentui.pane").confirm_then(norm.renderer, k, nil, run, nil)
+  end
+  run()
+end
+
 local function open_confirm(norm, handle, on_closed)
   local state = shell(norm, on_closed)
   state.handle = handle
@@ -206,13 +217,28 @@ local function open_confirm(norm, handle, on_closed)
     return { { "  " .. l } }
   end, norm.lines)
   local levels = require "opentui.levels"
+  local style = require "opentui.legend_style"
+  local title = levels.titled(norm.title or "Confirm", norm.level)
+  -- The legend is ours, as the TUI's: the choices, the moves, the spec's `keys` and the cancel key,
+  -- written per `setup({ legend })`. popup.confirm only lays out the footer it is given.
+  local entries = { { "j/k", "move" }, { "⏎", "pick" } }
+  for _, c in ipairs(norm.choices) do
+    entries[#entries + 1] = { c.key, c.label }
+  end
+  vim.list_extend(entries, require("opentui.modal_keys").entries(norm.keys))
+  entries[#entries + 1] = { "q/Esc", "cancel" }
+  local styled = style.entries(entries)
+  local legend_hl = { key_hl = "PopupKey", desc_hl = "PopupFooter" }
+  local whole = style.chunks(styled, 1000, legend_hl)
   local f = require("popup.confirm").open {
-    title = levels.titled(norm.title or "Confirm", norm.level),
+    title = title,
     danger = norm.danger,
     lines = lines,
     choices = choices,
     menu = true,
     default = default,
+    footer = whole or { { " ", "PopupFooter" } },
+    footer_pos = "center",
     on_choice = function(key)
       if state.closed then
         return
@@ -232,16 +258,31 @@ local function open_confirm(norm, handle, on_closed)
     vim.wo[f.win].winhighlight = wh:find("FloatTitle:", 1, true) and wh:gsub("FloatTitle:[%w_]+", group)
       or (wh .. "," .. group)
   end
-  -- the spec's `keys`: bound on the float, run as on_action (the legend is popup.confirm's own)
+  do
+    -- bottom keeps the footer; top moves the legend into the title's row; none takes it away
+    local width = vim.api.nvim_win_get_width(f.win)
+    local t, foot = style.border(" " .. title .. " ", styled, width, legend_hl)
+    vim.api.nvim_win_set_config(f.win, { title = t, title_pos = "center", footer = foot or "" })
+  end
+  if norm.fold_case then
+    -- a capital answers as its lowercase choice (caps lock), unless a choice is that capital
+    local own = {}
+    for _, c in ipairs(norm.choices) do
+      own[c.key] = true
+    end
+    for _, c in ipairs(norm.choices) do
+      local upper = #c.key == 1 and c.key:upper() or nil
+      if upper and upper ~= c.key and not own[upper] then
+        vim.keymap.set("n", upper, function()
+          vim.api.nvim_feedkeys(c.key, "m", false)
+        end, { buffer = f.buf, nowait = true, silent = true })
+      end
+    end
+  end
+  -- the spec's `keys`: bound on the float, run as on_action
   for _, k in ipairs(norm.keys or {}) do
     vim.keymap.set("n", k.key, function()
-      local function run()
-        state.call("on_action", k.action, { handle = state.handle, dialog = "confirm" })
-      end
-      if k.danger and k.confirm ~= false then
-        return require("opentui.pane").confirm_then(norm.renderer, k, nil, run, nil)
-      end
-      run()
+      run_key(state, norm, k, state.handle)
     end, { buffer = f.buf, nowait = true, silent = true })
   end
   state.teardown = function()
@@ -280,14 +321,43 @@ M.secret_input = function(prompt)
   return vim.fn.inputsecret(prompt)
 end
 
-local function open_input(norm, _, on_closed)
+local function open_input(norm, handle, on_closed)
   local state = shell(norm, on_closed)
+  state.handle = handle
+  -- The spec's chord keys work while the prompt is the command line: a cmdline mapping runs the
+  -- plugin's on_action once the key press is over (a prompt owned by another UI plugin has none).
+  local mapped = {}
+  local function unmap()
+    for _, lhs in ipairs(mapped) do
+      pcall(vim.keymap.del, "c", lhs)
+    end
+    mapped = {}
+  end
+  local function map_keys()
+    unmap()
+    for _, k in ipairs(norm.keys or {}) do
+      vim.keymap.set("c", k.key, function()
+        vim.schedule(function()
+          if not state.closed then
+            run_key(state, norm, k, state.handle)
+          end
+        end)
+      end, { silent = true })
+      mapped[#mapped + 1] = k.key
+    end
+  end
+  local finish_orig = state.finish
+  state.finish = function(reason)
+    unmap()
+    return finish_orig(reason)
+  end
   local prompt = (norm.prompt or norm.title or "Input") .. ": "
   local function ask(default)
     if state.closed then
       return
     end
     local function got(text)
+      unmap()
       if state.closed then
         return
       end
@@ -309,6 +379,7 @@ local function open_input(norm, _, on_closed)
       state.call("on_submit", text)
       state.finish "select"
     end
+    map_keys()
     if norm.secret then
       got(M.secret_input(prompt))
     else
@@ -348,9 +419,10 @@ function M.field_text(f)
   return tostring(f.value)
 end
 
-local function open_form(norm, _, on_closed)
+local function open_form(norm, handle, on_closed)
   local menu = require "popup.list_menu"
   local state = shell(norm, on_closed)
+  state.handle = handle
   local last
   local function items()
     local out = {}
@@ -420,6 +492,19 @@ local function open_form(norm, _, on_closed)
     state.call("on_submit", values)
     state.finish "select"
   end
+  local function form_keys(n, st, submit_fn)
+    local ks = { { key = "<C-s>", desc = "submit", fn = submit_fn } }
+    for _, k in ipairs(n.keys or {}) do
+      ks[#ks + 1] = {
+        key = k.key,
+        desc = k.desc,
+        fn = function()
+          run_key(st, n, k, st.handle)
+        end,
+      }
+    end
+    return ks
+  end
   show = function()
     if state.closed then
       return
@@ -430,7 +515,7 @@ local function open_form(norm, _, on_closed)
     state.menu = menu.open {
       title = norm.title or "Form",
       groups = { { title = "Settings", hide_count = true, items = items() } },
-      keys = { { key = "<C-s>", desc = "submit", fn = submit } },
+      keys = form_keys(norm, state, submit),
       border_legend = true,
       select_desc = "change",
       on_select = edit,

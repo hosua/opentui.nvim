@@ -683,7 +683,7 @@ local function quick(message, on_choice, opts, with_cancel)
   if with_cancel then
     choices[#choices + 1] = { key = "c", label = "cancel" }
   end
-  local spec = vim.tbl_extend("force", { title = "Confirm" }, opts, {
+  local spec = vim.tbl_extend("force", { title = "Confirm", fold_case = true }, opts, {
     lines = message,
     choices = choices,
     on_choice = on_choice,

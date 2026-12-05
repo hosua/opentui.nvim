@@ -382,7 +382,11 @@ describe("keys on a tabs window", function()
     return vim.tbl_extend("force", {
       id = "mk.tabs",
       tabs = {
-        { id = "a", title = "A", spec = { sections = { { id = "s", title = "S", rows = { { id = "r", label = "row" } } } } } },
+        {
+          id = "a",
+          title = "A",
+          spec = { sections = { { id = "s", title = "S", rows = { { id = "r", label = "row" } } } } },
+        },
         {
           id = "b",
           title = "B",
@@ -470,9 +474,12 @@ describe("keys on a tabs window", function()
     h:add_tab { id = "n", title = "New", spec = { rows = { { id = "x", label = "x" } } } }
     local added = h.norm.tabs[3]
     eq("n", added.id)
-    eq({ "tabs:refresh", "tabs:sync" }, vim.tbl_map(function(k)
-      return k.action
-    end, added.spec.keys))
+    eq(
+      { "tabs:refresh", "tabs:sync" },
+      vim.tbl_map(function(k)
+        return k.action
+      end, added.spec.keys)
+    )
     rec.done()
   end)
 

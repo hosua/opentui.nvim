@@ -269,3 +269,40 @@ describe("a confirm whose lines do not fit scrolls its body", () => {
     }
   });
 });
+
+describe("confirm fold_case (ui.confirm.yn and ync)", () => {
+  const yn: ConfirmSpec = {
+    kind: "confirm",
+    id: "yn",
+    fold_case: true,
+    choices: [
+      { key: "y", label: "yes" },
+      { key: "n", label: "no", default: true },
+      { key: "c", label: "cancel" },
+    ],
+  };
+  const answer = (s: ConfirmSpec, key: string) => reduce(initState(s), { type: "key", key }).effects;
+
+  test("a capital answers as its lowercase choice", () => {
+    expect(answer(yn, "Y")).toEqual([choice("y")]);
+    expect(answer(yn, "N")).toEqual([choice("n")]);
+    expect(answer(yn, "C")).toEqual([choice("c")]);
+  });
+  test("a capital that is a choice of its own keeps its meaning", () => {
+    const own: ConfirmSpec = {
+      ...yn,
+      choices: [
+        { key: "Y", label: "always" },
+        { key: "y", label: "yes" },
+      ],
+    };
+    expect(answer(own, "Y")).toEqual([choice("Y")]);
+    expect(answer(own, "y")).toEqual([choice("y")]);
+  });
+  test("without fold_case a capital does nothing", () => {
+    expect(answer({ ...yn, fold_case: false }, "Y")).toEqual([]);
+  });
+  test("a letter that is no choice stays ignored", () => {
+    expect(answer(yn, "X")).toEqual([]);
+  });
+});

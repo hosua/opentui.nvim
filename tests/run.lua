@@ -20,7 +20,7 @@ end
 require("deps").setup(root)
 
 local H = require "harness"
-_G.describe, _G.it, _G.eq, _G.ok, _G.tmpdir = H.describe, H.it, H.eq, H.ok, H.tmpdir
+_G.describe, _G.it, _G.eq, _G.ok, _G.tmpdir, _G.pending = H.describe, H.it, H.eq, H.ok, H.tmpdir, H.pending
 
 -- Assigning to a name before its `local` declaration silently creates a
 -- global and leaves the local untouched. Nothing else catches that, so
@@ -55,5 +55,10 @@ end
 for _, f in ipairs(H.failures) do
   io.stdout:write("FAIL  " .. f .. "\n")
 end
-io.stdout:write(("%d passed, %d failed (%d spec files)\n"):format(H.passed, H.failed, #specs))
+for _, p in ipairs(H.pending_list) do
+  io.stdout:write("PENDING  " .. p .. "\n")
+end
+io.stdout:write(
+  ("%d passed, %d failed, %d pending (%d spec files)\n"):format(H.passed, H.failed, #H.pending_list, #specs)
+)
 os.exit(H.failed == 0 and 0 or 1)

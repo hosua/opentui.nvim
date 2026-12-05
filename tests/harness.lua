@@ -23,6 +23,13 @@ function H.it(name, fn)
   end
 end
 
+--- A test that cannot pass yet, with the reason (a missing feature of a dependency). It is listed
+--- in the run's summary and never counted as passed.
+H.pending_list = {}
+function H.pending(name, reason)
+  table.insert(H.pending_list, ("%s: %s"):format(table.concat(H._stack, " > ") .. " > " .. name, reason))
+end
+
 function H.eq(expected, actual, msg)
   if not vim.deep_equal(expected, actual) then
     error(

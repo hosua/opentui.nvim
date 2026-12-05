@@ -22,6 +22,8 @@ local TOP = {
   on_select = true,
   on_action = true,
   on_close = true,
+  on_marks = true,
+  free_keys = true,
   width = true,
   height = true,
   renderer = true,
@@ -63,7 +65,7 @@ local ROW = {
   kind = true,
   level = true,
 }
-local KEY = { key = true, desc = true, action = true, priority = true, danger = true, confirm = true }
+local KEY = { key = true, desc = true, action = true, priority = true, danger = true, confirm = true, marks = true }
 
 --- Row colours: the meaning tokens plus the text tokens a row may use.
 M.ROW_HL =
@@ -99,6 +101,25 @@ local function optional_bool(v, path)
     fail(path, "expected boolean, got " .. typename(v))
   end
   return v
+end
+
+--- `search`: false/nil (none), true or "jump" (`/` jumps to matches, `n` `N` repeat), "filter" (`/` narrows
+--- the list as you type, with a query line and a match count). Returns the on/off flag and the mode.
+--- @return boolean, string|nil
+local function search_field(v, path)
+  if v == nil or v == false then
+    return false, nil
+  end
+  if v == true or v == "jump" then
+    return true, nil
+  end
+  if v == "filter" then
+    return true, "filter"
+  end
+  fail(
+    path,
+    ('expected true, false, "jump" or "filter", got %s'):format(type(v) == "string" and ("%q"):format(v) or typename(v))
+  )
 end
 
 local function reject_unknown(t, allowed, path)
@@ -204,6 +225,8 @@ local function normalize_key(k, path, o)
     priority = priority,
     danger = optional_bool(k.danger, path .. ".danger"),
     confirm = optional_bool(k.confirm, path .. ".confirm"),
+    -- `marks = false`: the key acts on the cursor row even when rows are marked, so its confirm names only that row
+    marks = optional_bool(k.marks, path .. ".marks"),
   }
 end
 
@@ -239,7 +262,7 @@ local function normalize_preview(v, path)
   if type(v) ~= "table" then
     fail(path, "expected a table, got " .. typename(v))
   end
-  reject_unknown(v, { position = true, size = true, on_preview = true }, path)
+  reject_unknown(v, { position = true, size = true, on_preview = true, body_first = true }, path)
   local position = v.position == nil and "right" or v.position
   if position ~= "right" and position ~= "bottom" then
     fail(path .. ".position", ('expected "right" or "bottom", got %s'):format(vim.inspect(v.position)))
@@ -250,7 +273,9 @@ local function normalize_preview(v, path)
   if type(v.on_preview) ~= "function" then
     fail(path .. ".on_preview", "expected function, got " .. typename(v.on_preview))
   end
-  return { position = position, size = v.size, on_preview = v.on_preview }
+  -- `body_first`: the pane gives way as soon as the body would lose width (no cap), so a wide table keeps its columns
+  local body_first = optional_bool(v.body_first, path .. ".body_first")
+  return { position = position, size = v.size, on_preview = v.on_preview, body_first = body_first }
 end
 
 --- The wire form of a normalised preview.
@@ -258,7 +283,30 @@ function M.wire_preview(p)
   if not p then
     return nil
   end
-  return { position = p.position, size = p.size, has_on_preview = true }
+  return { position = p.position, size = p.size, has_on_preview = true, body_first = p.body_first }
+end
+
+--- `free_keys = { "p", "g" }`: the core's own keys the plugin takes over (see keys.FREEABLE).
+--- @return string[]|nil
+local function normalize_free_keys(v, path)
+  if v == nil then
+    return nil
+  end
+  expect_list(v, path)
+  local seen, out = {}, {}
+  for i, k in ipairs(v) do
+    if not vim.tbl_contains(keys.FREEABLE, k) then
+      fail(
+        ("%s[%d]"):format(path, i),
+        ("expected one of %s, got %s"):format(table.concat(keys.FREEABLE, ", "), vim.inspect(k))
+      )
+    end
+    if not seen[k] then
+      seen[k] = true
+      out[#out + 1] = k
+    end
+  end
+  return #out > 0 and out or nil
 end
 
 --- One piece of a styled intro line: `{ "text", "key" }`, `{ "·", nil, true }` (a break point) or
@@ -368,14 +416,16 @@ function M.normalize(spec, opts)
     title = optional_string(spec.title, "title"),
     columns = spec.columns == nil and "auto" or spec.columns,
     multi = optional_bool(spec.multi, "multi") or false,
-    search = optional_bool(spec.search, "search") or false,
     modal = optional_bool(spec.modal, "modal"),
     renderer = spec.renderer == nil and "auto" or spec.renderer,
     on_select = callback(spec.on_select, "on_select"),
     on_action = callback(spec.on_action, "on_action"),
     on_close = callback(spec.on_close, "on_close"),
+    on_marks = callback(spec.on_marks, "on_marks"),
   }
   norm.kind = "list"
+  norm.search, norm.search_mode = search_field(spec.search, "search")
+  norm.free_keys = normalize_free_keys(spec.free_keys, "free_keys")
   norm.esc = normalize_esc(spec.esc, "esc")
   norm.select_desc = spec.select_desc ~= nil and expect_string(spec.select_desc, "select_desc") or nil
   norm.intro_title = optional_string(spec.intro_title, "intro_title")
@@ -465,6 +515,7 @@ function M.normalize(spec, opts)
       title = expect_string(s.title, path .. ".title", { empty = true }),
       subtitle = optional_string(s.subtitle, path .. ".subtitle"),
       collapsed = optional_bool(s.collapsed, path .. ".collapsed"),
+      hide_count = optional_bool(s.hide_count, path .. ".hide_count"),
       rows = rows,
       groups = groups,
     }
@@ -479,6 +530,7 @@ function M.normalize(spec, opts)
         multi = norm.multi,
         preview = norm.preview ~= nil,
         tabbed = opts.tabbed,
+        free = norm.free_keys,
       })
     end
   end
@@ -547,8 +599,14 @@ end
 function M.wire(norm)
   local sections = {}
   for i, s in ipairs(norm.sections) do
-    sections[i] =
-      { id = s.id, title = s.title, subtitle = s.subtitle, collapsed = s.collapsed, rows = M.wire_rows(s.rows) }
+    sections[i] = {
+      id = s.id,
+      title = s.title,
+      subtitle = s.subtitle,
+      collapsed = s.collapsed,
+      hide_count = s.hide_count,
+      rows = M.wire_rows(s.rows),
+    }
     if s.groups then
       sections[i].groups = M.wire_groups(s.groups)
     end
@@ -571,6 +629,8 @@ function M.wire(norm)
     columns = norm.columns,
     multi = norm.multi,
     search = norm.search,
+    search_mode = norm.search_mode,
+    free_keys = norm.free_keys,
     sections = sections,
     keys = ks,
     start = norm.start,
@@ -765,6 +825,8 @@ end
 
 --- The validation helpers, for the specs of the other window kinds (opentui.dialog).
 M.util = {
+  normalize_intro_line = normalize_intro_line,
+  normalize_free_keys = normalize_free_keys,
   normalize_key = normalize_key,
   normalize_esc = normalize_esc,
   normalize_preview = normalize_preview,

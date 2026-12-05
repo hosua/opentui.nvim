@@ -131,6 +131,31 @@ How it works:
 
 The example that ships with the plugin is `ts/examples/hello-app/app.tsx` (open it with `:OpenTUI demo app`); its Lua side is `lua/opentui/demo.lua`.
 
+### A page viewer, a tree and a list inside an app
+
+`MdView`, `Tree` and `SectionList` come from `opentui-nvim` and draw inside an `AppWindow`:
+
+```tsx
+import { AppWindow, MdView, useApp, type PriorityItem } from "opentui-nvim";
+
+function Viewer({ pages }: { pages: Record<string, string> }) {
+  const app = useApp();
+  const [at, setAt] = useState("index.md");
+  const [legend, setLegend] = useState<PriorityItem[]>([]);
+  return (
+    <AppWindow legend={legend}>
+      {(inner) => (
+        <MdView content={pages[at] ?? "# Not found"} title={at} legend={false} truecolor header={false}
+          size={inner} onQuit={() => app.close("quit")} onLegend={setLegend}
+          onLink={(link) => setAt(link.href)} />   // Tab picks a link, ⏎ follows it
+      )}
+    </AppWindow>
+  );
+}
+```
+
+Add `history={{ canBack, canForward, onBack, onForward }}` for `H`/`L`, and `keys={[…]}` for your own keys: both end up in the legend by themselves. A complete page viewer with history is `tests/live/fixtures/mdview_app.tsx`. Inside an app `MdView` uses the theme's colours.
+
 ## 4. Test it
 
 - Pure logic and reducers: `bun test`. A screen: `testRender` from `@opentui/react/test-utils` with a scripted `Rpc` (see `ts/test/ui_app.test.tsx`).

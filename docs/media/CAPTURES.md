@@ -77,3 +77,14 @@ Wave B (tabs, table, tree, preview, busy line). Tapes in `docs/tapes/{table,tree
 - `docs/media/app-log.png`: `:OpenTUI log` after `l` and `q`: a float titled `opentui log` with two lines, a `warn` for the refused handler and an `info` `hello app: 1 retitles`, each prefixed with a timestamp and `opentui.demo.app:`; legend `q/Esc close`. Keys: `c`, `x`, `t`, `r`, `l`, `q`, `:OpenTUI log`. README section: `ui.app` (the log).
 - `docs/media/app.gif`: the whole sequence above on catppuccin, ending with the log float and `q`.
 - `docs/media/app-light.png`, `app-light-call.png`, `app-light-error.png`, `app-light-resized.png`, `app-light-log.png`, `app-light.gif`: the same frames on one_light (white background, dark text, blue title and keys, red error line). README section: Themes. (`app-light-log.png` was cut from the end of the gif: vhs's Screenshot caught the screen before the float drew.)
+
+## Wave E
+
+- `wave-e-page.png` (Apps): Tab then Enter followed North. The page reads `Destination north.md`; its footer has `H back`, the app's `i index`, and no `L forward`.
+- `wave-e-app-tree.png` (Apps): `l` unfolded `Copper root`, revealing the indented `Copper leaf`.
+- `wave-e-app-list.png` (Apps): the embedded SectionList opens on `Copper section (1)`, with the leaf below the header.
+- `wave-e-filter.png` (Lists): after `/green`, only `Mint green` and `Teal green` remain. The prompt shows `2 of 3` and Enter to keep; the inventory header itself has no count.
+- `wave-e-confirm.png` (Danger keys): after clearing the filter, Space, `j`, Space, `D` opens `Remove`. It names both marked pigments and defaults to `n keep`.
+- `wave-e-markdown.png` (Tables and previews): the intro precedes the Name and Finish columns. Copper is expanded; its pane displays a heading and the text `Mineral pigment`.
+- `wave-e-styled.png` (Tables and previews): `j` then `S` reverses the families, keeping Verdigris under Copper. Its preview reads `Patina on copper` in two styles.
+- `wave-e-added-tab.png` (Tabs): the initially single-tab atlas now shows `1 Catalog  2 Detail` and `New sample` in the selected Detail tab.

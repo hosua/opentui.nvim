@@ -24,6 +24,10 @@ export interface ConfirmState {
   spec: ConfirmSpec;
   /** Index of the selected choice. */
   cursor: number;
+  /** Rows of the window (the lines share them with the choices); absent: assume it is tall enough. */
+  page?: number;
+  /** The first line shown when the lines do not fit. */
+  scroll: number;
 }
 export type ConfirmAction =
   | { type: "key"; key: string }
@@ -31,9 +35,19 @@ export type ConfirmAction =
   | { type: "page"; rows: number }
   | { type: "patch"; ops: PatchOp[] };
 
-export function initState(spec: ConfirmSpec): ConfirmState {
+/** Rows the lines have: the window less one row per choice (at least one). */
+export const roomOf = (spec: ConfirmSpec, page: number | undefined): number =>
+  page === undefined ? Number.POSITIVE_INFINITY : Math.max(1, page - spec.choices.length);
+
+/** Do the lines not fit? Then `j`/`k` scroll them (the choices keep their own keys) and nothing is cut off. */
+export const overflows = (spec: ConfirmSpec, page: number | undefined): boolean => (spec.lines?.length ?? 0) > roomOf(spec, page);
+
+const maxScroll = (spec: ConfirmSpec, page: number | undefined): number =>
+  overflows(spec, page) ? (spec.lines?.length ?? 0) - roomOf(spec, page) : 0;
+
+export function initState(spec: ConfirmSpec, page?: number): ConfirmState {
   const d = spec.choices.findIndex((c) => c.default);
-  return { spec, cursor: Math.max(d, 0) };
+  return { spec, cursor: Math.max(d, 0), page, scroll: 0 };
 }
 
 /** Whether a choice is drawn in the danger colour. */
@@ -53,9 +67,10 @@ const labelOf = (c: ChoiceSpec) => {
 };
 
 /** The legend of the dialog: one entry per choice, then the moves, ⏎ and the cancel key last. */
-export function legendOf(spec: ConfirmSpec): PriorityItem[] {
+export function legendOf(spec: ConfirmSpec, page?: number): PriorityItem[] {
   const out: PriorityItem[] = spec.choices.map((c) => ({ key: labelOf(c), desc: c.label, priority: 1 }));
-  if (spec.choices.length > 1) out.push({ key: "j/k", desc: "move", priority: 3 });
+  if (overflows(spec, page)) out.push({ key: "j/k", desc: "scroll", priority: 3 });
+  else if (spec.choices.length > 1) out.push({ key: "j/k", desc: "move", priority: 3 });
   out.push({ key: "enter", desc: "select", priority: 2 });
   const qTaken = spec.choices.some((c) => keyOf(c) === "q");
   out.push({ key: qTaken ? "esc" : "esc/q", desc: "cancel", priority: 0 });
@@ -69,8 +84,13 @@ const answer = (c: ChoiceSpec): { effects: DialogEffect[] } => ({
 export function reduce(st: ConfirmState, a: ConfirmAction): { state: ConfirmState; effects: DialogEffect[] } {
   const n = st.spec.choices.length;
   const move = (d: number) => ({ state: { ...st, cursor: Math.max(0, Math.min(n - 1, st.cursor + d)) }, effects: [] as DialogEffect[] });
+  const scrolled = (d: number) => ({
+    state: { ...st, scroll: Math.max(0, Math.min(maxScroll(st.spec, st.page), st.scroll + d)) },
+    effects: [] as DialogEffect[],
+  });
   switch (a.type) {
     case "page":
+      return { state: { ...st, page: a.rows, scroll: Math.min(st.scroll, maxScroll(st.spec, a.rows)) }, effects: [] };
     case "patch":
       return { state: st, effects: [] };
     case "click": {
@@ -93,10 +113,10 @@ export function reduce(st: ConfirmState, a: ConfirmAction): { state: ConfirmStat
         // Only what the legend lists: j/k, with the arrows as their aliases.
         case "j":
         case "down":
-          return move(1);
+          return overflows(st.spec, st.page) ? scrolled(1) : move(1);
         case "k":
         case "up":
-          return move(-1);
+          return overflows(st.spec, st.page) ? scrolled(-1) : move(-1);
         default:
           return { state: st, effects: [] };
       }

@@ -32,6 +32,7 @@ M.table = {
   columns = true, -- list: one or two columns
   multi = true, -- list: marks with ␣
   search = true, -- `/`, `n`, `N`
+  search_filter = true, -- search = "filter": `/` narrows the list as you type, with a query line and a match count
   start = true, -- list: the row the cursor begins on
   esc = true, -- esc = "close"
   groups = true, -- section.groups: titled runs of rows inside a section (stops, folds, one block)
@@ -64,6 +65,7 @@ M.table = {
   key_priority = true,
   key_danger = true, -- the key asks first
   key_confirm = true, -- confirm = false skips it
+  key_marks = true, -- a danger key's confirm names every marked row (marks = false: only the cursor row)
   key_when = false, -- when = "<row kind>": not built
 
   -- dialogs
@@ -89,11 +91,31 @@ M.table = {
   app_resize = true, -- the app may ask for a size
   app_danger_title = true, -- h:set_title(text, { danger = true }), and an app's setTitle(text, { danger })
   app_log = true, -- the app's log lines and :OpenTUI log
+  app_mdview = true, -- "opentui-nvim": MdView (onLink, keys, history, onLegend), syntaxStyle, extractLinks
+  app_tree = true, -- "opentui-nvim": Tree, the tree window body as an app component
+  app_section_list = true, -- "opentui-nvim": SectionList and Widget as app components
+
+  -- tables
+  table_cell_hl = true, -- row.cell_hl = { [column id] = meaning }: one cell in its own colour
+  table_tree = true, -- row.children / row.expanded: rows that fold, siblings sorted inside their parent
+  table_reverse = true, -- `S` reverses the sort (or the plugin's own order)
+  table_intro = true, -- ui.table { intro = { lines } } above the header; patchable
+  empty_patch = true, -- h:update { empty = "text" } on a table or tree (false: the default text)
+  marks_read = true, -- h:marks(): the marked ids now
+  on_marks = true, -- on_marks(marked, ctx) when the user marks or unmarks a row
 
   -- the handle
   busy = true, -- h:busy / h:idle
   select = true, -- h:select(id)
   select_tab = true,
+  tabs_dynamic = true, -- h:add_tab(tab), h:remove_tab(id) on an open tabs window
+  focus_reenter = true, -- h:focus() puts the cursor back into the terminal window even right after a notice
+  keys_alt = true, -- keys written <A-x> (or <M-x>)
+  free_keys = true, -- a spec's free_keys = { "p", "g" } hands those keys to the plugin
+  preview_body_first = true, -- preview = { body_first = true }: the pane gives way before the body loses width
+  preview_markdown = true, -- on_preview's cb takes { markdown = text }
+  preview_styled = true, -- on_preview's cb takes { styled = { { { "text", "warn" }, … }, … } }
+  hide_count = true, -- section.hide_count: the header has no (N)
 }
 
 --- Does the installed popup.nvim's `float.toast` take `close_on_activity`? (popup.nvim b28266f.)

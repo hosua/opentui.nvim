@@ -45,6 +45,9 @@ local PROBES = {
   search = function()
     spec.normalize(with(LIST, "search", true))
   end,
+  search_filter = function()
+    spec.normalize(with(LIST, "search", "filter"))
+  end,
   start = function()
     spec.normalize(with(LIST, "start", "r"))
   end,
@@ -81,6 +84,39 @@ local PROBES = {
   select_desc = function()
     spec.normalize(with(LIST, "select_desc", "load"))
   end,
+  hide_count = function()
+    spec.normalize(with(LIST, "sections", { { id = "s", title = "S", hide_count = true, rows = { ROW } } }))
+  end,
+  free_keys = function()
+    spec.normalize(with(LIST, "free_keys", { "g" }))
+  end,
+  keys_alt = function()
+    spec.normalize(with(LIST, "keys", { { key = "<A-x>", desc = "x", action = "x" } }))
+  end,
+  preview_body_first = function()
+    spec.normalize(with(LIST, "preview", { position = "right", on_preview = function() end, body_first = true }))
+  end,
+  table_cell_hl = function()
+    pane.normalize("table", with(TABLE, "rows", { { id = "r", cells = { c = "x" }, cell_hl = { c = "warn" } } }))
+  end,
+  table_tree = function()
+    pane.normalize(
+      "table",
+      with(
+        TABLE,
+        "rows",
+        { { id = "r", cells = { c = "x" }, expanded = true, children = { { id = "k", cells = {} } } } }
+      )
+    )
+  end,
+  table_intro = function()
+    pane.normalize("table", with(TABLE, "intro", { "lines" }))
+  end,
+  on_marks = function()
+    spec.normalize(with(LIST, "on_marks", function() end))
+    pane.normalize("table", with(TABLE, "on_marks", function() end))
+    pane.normalize("tree", with(TREE, "on_marks", function() end))
+  end,
   table_fill = function()
     pane.normalize("table", with(TABLE, "columns", { { id = "c", title = "C", fill = true } }))
   end,
@@ -113,6 +149,9 @@ local PROBES = {
   end,
   key_when = function()
     spec.normalize(with(LIST, "keys", { { key = "t", desc = "t", action = "t", when = "target" } }))
+  end,
+  key_marks = function()
+    spec.normalize(with(LIST, "keys", { { key = "D", desc = "d", action = "d", danger = true, marks = false } }))
   end,
   confirm_danger = function()
     dialog.normalize("confirm", { id = "c", danger = true, choices = { { key = "y", label = "yes" } } })
@@ -221,6 +260,16 @@ describe("ui.features", function()
       app_resize = true,
       app_danger_title = true,
       app_log = true,
+      tabs_dynamic = true, -- tests/spec/wave_e_spec.lua
+      focus_reenter = true, -- tests/spec/wave_e_spec.lua
+      preview_markdown = true, -- tests/spec/wave_e_spec.lua (pane.content)
+      preview_styled = true,
+      table_reverse = true, -- ts/test/ui_table_tree.test.ts
+      empty_patch = true, -- ts/test/ui_table_tree.test.ts and the patch ops in tests/spec/pane_spec.lua
+      marks_read = true, -- the handle methods below
+      app_mdview = true, -- "the app library exports" below
+      app_tree = true,
+      app_section_list = true,
       busy = true,
       select = true,
       select_tab = true,
@@ -234,7 +283,14 @@ describe("ui.features", function()
     local handle = getmetatable(setmetatable({}, nil))
     local rec = require("fake_host").rig()
     local h = ui.list(LIST)
-    for flag, method in pairs { busy = "busy", select = "select", select_tab = "select_tab", app_emit = "emit" } do
+    for flag, method in pairs {
+      busy = "busy",
+      select = "select",
+      select_tab = "select_tab",
+      app_emit = "emit",
+      marks_read = "marks",
+      tabs_dynamic = "add_tab",
+    } do
       eq(true, ui.features[flag], flag)
       ok(type(h[method]) == "function", "handle:" .. method)
     end
@@ -243,6 +299,23 @@ describe("ui.features", function()
     ok(require("opentui.log").show, "the log viewer behind app_log")
     ok(require("opentui.commands").subcommands.log, ":OpenTUI log")
     rec.done()
+  end)
+
+  it("the app library exports what app_mdview, app_tree and app_section_list say", function()
+    local root = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h:h")
+    local lib = table.concat(vim.fn.readfile(root .. "/ts/src/lib/index.ts"), "\n")
+    local ui_tsx = table.concat(vim.fn.readfile(root .. "/ts/src/lib/ui.tsx"), "\n")
+    local mdview = table.concat(vim.fn.readfile(root .. "/ts/src/lib/mdview.tsx"), "\n")
+    for flag, ok_ in pairs {
+      app_mdview = lib:find('"./mdview.tsx"', 1, true)
+        and mdview:find("export function MdView", 1, true)
+        and mdview:find("export function syntaxStyle", 1, true),
+      app_tree = lib:find('"./tree.tsx"', 1, true),
+      app_section_list = ui_tsx:find("SectionList", 1, true) and lib:find('"./ui/Widget.tsx"', 1, true),
+    } do
+      eq(true, ui.features[flag], flag)
+      ok(ok_, flag .. " is true but the library does not export it")
+    end
   end)
 
   it("toast_close_on_activity follows the installed popup.nvim", function()

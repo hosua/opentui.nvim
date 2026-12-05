@@ -1,7 +1,7 @@
 // The one key table of a SectionList: it binds the keys (model.ts looks them up here) and it
 // is the legend (the window publishes exactly these entries). Nothing is bound that is not
 // listed, and nothing is listed that is not bound: test/section_list.test.ts checks both.
-import { fromNvimKey } from "../../keys.ts";
+import { fromNvimKey, keyLabel } from "../../keys.ts";
 import type { PriorityItem } from "../../legend.ts";
 
 export interface KeySpec {
@@ -37,6 +37,9 @@ export const RESERVED = [
   "<Up>",
 ];
 
+/** Did the spec hand the core's own key `k` (`p`, `g`) to the plugin? */
+export const freed = (spec: { free_keys?: readonly string[] }, k: string): boolean => spec.free_keys?.includes(k) === true;
+
 export interface Bind {
   /** Legend key text before icons: `j/k`, `enter`, `tab/za`. */
   label: string;
@@ -62,17 +65,16 @@ export const quitBind = (withEsc: boolean): Bind =>
     ? { label: "q/Esc", desc: "close", priority: 0, keys: { q: "nav", escape: "esc-close" } }
     : { label: "q", desc: "close", priority: 0, keys: { q: "nav" } };
 
-const labelOf = (nvimKey: string): string => {
-  const name = fromNvimKey(nvimKey) ?? nvimKey;
-  if (name.startsWith("C-")) return `<${name}>`;
-  return name === "return" ? "enter" : name === "escape" ? "esc" : name;
-};
+const labelOf = keyLabel;
 
 /** What the keys do right now. `hasQuery` adds the keys that only matter after a search. */
 export function bindings(
   spec: {
     multi?: boolean;
     search?: boolean;
+    /** `filter`: `/` narrows the list; there is no n/N and the words say filter. */
+    search_mode?: "filter";
+    free_keys?: string[];
     esc?: "close";
     keys?: KeySpec[];
     /** What ⏎ on a row does, in the legend (`load`); default `select`. */
@@ -104,15 +106,20 @@ export function bindings(
     binds.push({ label: "enter", desc: spec.select_desc ?? "select", priority: 1, keys: { return: "nav" } });
   else binds.push({ label: "", desc: "", priority: 0, keys: { return: "nav" }, hidden: true });
   if (spec.multi) binds.push({ label: "space", desc: "mark", priority: 1, keys: { space: "mark" } });
-  if (spec.search) binds.push({ label: "/", desc: "search", priority: 2, keys: { "/": "nav" } });
+  const filter = spec.search === true && spec.search_mode === "filter";
+  if (spec.search) binds.push({ label: "/", desc: filter ? "filter" : "search", priority: 2, keys: { "/": "nav" } });
   if (spec.search && hasQuery) {
-    binds.push({ label: "n/N", desc: "next match", priority: 2, keys: { n: "nav", N: "nav" } });
-    binds.push({ label: "esc", desc: "clear search", priority: 2, keys: { escape: "clear" } });
+    if (!filter) binds.push({ label: "n/N", desc: "next match", priority: 2, keys: { n: "nav", N: "nav" } });
+    binds.push({ label: "esc", desc: filter ? "clear filter" : "clear search", priority: 2, keys: { escape: "clear" } });
   }
   binds.push({ label: "l/h", desc: "open/close", priority: 4, keys: { l: "open", h: "close" } });
   binds.push({ label: "tab/za", desc: "fold", priority: 4, keys: { tab: "fold", za: "fold" } });
   binds.push({ label: "zR/zM", desc: "all", priority: 5, keys: { zR: "open-all", zM: "close-all" } });
-  binds.push({ label: "gg/G", desc: "ends", priority: 5, keys: { g: "nav", G: "nav" } });
+  binds.push(
+    freed(spec, "g")
+      ? { label: "G", desc: "last", priority: 5, keys: { G: "nav" } }
+      : { label: "gg/G", desc: "ends", priority: 5, keys: { g: "nav", G: "nav" } },
+  );
   for (const k of spec.keys ?? []) {
     const name = fromNvimKey(k.key);
     if (name)
@@ -140,3 +147,17 @@ export const SEARCH_LEGEND: PriorityItem[] = [
   { key: "enter", desc: "search", priority: 1 },
   { key: "esc", desc: "cancel", priority: 0 },
 ];
+
+/** The legend while the `/` prompt of a filter list is open: the list follows what is typed. */
+export const FILTER_LEGEND: PriorityItem[] = [
+  { key: "type", desc: "filter", priority: 2 },
+  { key: "up/down", desc: "move", priority: 2 },
+  { key: "enter", desc: "keep", priority: 1 },
+  { key: "esc", desc: "cancel", priority: 0 },
+];
+
+/** The legend of a list now: the prompt's, or the key table's. */
+export function listLegend(spec: Parameters<typeof bindings>[0], nav: { searching: boolean; query: string }): PriorityItem[] {
+  if (nav.searching) return spec.search === true && spec.search_mode === "filter" ? FILTER_LEGEND : SEARCH_LEGEND;
+  return legendOf(bindings(spec, nav.query !== ""));
+}

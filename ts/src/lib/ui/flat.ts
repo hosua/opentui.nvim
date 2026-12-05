@@ -3,12 +3,13 @@
 // cursor-keeps-its-id rule after a patch. Pure.
 
 import { score } from "../fuzzy.ts";
-import { fromNvimKey } from "../keys.ts";
+import { fromNvimKey, keyLabel } from "../keys.ts";
 import { type Nav, type NavAction, navKey } from "../nav.ts";
-import { type Bind, type Bindings, type KeySpec, quitBind } from "./section_list/keytable.ts";
+import { type Bind, type Bindings, freed, type KeySpec, quitBind } from "./section_list/keytable.ts";
 import type { Effect, EventOut } from "./section_list/model.ts";
 
 export interface FlatKeys {
+  free_keys?: string[];
   multi?: boolean;
   search?: boolean;
   esc?: "close";
@@ -19,14 +20,13 @@ export interface FlatKeys {
   has_on_select?: boolean;
 }
 
+/** Is `k` one of the keys navKey handles for a flat list? (`g` is not, once the spec freed it.) */
+export const isNavKey = (spec: FlatKeys, k: string): boolean => NAV_KEYS.has(k) && !(k === "g" && freed(spec, "g"));
+
 /** Keys navKey handles for a flat list. */
 export const NAV_KEYS = new Set(["j", "k", "g", "G", "/", "n", "N", "return", "q", "C-d", "C-u"]);
 
-const labelOf = (nvimKey: string): string => {
-  const name = fromNvimKey(nvimKey) ?? nvimKey;
-  if (name.startsWith("C-")) return `<${name}>`;
-  return name === "return" ? "enter" : name === "escape" ? "esc" : name;
-};
+const labelOf = keyLabel;
 
 /**
  * The key table of a flat window: standard navigation, then `middle` (the kind's own keys: sort,
@@ -45,7 +45,11 @@ export function flatBinds(spec: FlatKeys, hasQuery: boolean, middle: Bind[] = []
     binds.push({ label: "esc", desc: "clear search", priority: 2, keys: { escape: "clear" } });
   }
   binds.push(...middle);
-  binds.push({ label: "gg/G", desc: "ends", priority: 5, keys: { g: "nav", G: "nav" } });
+  binds.push(
+    freed(spec, "g")
+      ? { label: "G", desc: "last", priority: 5, keys: { G: "nav" } }
+      : { label: "gg/G", desc: "ends", priority: 5, keys: { g: "nav", G: "nav" } },
+  );
   binds.push({ label: "<C-d>/<C-u>", desc: "half page", priority: 5, keys: { "C-d": "nav", "C-u": "nav" } });
   for (const k of spec.keys ?? []) {
     const name = fromNvimKey(k.key);

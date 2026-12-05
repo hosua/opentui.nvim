@@ -6,7 +6,7 @@ import { keyName } from "../../keys.ts";
 import type { PriorityItem } from "../../legend.ts";
 import { useTheme } from "../../theme.ts";
 import { Line } from "../../ui.tsx";
-import { bindings, legendOf, SEARCH_LEGEND } from "./keytable.ts";
+import { listLegend } from "./keytable.ts";
 import { type Action, type Effect, initState, type ListSpec, type ListState, reduce } from "./model.ts";
 import { render } from "./view.ts";
 
@@ -58,10 +58,8 @@ export function SectionList({ spec, size, onEffect, onLegend, apiRef, active = t
     };
   }, [apiRef]);
 
-  const legend = useMemo(
-    () => (state.nav.searching ? SEARCH_LEGEND : legendOf(bindings(state.spec, state.nav.query !== ""))),
-    [state.nav.searching, state.nav.query, state.spec],
-  );
+  const { searching, query } = state.nav;
+  const legend = useMemo(() => listLegend(state.spec, { searching, query }), [searching, query, state.spec]);
   const legendKey = JSON.stringify(legend);
   // biome-ignore lint/correctness/useExhaustiveDependencies: legendKey is the content of legend
   useEffect(() => {

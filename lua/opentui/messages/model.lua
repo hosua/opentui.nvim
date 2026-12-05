@@ -135,7 +135,19 @@ function H.msg_show(st, kind, content, replace_last, _, append, id)
     return
   end
   if kind == "confirm" then
-    st.prompt_q = { raw = flat(content), content = content }
+    -- Neovim titles some dialogs with an error of the same tick (the swap-file prompt sends `E325:
+    -- ATTENTION` first): it is part of the question, not an error of its own.
+    local head, keep = {}, {}
+    for _, m in ipairs(st.msgs) do
+      if m.tick == st.tick and m.level == "danger" then
+        head[#head + 1] = m.raw
+      else
+        keep[#keep + 1] = m
+      end
+    end
+    st.msgs = keep
+    head[#head + 1] = flat(content)
+    st.prompt_q = { raw = table.concat(head, "\n"), content = content }
     return
   end
   local raw = flat(content)
@@ -725,13 +737,18 @@ function M.layers(st)
     if #out_lines > max_h then
       out_lines = vim.list_slice(out_lines, #out_lines - max_h + 1)
     end
-    local outer_h = #out_lines + 2
     -- the cursor sits on the last line, wrapped lines or not
+    local outer_h = #out_lines + 2
     local crow = #out_lines - 1
     local ccol = cursor_col or 0
     if cmd and #wrapped > #rows then
       -- the prompt line wrapped: put the cursor at the end of the text
       ccol = #out_lines[#out_lines]
+    end
+    -- the cursor cell must exist: a wrap at a space leaves the last line without its trailing blank
+    local cur = cmd and { row = crow, col = math.min(ccol, #out_lines[#out_lines]), len = #(cur_ch or " ") } or nil
+    if cur and cur.col + cur.len > #out_lines[#out_lines] then
+      out_lines[#out_lines] = out_lines[#out_lines] .. string.rep(" ", cur.col + cur.len - #out_lines[#out_lines])
     end
     layers.prompt = {
       lines = out_lines,
@@ -742,7 +759,7 @@ function M.layers(st)
       border = true,
       focusable = false,
       zindex = 260,
-      cursor = cmd and { row = crow, col = math.min(ccol, #out_lines[#out_lines]), len = #(cur_ch or " ") } or nil,
+      cursor = cur,
       rect = {
         row = math.max(0, edge - outer_h),
         col = math.max(0, math.floor((env.columns - width - 2) / 2)),

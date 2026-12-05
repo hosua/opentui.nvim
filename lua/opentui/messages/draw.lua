@@ -90,10 +90,9 @@ local function open(name, layer)
   local float = require "popup.float"
   local border = layer.border and require("popup.borders").default(nil, { none_is_rounded = true }) or "none"
   M.writes = M.writes + 1
+  -- no `lines` here: a paint that fails must not leave a window nobody knows about
   local f = float.open {
     rect = layer.rect,
-    lines = layer.lines,
-    spans = spans_of(layer),
     title = layer.border and layer.title and (" " .. layer.title .. " ") or nil,
     footer = footer_of(layer),
     footer_pos = "center",
@@ -107,6 +106,8 @@ local function open(name, layer)
     ns = NS,
     wo = { winfixbuf = true, wrap = false },
   }
+  M.wins[name] = { f = f, sig = "" }
+  float.paint(f, { lines = layer.lines, spans = spans_of(layer) }, { ns = NS, safe = true })
   return f
 end
 
@@ -128,7 +129,7 @@ function M.sync(layers)
     if w and float.is_open(w.f) then
       if w.sig ~= sig then
         M.writes = M.writes + 1
-        float.paint(w.f, { lines = layer.lines, spans = spans_of(layer) }, { ns = NS })
+        float.paint(w.f, { lines = layer.lines, spans = spans_of(layer) }, { ns = NS, safe = true })
         local cfg = vim.api.nvim_win_get_config(w.f.win)
         local same_geo = cfg.row == layer.rect.row
           and cfg.col == layer.rect.col
@@ -143,7 +144,8 @@ function M.sync(layers)
         w.sig = sig
       end
     else
-      M.wins[name] = { f = open(name, layer), sig = sig }
+      open(name, layer)
+      M.wins[name].sig = sig
     end
   end
   return M.writes ~= before
@@ -155,6 +157,15 @@ function M.close_all()
     close(name)
   end
   M.close_pager()
+  -- backstop: every window of ours is found by its filetype, tracked or not
+  for _, w in ipairs(vim.api.nvim_list_wins()) do
+    local ok, ft = pcall(function()
+      return vim.bo[vim.api.nvim_win_get_buf(w)].filetype
+    end)
+    if ok and (ft == "opentui_messages" or ft == "opentui_messages_pager") then
+      pcall(vim.api.nvim_win_close, w, true)
+    end
+  end
 end
 
 -- ── the pager: long output that does not fit the modal ────────────────────────

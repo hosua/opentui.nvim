@@ -172,6 +172,33 @@ done
 smoke_stop
 fi
 
+echo "== meaning_colors off in the popup fallback's table, tree, tabs, preview and form (and list)"
+start
+tok=$(lua '(function() local t = require("opentui.theme").resolve().tokens return table.concat({ t.danger, t.warn, t.ok }, " ") end)()')
+rgbs=""
+for h in $tok; do rgbs="$rgbs $(printf '%d,%d,%d' "0x${h:1:2}" "0x${h:3:2}" "0x${h:5:2}")"; done
+echo "  danger/warn/ok text colours:$rgbs"
+meaning_cells() { # meaning_cells <kind>: how many text cells use a danger, warn or ok colour
+  smoke_keys ":OpenTUI demo $1 popup" Enter; sleep 2.5
+  local out n=0 c
+  out=$(colours | python3 -I tests/smoke/fgs.py)
+  for c in $rgbs; do n=$((n + $(echo "$out" | awk -v c="$c" '$1 == c { s += $2 } END { print s + 0 }'))); done
+  smoke_keys Escape; sleep .5; smoke_keys Escape; sleep .5
+  echo "$n"
+}
+declare -A on_n
+for k in list table tree tabs preview form; do on_n[$k]=$(meaning_cells $k); done
+echo "  coloured cells with meaning_colors on: $(for k in list table tree tabs preview form; do printf '%s=%s ' $k "${on_n[$k]}"; done)"
+for k in list table tabs preview; do
+  [ "${on_n[$k]}" -gt 0 ] || fail "popup $k: the demo draws no meaning colour with meaning_colors on, so the check proves nothing"
+done
+rule meaning_colors false
+for k in list table tree tabs preview form; do
+  n=$(meaning_cells $k)
+  [ "$n" = "0" ] || fail "popup $k with meaning_colors off still draws $n cells in a danger, warn or ok colour"
+done
+smoke_stop
+
 echo "== contrast_guard on the theme tokens (muted dim text on a pale page)"
 start
 on=$(lua 'tostring(require("opentui.settings").min_contrast())')

@@ -122,6 +122,129 @@ describe("confirm fallback legend", function()
   end)
 end)
 
+describe("confirm fallback, legend on top", function()
+  local function open_wide()
+    return confirm {
+      id = "fl.top",
+      title = "Quit the editor?",
+      choices = { { key = "y", label = "yes" }, { key = "n", label = "keep", default = true } },
+      keys = { { key = "Z", desc = "zap", action = "zap" } },
+    }
+  end
+
+  for _, columns in ipairs { 100, 140, 200 } do
+    it(("every entry is in the top border at %d columns"):format(columns), function()
+      local saved = vim.o.columns
+      vim.o.columns = columns
+      config.resolve { legend = { position = "top" } }
+      local h = open_wide()
+      local win = h.fallback.win()
+      local t = title_text(win)
+      for _, want in ipairs { "Quit the editor?", "j/k move", "y yes", "n keep", "Z zap", "q/Esc cancel" } do
+        ok(t:find(want, 1, true), ("%q is in %q"):format(want, t))
+      end
+      local cfg = vim.api.nvim_win_get_config(win)
+      ok(cfg.col >= 0 and cfg.col + cfg.width + 2 <= columns, "the float stays on the screen")
+      h:close()
+      config.resolve()
+      vim.o.columns = saved
+    end)
+  end
+
+  it("on a screen too narrow for all of it, entries drop but the cancel key stays", function()
+    local saved = vim.o.columns
+    vim.o.columns = 50
+    config.resolve { legend = { position = "top" } }
+    local h = open_wide()
+    local t = title_text(h.fallback.win())
+    ok(t:find("q/Esc cancel", 1, true), t)
+    ok(t:find("Quit the editor?", 1, true), t)
+    h:close()
+    config.resolve()
+    vim.o.columns = saved
+  end)
+end)
+
+describe("tabs fallback: the window's own keys", function()
+  local function press(win, keys)
+    vim.api.nvim_set_current_win(win)
+    vim.api.nvim_feedkeys(vim.keycode(keys), "x", false)
+  end
+  local function tabs(extra)
+    return vim.tbl_extend("force", {
+      id = "fl.tabs",
+      renderer = "popup",
+      tabs = {
+        {
+          id = "a",
+          title = "A",
+          spec = { sections = { { id = "s", title = "S", rows = { { id = "r", label = "row" } } } } },
+        },
+        { id = "b", title = "B", spec = { rows = { { id = "r", label = "row" } } } },
+      },
+      keys = { { key = "Z", desc = "zap", action = "zap" } },
+    }, extra or {})
+  end
+
+  it("a top-level key is in the legend and runs the window's on_action with the plain action", function()
+    local got = {}
+    local h = ui.tabs(tabs {
+      on_action = function(a, ctx)
+        got[#got + 1] = { a, ctx.tab }
+      end,
+    })
+    local win = h.fallback.win()
+    ok((footer_text(win) or ""):find("Z zap", 1, true), tostring(footer_text(win)))
+    press(win, "Z")
+    eq({ { "zap", "a" } }, got)
+    h:close()
+  end)
+
+  it("the same key on the second tab, and a tab's own action of that name stays the tab's", function()
+    local win_got, own = {}, {}
+    local spec = tabs {
+      on_action = function(a)
+        win_got[#win_got + 1] = a
+      end,
+    }
+    spec.tabs[1].spec.keys = { { key = "x", desc = "own", action = "zap" } }
+    spec.tabs[1].spec.on_action = function(a)
+      own[#own + 1] = a
+    end
+    local h = ui.tabs(spec)
+    local win = h.fallback.win()
+    press(win, "x")
+    press(win, "Z")
+    eq({ "zap" }, own)
+    eq({ "zap" }, win_got)
+    press(win, "2")
+    press(h.fallback.win(), "Z")
+    eq({ "zap", "zap" }, win_got)
+    h:close()
+  end)
+
+  it("a danger key of the window asks first", function()
+    local ran = 0
+    local h = ui.tabs(tabs {
+      keys = { { key = "D", desc = "drop all", action = "drop", danger = true } },
+      on_action = function()
+        ran = ran + 1
+      end,
+    })
+    press(h.fallback.win(), "D")
+    eq(0, ran, "not before the answer")
+    local asked
+    for k, x in pairs(ui.open_lists) do
+      if x.norm.kind == "confirm" and k ~= "fl.tabs" then
+        asked = x
+      end
+    end
+    ok(asked, "a confirm opened")
+    asked:close()
+    h:close()
+  end)
+end)
+
 describe("input fallback keys", function()
   it("a chord is mapped in the command line while the prompt is open, and unmapped after", function()
     local saved = vim.ui.input

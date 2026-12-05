@@ -346,17 +346,28 @@ function M.prepare(st, hlname)
   for _, m in ipairs(st.msgs) do
     if not m.resolved then
       local segs = {}
+      -- The level comes from the highlight group when the WHOLE message has it (`vim.notify` WARN is
+      -- `echomsg` + WarningMsg). A listing that merely names ErrorMsg (`:hi`) stays plain.
+      local all_error, all_warn, any = not M.WAIT_KINDS[m.kind], not M.WAIT_KINDS[m.kind], false
       for _, c in ipairs(m.chunks) do
         local name = c[3] and c[3] ~= 0 and hlname(c[3]) or nil
-        if name and M.ERROR_GROUPS[name] and not m.level then
-          m.level = "danger"
-        elseif name and M.WARN_GROUPS[name] and not m.level then
-          m.level = "warn"
-        end
-        if name and (M.ERROR_GROUPS[name] or M.WARN_GROUPS[name]) then
-          name = nil -- the level colours these, not the group
+        if (c[2] or "") ~= "" then
+          any = true
+          all_error = all_error and name ~= nil and M.ERROR_GROUPS[name] == true
+          all_warn = all_warn and name ~= nil and M.WARN_GROUPS[name] == true
         end
         segs[#segs + 1] = { text = M.clean(c[2] or ""), hl = name }
+      end
+      if any and not m.level then
+        m.level = all_error and "danger" or all_warn and "warn" or nil
+      end
+      if m.level then
+        -- the level colours these, not the group
+        for _, sg in ipairs(segs) do
+          if sg.hl and (M.ERROR_GROUPS[sg.hl] or M.WARN_GROUPS[sg.hl]) then
+            sg.hl = nil
+          end
+        end
       end
       m.segs = segs
       local text = {}

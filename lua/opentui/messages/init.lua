@@ -182,7 +182,7 @@ local function open_history(st)
     title = "Messages",
     search = "filter",
     select_desc = "read",
-    sections = { { id = "history", title = ("%d messages"):format(#rows), rows = rows } },
+    sections = { { id = "history", title = "history", rows = rows } },
     on_select = function(row)
       local text = texts[tonumber(row.id)] or ""
       vim.schedule(function()

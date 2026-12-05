@@ -192,9 +192,6 @@ function M.open_pager(req, model, on_close)
   width = math.max(width, legend_w)
   local prev = vim.api.nvim_get_current_win()
   local close_and_cb
-  local function key(lhs, fn)
-    return lhs, fn
-  end
   local function scroll(cmd)
     return function()
       vim.cmd("normal! " .. cmd)
@@ -217,7 +214,6 @@ function M.open_pager(req, model, on_close)
   end
   keys["<Esc>"] = keys["q"]
   keys["<CR>"] = keys["q"]
-  local _ = key
   M.writes = M.writes + 1
   local f = float.open {
     rect = {

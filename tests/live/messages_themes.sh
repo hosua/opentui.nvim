@@ -30,12 +30,12 @@ gone() { local i; for i in $(seq 1 40); do case "$(plain)" in *"$1"*) sleep 0.15
 contrast() {
   colors | python3 -I "$root/tests/live/cells.py" "$rgb" > "$LIVE_TMP/contrast.txt" || {
     echo "  FAIL contrast on $1 ($2):"; cat "$LIVE_TMP/contrast.txt"; plain; exit 1; }
-  sed "s/^/  [$2] /" "$LIVE_TMP/contrast.txt"
+  sed "s|^|  [$2] |" "$LIVE_TMP/contrast.txt"
 }
 row_contrast() {
   colors | python3 -I "$root/tests/live/cells.py" "$rgb" "$3" > "$LIVE_TMP/contrast.txt" || {
     echo "  FAIL contrast on $1 ($2):"; cat "$LIVE_TMP/contrast.txt"; plain; exit 1; }
-  sed "s/^/  [$2] /" "$LIVE_TMP/contrast.txt"
+  sed "s|^|  [$2] |" "$LIVE_TMP/contrast.txt"
 }
 
 smoke_keys ":OpenTUI messages on" Enter
@@ -77,7 +77,7 @@ for theme in catppuccin ashes one_light; do
   need ':echo typed' "command line"
   row_contrast "$theme" "command line" ':echo typed'
   smoke_keys Escape
-  smoke_keys ":hi" Enter
+  smoke_keys ":lua print((string.rep(\"plain listing row\\n\", 60)))" Enter
   need 'j/k scroll' "pager"
   contrast "$theme" "pager"
   smoke_type q

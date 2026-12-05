@@ -694,7 +694,7 @@ function M.layers(st)
   -- ── a built-in prompt: display only, never takes focus ──
   if prompting then
     local lines, spans = {}, {}
-    local choices, cursor_row, cursor_col
+    local choices, cursor_col
     if st.prompt_q then
       for _, l in ipairs(vim.split((M.clean(st.prompt_q.raw):gsub("\n+$", "")), "\n", { plain = true })) do
         lines[#lines + 1] = l
@@ -704,7 +704,7 @@ function M.layers(st)
     if cmd and cmd.prompt ~= "" then
       text, cur_col, cur_ch = M.cmdline_text(cmd, 10 ^ 6)
       lines[#lines + 1] = text
-      cursor_row, cursor_col = #lines - 1, cur_col
+      cursor_col = cur_col
       choices = M.choices(cmd.prompt)
     end
     if not choices or #choices == 0 then

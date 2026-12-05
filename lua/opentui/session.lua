@@ -149,6 +149,8 @@ function Session:on_hello(p)
   self:send("mount", {
     spec = self:wire(),
     theme = theme,
+    legend = require("opentui.legend_style").get(),
+    icons = vim.deepcopy(require("opentui.config").get().icons),
     size = { width = width, height = height },
     capabilities = { truecolor = theme.truecolor },
   })
@@ -173,7 +175,21 @@ function Session:on_event(p)
     return self:mark_ready()
   end
   if kind == "app" then
-    -- An app talks through `call`; it has no actions, rows or marks of its own to route.
+    -- An app talks through `call`; it has no rows or marks of its own to route. Only the keys of
+    -- its spec arrive as events.
+    if p.action == "key" then
+      local k = require("opentui.modal_keys").find(self.norm.keys, p.value)
+      if not k then
+        error(("%s is not an action of this app's keys"):format(vim.inspect(p.value)))
+      end
+      local function run()
+        self:call("on_action", k.action, { handle = self.api, dialog = "app" })
+      end
+      if k.danger and k.confirm ~= false then
+        return pane.confirm_then(self.norm.renderer, k, nil, run, nil)
+      end
+      run()
+    end
     return
   end
   if vim.tbl_contains(dialog.KINDS, kind) then
@@ -211,8 +227,19 @@ function Session:on_event(p)
 end
 
 function Session:on_legend(p)
+  local items = p.items
+  if self.norm.kind == "app" and self.norm.keys and #self.norm.keys > 0 then
+    -- the keys of the spec join the app's own legend, before its last entry (close)
+    items = vim.list_slice(items, 1, #items - 1)
+    for _, e in ipairs(require("opentui.modal_keys").entries(self.norm.keys)) do
+      items[#items + 1] = { key = e[1], desc = e[2] }
+    end
+    if #p.items > 0 then
+      items[#items + 1] = p.items[#p.items]
+    end
+  end
   if self.term and self.term.set_legend then
-    self.term.set_legend(p.items, p.drop)
+    self.term.set_legend(items, p.drop)
   end
 end
 
@@ -501,6 +528,7 @@ function M.new(norm, o)
     args = args,
     title = norm.title or "opentui",
     danger = norm.danger,
+    level = norm.level,
     env = { OPENTUI_NVIM_SESSION = id },
     width = width,
     height = height,

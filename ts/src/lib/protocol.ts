@@ -90,6 +90,10 @@ export interface MountPayload {
   theme: ThemeMessage;
   size: { width: number; height: number };
   capabilities: { truecolor: boolean };
+  /** `setup({ legend })`: how the legend is drawn (see `LegendStyle`). Absent: the default. */
+  legend?: { position?: "bottom" | "top" | "none"; separator?: string; icons?: boolean };
+  /** `setup({ icons })`: the glyph in front of a level's title (`warn`, `danger`, `info`, `ok`). */
+  icons?: Record<string, string>;
 }
 export interface ThemeMessage {
   tokens: Record<string, string>;

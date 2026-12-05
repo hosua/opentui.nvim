@@ -61,36 +61,12 @@ end
 --- @return table[] chunks { text, hl }
 --- @return integer used display cells of the chunks
 function M.trim(entries, width, drop)
-  if #entries == 0 then
-    return nil, 0
-  end
-  local hints = {}
-  for i, e in ipairs(entries) do
-    hints[i] = { e[1], e[2], keep = i == #entries or nil }
-  end
-  local hint_mod = require "popup.hints"
-  if drop then
-    local function fits(list)
-      return vim.fn.strdisplaywidth(" " .. hint_mod.text(list) .. " ") <= width
-    end
-    for _, key in ipairs(drop) do
-      if fits(hints) then
-        break
-      end
-      for i, h in ipairs(hints) do
-        if h[1] == key and not h.keep then
-          table.remove(hints, i)
-          break
-        end
-      end
-    end
-  end
-  local chunks = hint_mod.chunks(hints, width, { key_hl = legend_hl.key_hl, action_hl = legend_hl.desc_hl })
-  local used = 0
-  for _, c in ipairs(chunks) do
-    used = used + vim.fn.strdisplaywidth(c[1])
-  end
-  return chunks, used
+  local style = require "opentui.legend_style"
+  return style.chunks(style.entries(entries), width, {
+    key_hl = legend_hl.key_hl,
+    desc_hl = legend_hl.desc_hl,
+    drop = drop,
+  })
 end
 
 --- Environment for the job, or nil when there is nothing to set (jobstart rejects `env = {}`
@@ -124,7 +100,7 @@ end
 --- @field stop fun() stop the job
 --- @field close_float fun() close the float (safe to call twice)
 
---- @param opts { args: string[], title: string, danger: boolean|nil, legend: table[]|nil, width: number|nil, height: number|nil, explicit_width: boolean|nil, env: table<string,string>|nil, on_exit: fun(code: integer, tail: string[])|nil }
+--- @param opts { args: string[], title: string, danger: boolean|nil, level: string|nil, legend: table[]|nil, width: number|nil, height: number|nil, explicit_width: boolean|nil, env: table<string,string>|nil, on_exit: fun(code: integer, tail: string[])|nil }
 --- @return PopupFloat|nil nil when popup.nvim is too old (the user was told why)
 --- @return OpenTUITerm|nil
 function M.open(opts)
@@ -135,10 +111,18 @@ function M.open(opts)
   end
   local float = require "popup.float"
   local geometry = require "popup.geometry"
-  local legend = require "popup.legend"
   local cfg = require("opentui.config").get()
+  local style = require "opentui.legend_style"
+  local levels = require "opentui.levels"
   local entries = opts.legend
-  local title = " " .. opts.title .. " "
+  -- A level is shown by the title's colour and glyph; `danger = true` is `level = "danger"`.
+  local level = levels.resolve(opts.level) or (opts.danger and "danger" or nil)
+  local base_level = level
+  local title_text = opts.title
+  local function titled()
+    return " " .. levels.titled(title_text, level) .. " "
+  end
+  local title = titled()
   local drop = nil
   -- The size the window wants: the opening size until `ctl.resize` changes it (in cells).
   local want_w, want_h = opts.width, opts.height
@@ -148,8 +132,11 @@ function M.open(opts)
   --- allows (auto width only), never wider than the screen.
   local function rect()
     local r = geometry.fractional(geometry.env(), want_w or cfg.float.width, want_h or cfg.float.height)
-    if entries and not fixed_w then
-      local _, legend_w = legend.footer(entries, legend_hl)
+    if entries and not fixed_w and style.get().position ~= "none" then
+      local legend_w = style.width(style.entries(entries))
+      if style.get().position == "top" then
+        legend_w = legend_w + vim.fn.strdisplaywidth(title)
+      end
       if r.width < legend_w + 2 then
         r.width = math.min(legend_w + 2, vim.o.columns - 2)
         r.col = math.max(0, math.floor((vim.o.columns - r.width - 2) / 2))
@@ -157,9 +144,10 @@ function M.open(opts)
     end
     return r
   end
-  local is_danger = opts.danger == true
-  local function title_group(d)
-    return d and "OpenTUITitleDanger" or "OpenTUITitle"
+  --- What the borders hold for a window `width` wide: title, footer, per `legend.position`.
+  local function borders(width)
+    local styled = entries and style.entries(entries) or nil
+    return style.border(title, styled, width, { key_hl = legend_hl.key_hl, desc_hl = legend_hl.desc_hl, drop = drop })
   end
   local r0 = rect()
   -- Hosted lists already resolve and subscribe when they mount. Standalone commands
@@ -169,18 +157,18 @@ function M.open(opts)
   if standalone then
     theme.resolve()
   end
-  local chunks = entries and M.trim(entries, r0.width, drop) or nil
+  local title0, chunks = borders(r0.width)
   local f = float.open {
     rect = r0,
-    title = title,
+    title = title0,
     footer = chunks,
     footer_pos = "center",
     filetype = "opentui",
     zindex = 60,
     wo = { winfixbuf = true },
-    -- A confirm that destroys something is titled in the danger colour, as popup.confirm does.
-    -- Any other title is drawn in OpenTUITitle: PopupTitle with the contrast guard applied.
-    winhl = require("popup.highlights").WINHL .. ",FloatTitle:" .. title_group(is_danger),
+    -- A level colours the title: danger as popup.confirm does, warn, ok and info likewise. Any other
+    -- title is drawn in OpenTUITitle: PopupTitle with the contrast guard applied.
+    winhl = require("popup.highlights").WINHL .. ",FloatTitle:" .. levels.title_group(level),
   }
   --- Re-lay-out the window and its footer for the current legend and screen size.
   local function refresh()
@@ -188,7 +176,8 @@ function M.open(opts)
       return
     end
     local r = rect()
-    float.configure(f, r, title, entries and M.trim(entries, r.width, drop) or nil, { footer_pos = "center" })
+    local t, foot = borders(r.width)
+    float.configure(f, r, t, foot, { footer_pos = "center" })
   end
   local legend_file = vim.fn.tempname()
   local unsubscribe
@@ -246,21 +235,31 @@ function M.open(opts)
       for i, it in ipairs(items) do
         entries[i] = { it.key or it[1], it.desc or it[2] }
       end
+      -- the TUI's drop list is written as it publishes keys: restyle it the way the entries are
       drop = new_drop
+          and vim.tbl_map(function(k)
+            return style.key_text(k, style.get().icons)
+          end, new_drop)
+        or nil
       refresh()
     end,
     set_title = function(text, danger_now)
       if text ~= nil then
-        title = " " .. text .. " "
+        title_text = text
       end
-      if danger_now ~= nil and (danger_now == true) ~= (is_danger == true) then
-        is_danger = danger_now == true
-        if float.is_open(f) then
-          -- the title group is part of the window's winhighlight: swap it, keep the rest
-          local wh = vim.wo[f.win].winhighlight:gsub("FloatTitle:%w+", "FloatTitle:" .. title_group(is_danger))
-          vim.wo[f.win].winhighlight = wh
+      if danger_now ~= nil then
+        -- danger on, or back to the level the window opened with (never `danger` itself)
+        local next_level = danger_now == true and "danger" or (base_level ~= "danger" and base_level or nil)
+        if next_level ~= level then
+          level = next_level
+          if float.is_open(f) then
+            -- the title group is part of the window's winhighlight: swap it, keep the rest
+            local wh = vim.wo[f.win].winhighlight:gsub("FloatTitle:%w+", "FloatTitle:" .. levels.title_group(level))
+            vim.wo[f.win].winhighlight = wh
+          end
         end
       end
+      title = titled()
       refresh()
     end,
     --- Ask for another inner size in cells (the caller has clamped it to the screen).

@@ -1,7 +1,7 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
 exports[`confirm frames danger dialog: lines, then the choices, the default selected 1`] = `
-"╭──────────── Discard changes ─────────────╮
+"╭─────────── ✖ Discard changes ────────────╮
 │                                          │
 │  lua/mappings.lua                        │
 │  lua/plugins/init.lua                    │
@@ -17,7 +17,7 @@ exports[`confirm frames danger dialog: lines, then the choices, the default sele
 `;
 
 exports[`confirm frames moving the selection to the other choice 1`] = `
-"╭──────────── Discard changes ─────────────╮
+"╭─────────── ✖ Discard changes ────────────╮
 │                                          │
 │  lua/mappings.lua                        │
 │  lua/plugins/init.lua                    │
@@ -33,7 +33,7 @@ exports[`confirm frames moving the selection to the other choice 1`] = `
 `;
 
 exports[`confirm frames narrow: lines and labels are clipped with an ellipsis 1`] = `
-"╭───── Discard changes ──────╮
+"╭──── ✖ Discard changes ─────╮
 │                            │
 │  lua/mappings.lua          │
 │  lua/plugins/init.lua      │

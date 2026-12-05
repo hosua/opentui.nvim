@@ -119,14 +119,58 @@ export function footerKey(key: string): string {
     .join(" ");
 }
 
+/**
+ * How a legend is drawn: `setup({ legend })` on the Lua side, sent in `mount`. The house style is
+ * the default, not a rule: `position` puts the legend in the bottom border, the top border (after
+ * the title) or nowhere; `separator` goes between two entries; `icons` writes keys as ⏎ ␣ or as names.
+ */
+export interface LegendStyle {
+  position: "bottom" | "top" | "none";
+  separator: string;
+  icons: boolean;
+}
+export const DEFAULT_LEGEND_STYLE: LegendStyle = { position: "bottom", separator: "  ", icons: true };
+
+/** The legend style a `mount` message carries; anything missing or invalid is the default. */
+export function legendStyleFromMount(v: unknown): LegendStyle {
+  const m = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  const position = m.position === "top" || m.position === "none" || m.position === "bottom" ? m.position : DEFAULT_LEGEND_STYLE.position;
+  return {
+    position,
+    separator: typeof m.separator === "string" ? m.separator : DEFAULT_LEGEND_STYLE.separator,
+    icons: typeof m.icons === "boolean" ? m.icons : DEFAULT_LEGEND_STYLE.icons,
+  };
+}
+
+const NAMES: ReadonlyArray<readonly [string, string]> = [
+  ["⇧⏎", "S-Enter"],
+  ["⇧⇥", "S-Tab"],
+  ["⇧↓", "S-Down"],
+  ["⇧↑", "S-Up"],
+  ["⏎", "Enter"],
+  ["␣", "Space"],
+  ["⇥", "Tab"],
+  ["⌫", "BS"],
+  ["↑", "Up"],
+  ["↓", "Down"],
+  ["←", "Left"],
+  ["→", "Right"],
+];
+
+/** A footer key (already an icon) written per the style: names when `icons` is off. */
+export function styleKey(key: string, icons: boolean): string {
+  if (icons) return key;
+  return NAMES.reduce((k, [icon, name]) => k.split(icon).join(name), key);
+}
+
 /** The items a float's footer shows for a legend: the same keys, written with icons. */
 export const footerItems = (items: readonly LegendItem[]): LegendItem[] => items.map(([k, d]) => [footerKey(k), d]);
 
 /** Display cells the float's footer needs: ` key desc  key desc ` (popup.nvim's footer). */
-export function footerWidth(items: readonly LegendItem[]): number {
+export function footerWidth(items: readonly LegendItem[], separator = DEFAULT_LEGEND_STYLE.separator): number {
   if (items.length === 0) return 0;
   const cells = items.reduce((n, [k, d]) => n + Bun.stringWidth(k) + 1 + Bun.stringWidth(d), 0);
-  return cells + 2 * (items.length - 1) + 2;
+  return cells + Bun.stringWidth(separator) * (items.length - 1) + 2;
 }
 
 /** A legend entry with the priority a window gives it: higher drops first, 0 never drops. */
@@ -156,15 +200,23 @@ export function legendDropOrder(items: readonly PriorityItem[]): string[] {
  * go first, in that order; the rest go from the end backwards. The last entry (quit, cancel,
  * close) and any `q` entry are never dropped. Pure.
  */
-export function footerFit(items: readonly LegendItem[], cols: number, dropOrder: readonly string[] = []): LegendItem[] {
-  const budget = Math.max(0, cols - 4);
+export function footerFit(
+  items: readonly LegendItem[],
+  cols: number,
+  dropOrder: readonly string[] = [],
+  style: LegendStyle = DEFAULT_LEGEND_STYLE,
+  /** Cells the legend shares its row with (the title, with `position: "top"`). */
+  reserved = 0,
+): LegendItem[] {
+  const budget = Math.max(0, cols - 4 - reserved);
   const keep = (i: number) => i === items.length - 1 || isQuit(items[i]?.[0] ?? "");
   const order = dropOrder.flatMap((k) => items.map((it, i) => (it[0] === k && !keep(i) ? i : -1)).filter((i) => i >= 0));
   for (let i = items.length - 1; i >= 0; i--) if (!keep(i) && !order.includes(i)) order.push(i);
   const shown = new Set(items.map((_, i) => i));
-  const list = () => footerItems(items.filter((_, i) => shown.has(i)));
+  const list = (): LegendItem[] =>
+    footerItems(items.filter((_, i) => shown.has(i))).map(([k, d]) => [styleKey(k, style.icons), d] as const);
   for (const i of order) {
-    if (footerWidth(list()) <= budget) break;
+    if (footerWidth(list(), style.separator) <= budget) break;
     shown.delete(i);
   }
   return list();

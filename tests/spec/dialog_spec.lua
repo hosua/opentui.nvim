@@ -70,7 +70,7 @@ describe("confirm spec", function()
   it("rejects unknown fields (a typo is an error)", function()
     raises("confirm", confirm { choises = {} }, "spec.choises: unknown field")
     raises("confirm", confirm { choices = { { key = "y", label = "x", dangre = true } } }, "choices[1].dangre")
-    raises("confirm", confirm { keys = {} }, "spec.keys: unknown field")
+    raises("confirm", confirm { keyz = {} }, "spec.keyz: unknown field")
   end)
 
   it("choice keys: supported notation, not a navigation key, unique, one default", function()

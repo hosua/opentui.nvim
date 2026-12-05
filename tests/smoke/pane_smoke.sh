@@ -71,7 +71,8 @@ say_expect 'closed \(quit\)'
 echo "-- tree (lazy children)"
 smoke_keys ":OpenTUI demo tree" Enter
 sleep 2
-smoke_expect 'opentui\.nvim'
+# the tree's root is the checkout directory, whatever it is called
+smoke_expect "$(basename "$root" | sed 's/[.]/\\./g')"
 smoke_expect '▸ lua'
 smoke_keys j j
 smoke_keys l

@@ -43,7 +43,9 @@ COMMANDS                                              *opentui-commands*
         contrast_guard, danger_confirm, centered_title, meaning_colors,
         error_modal, dialog_takeover). A change applies at once and is saved
         to stdpath("state")/opentui/settings.json; a saved value overrides
-        setup(). "reset" deletes the file. See README, "The eight toggles".
+        setup(). Restoring the configured value removes that override. If a
+        save fails the choice still applies for this session. "reset"
+        deletes the file. See README, "The eight toggles".
 
 ==============================================================================
 LUA API                                               *opentui-api*

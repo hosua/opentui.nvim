@@ -54,7 +54,7 @@ for theme in catppuccin ashes one_light; do
   need 'E492' "error modal"
   need 'any key' "its legend"
   contrast "$theme" "error modal"
-  smoke_type x
+  smoke_type 0
   gone 'E492' "any key closes it"
 
   smoke_keys ":confirm q" Enter

@@ -44,13 +44,34 @@ def parse(text):
     return rows
 
 
+def check_rows(text, default_bg, pattern):
+    """Min contrast of the text cells on the rows whose text matches `pattern` (borderless lines such as
+    the command line and the one-line message area)."""
+    worst = (99, None)
+    for r in parse(text):
+        line = "".join(c[0] for c in r)
+        if not re.search(pattern, line):
+            continue
+        for ch, fg, bg, _b, rev in r:
+            if not ch.strip() or fg is None:
+                continue
+            bgc = bg or default_bg
+            if rev:
+                fg, bgc = bgc, fg
+            c = cr(fg, bgc)
+            if c < worst[0]:
+                worst = (c, (ch, fg, bgc))
+    return worst
+
+
 def check(text, default_bg):
     """Min contrast of the text cells inside the float (rows with a left border) and in the legend row."""
     rows = parse(text)
     worst = {"body": (99, None), "legend": (99, None), "title": (99, None)}
     for r in rows:
         line = "".join(c[0] for c in r)
-        legend = "\u2570" in line and ("close" in line or "cancel" in line)
+        # the bottom border row of a float carries its legend, whatever the words are
+        legend = "\u2570" in line and any(c.isalpha() for c in line)
         title = "\u256d" in line
         if "\u2502" not in line and not legend and not title:
             continue
@@ -69,6 +90,11 @@ def check(text, default_bg):
 
 if __name__ == "__main__":
     bg = tuple(int(x) for x in sys.argv[1].split(","))
+    if len(sys.argv) > 2:
+        # cells.py <bg> <regex of the rows to judge>: borderless rows
+        c, at = check_rows(sys.stdin.read(), bg, sys.argv[2])
+        print(f"row: min contrast {c:.2f} at {at}")
+        sys.exit(1 if c < 4.5 else 0)
     w = check(sys.stdin.read(), bg)
     bad = False
     for k, (c, at) in w.items():

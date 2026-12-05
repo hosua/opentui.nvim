@@ -11,7 +11,9 @@ end
 
 function H.it(name, fn)
   local label = table.concat(H._stack, " > ") .. " > " .. name
-  if vim.env.OPENTUI_TRACE then io.stderr:write("it: " .. label .. "\n") end
+  if vim.env.OPENTUI_TRACE then
+    io.stderr:write("it: " .. label .. "\n")
+  end
   local ok, err = xpcall(fn, debug.traceback)
   if ok then
     H.passed = H.passed + 1

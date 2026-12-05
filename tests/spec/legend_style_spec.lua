@@ -117,7 +117,8 @@ describe("legend borders", function()
   end)
 
   it("the separator is the config's", function()
-    local _, footer = style.border(" T ", entries, 40, vim.tbl_extend("force", o, { position = "bottom", separator = " | " }))
+    local _, footer =
+      style.border(" T ", entries, 40, vim.tbl_extend("force", o, { position = "bottom", separator = " | " }))
     eq(" ⏎ select | q close ", text_of(footer))
     eq("  ", require("popup.hints").SEP, "popup.nvim's own separator is put back")
   end)

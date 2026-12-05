@@ -236,9 +236,11 @@ function M.open(opts)
         entries[i] = { it.key or it[1], it.desc or it[2] }
       end
       -- the TUI's drop list is written as it publishes keys: restyle it the way the entries are
-      drop = new_drop and vim.tbl_map(function(k)
-        return style.key_text(k, style.get().icons)
-      end, new_drop) or nil
+      drop = new_drop
+          and vim.tbl_map(function(k)
+            return style.key_text(k, style.get().icons)
+          end, new_drop)
+        or nil
       refresh()
     end,
     set_title = function(text, danger_now)

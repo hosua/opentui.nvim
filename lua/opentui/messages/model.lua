@@ -10,7 +10,7 @@
 ---     synchronously, because `vim.schedule` does not run while typeahead is pending.
 local M = {}
 
-M.MAX_MSGS = 300
+M.MAX_MSGS = 1000
 
 --- The Neovim the takeover was tested on. `ext_messages` is experimental: any other version warns.
 M.PIN = "0.12.6"
@@ -663,7 +663,8 @@ function M.layers(st)
     local legend_w = M.legend_width(M.LEGEND_MODAL)
     local _, _, want = M.flatten(rows)
     local width = math.min(maxw, math.max(want, legend_w, 12))
-    local wrapped = M.wrap(rows, width)
+    -- more rows than fit even unwrapped: no need to wrap them to know
+    local wrapped = #rows > max_h and rows or M.wrap(rows, width)
     if #wrapped > max_h then
       pager = { title = level == "danger" and "Error" or "Messages", level = level, rows = rows }
     else

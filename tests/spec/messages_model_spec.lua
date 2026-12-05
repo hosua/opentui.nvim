@@ -248,16 +248,13 @@ describe("messages model: prompts", function()
       { { key = "Y", desc = "yes" }, { key = "N", desc = "no" }, { key = "C", desc = "cancel" } },
       model.choices "[Y]es, (N)o, (C)ancel: "
     )
-    eq(
-      {
-        { key = "y", desc = "yes" },
-        { key = "n", desc = "no" },
-        { key = "a", desc = "all" },
-        { key = "q", desc = "quit" },
-        { key = "l", desc = "last" },
-      },
-      vim.list_slice(model.choices "replace with XX? (y)es/(n)o/(a)ll/(q)uit/(l)ast/scroll up(^E)/down(^Y)", 1, 5)
-    )
+    eq({
+      { key = "y", desc = "yes" },
+      { key = "n", desc = "no" },
+      { key = "a", desc = "all" },
+      { key = "q", desc = "quit" },
+      { key = "l", desc = "last" },
+    }, vim.list_slice(model.choices "replace with XX? (y)es/(n)o/(a)ll/(q)uit/(l)ast/scroll up(^E)/down(^Y)", 1, 5))
   end)
 
   it("draws the question, the prompt and the typed text in a float that never takes focus", function()
@@ -393,7 +390,15 @@ end)
 describe("messages model: level from highlights", function()
   it("a listing that names ErrorMsg stays plain; a message that is all ErrorMsg is an error", function()
     local st = new()
-    model.apply(st, "msg_show", "list_cmd", { { 0, "ErrorMsg", 9 }, { 0, " xxx links to x\n", 0 } }, false, false, false)
+    model.apply(
+      st,
+      "msg_show",
+      "list_cmd",
+      { { 0, "ErrorMsg", 9 }, { 0, " xxx links to x\n", 0 } },
+      false,
+      false,
+      false
+    )
     model.prepare(st, function(id)
       return id == 9 and "ErrorMsg" or nil
     end)

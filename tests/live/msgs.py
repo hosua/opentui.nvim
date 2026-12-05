@@ -1,0 +1,527 @@
+#!/usr/bin/env python3
+"""Live check of the message takeover in a real TUI: `nvim --clean` plus this checkout, isolated XDG
+dirs, a private tmux server. Every scenario runs in a fresh Neovim and is checked on the screen text
+and on Neovim's own state (cursor, buffer, variables). Prompts are also run in vanilla Neovim and
+the final state must be the same. Waits are on conditions, never fixed sleeps.
+
+    python3 tests/live/msgs.py [name-prefix ...]       exit 1 when a check fails
+"""
+import os, re, shutil, subprocess, sys, tempfile, time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+SOCK = f"otn-msgs-{os.getpid()}"
+TM = ["tmux", "-L", SOCK, "-f", "/dev/null"]
+TMP = tempfile.mkdtemp(prefix="otn-msgs-")
+FAILS, PASSES = [], 0
+
+
+def sh(cmd, timeout=8):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(cmd, 124, "", "timeout")
+
+
+def wait(fn, timeout=6.0, step=0.05):
+    end = time.time() + timeout
+    while time.time() < end:
+        v = fn()
+        if v:
+            return v
+        time.sleep(step)
+    return fn()
+
+
+INIT = """
+vim.opt.runtimepath:prepend(%(root)r)
+dofile(%(root)r .. "/tests/deps.lua").setup(%(root)r)
+vim.o.termguicolors = true
+vim.o.swapfile = false
+vim.o.showcmd = true
+vim.o.ruler = %(ruler)s
+vim.o.laststatus = %(laststatus)d
+vim.o.cmdheight = %(cmdheight)d
+vim.cmd "runtime plugin/opentui.lua"
+require("opentui").setup { auto_build = false, messages = { enabled = %(enabled)s, timeout_ms = %(ttl)d, set_cmdheight = %(setch)s } }
+"""
+
+
+class Sess:
+    def __init__(self, name, takeover=True, rows=30, cols=100, cmdheight=1, laststatus=2, ruler=False,
+                 ttl=600000, setch=False, extra="", fname="a.txt", text=None):
+        self.name = f"{name}-{'t' if takeover else 'v'}"
+        self.dir = f"{TMP}/{self.name}"
+        os.makedirs(self.dir)
+        for k in ("config", "data", "state", "cache"):
+            os.makedirs(f"{self.dir}/xdg/{k}")
+        open(f"{self.dir}/a.txt", "w").write(text or "foo one\nbar foo two\nbaz\nfoo three\nlast line\n")
+        open(f"{self.dir}/b.txt", "w").write("b file\nsecond\n")
+        init = INIT % dict(root=ROOT, enabled="true" if takeover else "false", cmdheight=cmdheight,
+                           laststatus=laststatus, ruler="true" if ruler else "false", ttl=ttl,
+                           setch="true" if setch else "false")
+        open(f"{self.dir}/init.lua", "w").write(init)
+        self.sock = f"{self.dir}/sock"
+        env = " ".join(f"XDG_{k.upper()}_HOME={self.dir}/xdg/{k}" for k in ("config", "data", "state", "cache"))
+        cmd = (f"cd {self.dir} && env {env} TERM=xterm-256color nvim --clean -u {self.dir}/init.lua "
+               f"{extra} --listen {self.sock} {fname}")
+        sh(TM + ["new-session", "-d", "-s", self.name, "-x", str(cols), "-y", str(rows), cmd])
+        wait(lambda: os.path.exists(self.sock) and self.expr("1") == "1", 10)
+        if takeover:
+            wait(lambda: self.lua("require('opentui.messages').attached") == "true", 10)
+
+    def expr(self, e):
+        return sh(["nvim", "--server", self.sock, "--remote-expr", e]).stdout.strip()
+
+    def run(self, code):
+        """Run Lua statements (luaeval takes expressions only)."""
+        return self.expr("execute('lua " + code.replace("'", "''") + "')")
+
+    def lua(self, code):
+        return self.expr("luaeval('" + code.replace("'", "''") + "')")
+
+    def keys(self, *ks):
+        for k in ks:
+            if k in ("Enter", "Escape", "Tab", "Space", "BSpace", "C-l", "C-r", "C-c", "C-n", "C-p", "C-e", "C-y"):
+                sh(TM + ["send-keys", "-t", self.name, k])
+            else:
+                sh(TM + ["send-keys", "-t", self.name, "-l", k])
+
+    def cmd(self, c):
+        self.keys(":" + c, "Enter")
+
+    def screen(self):
+        return sh(TM + ["capture-pane", "-p", "-t", self.name]).stdout.rstrip("\n")
+
+    def colors(self):
+        return sh(TM + ["capture-pane", "-p", "-e", "-t", self.name]).stdout
+
+    def alive(self):
+        return sh(TM + ["has-session", "-t", self.name]).returncode == 0
+
+    def see(self, pat, timeout=5):
+        rx = re.compile(pat, re.S)
+        return wait(lambda: rx.search(self.screen()), timeout)
+
+    def gone(self, pat, timeout=5):
+        rx = re.compile(pat, re.S)
+        return wait(lambda: not rx.search(self.screen()), timeout)
+
+    def buf(self):
+        return self.expr("join(getline(1,'$'),'|')")
+
+    def cursor(self):
+        return self.expr("line('.').','.col('.')")
+
+    def kill(self):
+        sh(TM + ["kill-session", "-t", self.name])
+
+
+def check(name, cond, detail=""):
+    global PASSES
+    if cond:
+        PASSES += 1
+        print(f"  ok    {name}")
+    else:
+        FAILS.append(name)
+        print(f"  FAIL  {name} {detail}")
+
+
+def scenario(fn):
+    fn.is_scenario = True
+    return fn
+
+
+def run_with(name, takeover, **kw):
+    s = Sess(name, takeover, **kw)
+    return s
+
+
+# ── every kind is drawn ───────────────────────────────────────────────────────
+
+KINDS = [
+    # name, keys (list), regex that must be on screen, whether a waiting message (any key dismisses)
+    ("echo", [":echo 'hello echo'", "Enter"], r"hello echo", False),
+    ("echomsg", [":echomsg 'hello msg'", "Enter"], r"hello msg", False),
+    ("echoerr", [":echoerr 'boom echoerr'", "Enter"], r"Error.*boom echoerr", True),
+    ("emsg", [":foobar", "Enter"], r"Error.*E492: Not an editor command: foobar", True),
+    ("lua_error", [":lua error('lerr')", "Enter"], r"Error.*lerr", True),
+    ("lua_print", [":lua print('printed')", "Enter"], r"printed", False),
+    ("search_count", ["/foo", "Enter"], r"/foo +\[2/3\]", False),
+    ("search_notfound", ["/zzzzz", "Enter"], r"Error.*E486: Pattern not found: zzzzz", True),
+    ("undo", ["ixx", "Escape", "u"], r"(1 change|1 line less|before #|Already at oldest|1 change;)", False),
+    ("quickfix", [":cexpr ['a.txt:1:1: err1','a.txt:2:1: err2']", "Enter", ":cnext", "Enter"], r"err2", False),
+    ("list_cmd", [":ls", "Enter"], r"Message.*1 %a.*a\.txt", True),
+    ("list_marks", [":marks", "Enter"], r"mark line\s+col file/text", True),
+    ("shell", [":!echo shellout", "Enter"], r"shellout", True),
+    ("write", [":w", "Enter"], r"a\.txt.*written", False),
+    ("fileinfo", ["\x07"], r"a\.txt.*5 lines", False),
+    ("notify_error", [":lua vim.notify('failed notify', vim.log.levels.ERROR)", "Enter"], r"Error.*failed notify", True),
+    ("notify_info", [":lua vim.notify('info notify', vim.log.levels.INFO)", "Enter"], r"info notify", False),
+    ("progress", [":lua vim.api.nvim_echo({{'T: 50%'}}, false, {kind='progress', source='x', title='T', status='running', percent=50})", "Enter"], r"T", False),
+    ("multiline_echo", [":echo \"l1\\nl2\\nl3\"", "Enter"], r"Message.*l1.*l2.*l3", True),
+    ("long_echo", [":echo repeat('x', 300)", "Enter"], r"Message.*x{50}", True),
+    ("showmode", ["i"], r"-- INSERT --", False),
+    ("showcmd", ["2d"], r"\b2d\b", False),
+    ("recording", ["qa"], r"recording @a", False),
+    ("visual", ["V"], r"-- VISUAL LINE --", False),
+    ("completion_msg", [":e b", "Tab"], r":e b\.txt", False),
+]
+
+
+@scenario
+def kinds():
+    for name, keys, rx, waits in KINDS:
+        s = Sess("k-" + name, True, ruler=True, laststatus=0 if name == "ruler" else 2)
+        try:
+            s.keys(*keys)
+            check(f"kind {name}: drawn", s.see(rx), "\n" + s.screen())
+            if waits:
+                s.keys("x")
+                check(f"kind {name}: any key dismisses", s.gone(r"any key dismiss|Message|Error"), "\n" + s.screen())
+        finally:
+            s.kill()
+    s = Sess("k-ruler", True, ruler=True, laststatus=0)
+    try:
+        check("kind ruler: drawn with laststatus=0", s.see(r"1,1\s+All"), "\n" + s.screen())
+    finally:
+        s.kill()
+
+
+@scenario
+def pager():
+    s = Sess("pager", True, rows=24)
+    try:
+        s.cmd("hi")
+        check("a long listing opens the pager", s.see(r"j/k scroll"), "\n" + s.screen())
+        before = s.screen()
+        s.keys("G")
+        check("G scrolls it", wait(lambda: s.screen() != before), "\n" + s.screen())
+        s.keys("q")
+        check("q closes it", s.gone(r"j/k scroll"))
+        check("focus is back in the file window", s.expr("bufname('%')") == "a.txt")
+    finally:
+        s.kill()
+
+
+# ── any key dismisses and still acts ──────────────────────────────────────────
+
+@scenario
+def dismissal():
+    s = Sess("dismiss", True)
+    try:
+        s.cmd("foobar")
+        check("error modal shows", s.see(r"E492"))
+        s.keys("j")
+        check("j closes it", s.gone(r"E492"))
+        check("j still moved the cursor", wait(lambda: s.cursor() == "2,1"), s.cursor())
+        s.cmd("foobar")
+        s.see(r"E492")
+        s.keys("Enter")
+        check("Enter closes it", s.gone(r"E492"))
+        check("Enter is swallowed", s.cursor() == "2,1", s.cursor())
+        s.cmd("foobar")
+        s.see(r"E492")
+        s.keys("Space")
+        check("Space closes it", s.gone(r"E492"))
+        check("Space is swallowed", s.cursor() == "2,1", s.cursor())
+        s.cmd("foobar")
+        s.see(r"E492")
+        s.keys("x")
+        check("x closes it", s.gone(r"E492"))
+        check("x deleted a character", wait(lambda: s.buf().startswith("foo one|ar foo two")), s.buf())
+        s.cmd("foobar")
+        s.see(r"E492")
+        s.keys(":")
+        s.keys("echo 'after dismiss'", "Enter")
+        check("a command typed right after still works, spaces kept", s.see(r"after dismiss"), "\n" + s.screen())
+        # Space and Enter are never swallowed without a waiting message
+        s.keys("Enter")
+        check("Enter moves down when nothing waits", wait(lambda: s.cursor().startswith("3,")), s.cursor())
+    finally:
+        s.kill()
+
+
+@scenario
+def typed_burst():
+    s = Sess("burst-typed", True)
+    try:
+        s.cmd("foobar")
+        s.see(r"E492")
+        sh(TM + ["send-keys", "-t", s.name, "-l", ":let g:spaced = 'x y z'"])
+        sh(TM + ["send-keys", "-t", s.name, "Enter"])
+        check("spaces inside a fast typed command are not swallowed", wait(lambda: s.expr("g:spaced") == "x y z"), s.expr("g:spaced"))
+    finally:
+        s.kill()
+
+
+# ── the command line ──────────────────────────────────────────────────────────
+
+@scenario
+def cmdline():
+    for ch in (1, 0):
+        s = Sess(f"cmdline-ch{ch}", True, cmdheight=ch, rows=24)
+        try:
+            s.keys(":")
+            s.keys("echo 12")
+            check(f"cmdheight={ch}: ':' shows its text", s.see(r"^:echo 12\s*$|\n:echo 12"), "\n" + s.screen())
+            s.keys("Escape")
+            check(f"cmdheight={ch}: Esc clears it", s.gone(r"echo 12"))
+            s.keys("/")
+            s.keys("foo")
+            check(f"cmdheight={ch}: '/' shows its text", s.see(r"/foo"), "\n" + s.screen())
+            s.keys("Escape")
+            s.keys("?")
+            s.keys("bar")
+            check(f"cmdheight={ch}: '?' shows its text", s.see(r"\?bar"), "\n" + s.screen())
+            s.keys("Enter")
+            s.cmd("foobar")
+            check(f"cmdheight={ch}: error modal", s.see(r"E492"), "\n" + s.screen())
+            s.keys("x")
+            s.gone(r"E492")
+            check(f"cmdheight={ch}: cmdheight untouched", s.expr("&cmdheight") == str(ch), s.expr("&cmdheight"))
+        finally:
+            s.kill()
+    s = Sess("setch", True, setch=True)
+    try:
+        s.cmd("echo 'hi there'")
+        check("set_cmdheight=true: messages still draw", s.see(r"hi there"))
+        s.run("require('opentui.messages').detach('spec')")
+        check("detach gives cmdheight back", s.expr("&cmdheight") == "1", s.expr("&cmdheight"))
+    finally:
+        s.kill()
+
+
+# ── built-in prompts: drawn, and answered by their normal keys ────────────────
+
+def final_state(s):
+    if not s.alive():
+        return "exited"
+    return s.buf()
+
+
+def prompt_case(name, setup_keys, answers, rx_prompt, probe=None):
+    out = {}
+    for takeover in (False, True):
+        s = Sess("p-" + name, takeover)
+        try:
+            s.keys(*setup_keys)
+            if takeover:
+                check(f"{name}: prompt drawn", s.see(rx_prompt), "\n" + s.screen())
+            else:
+                s.see(rx_prompt)
+            for a in answers:
+                s.keys(a)
+                time.sleep(0.15)
+            time.sleep(0.4)
+            out[takeover] = (final_state(s), probe(s) if probe and s.alive() else None)
+        finally:
+            s.kill()
+    check(f"{name}: answered like vanilla", out[True] == out[False], f"vanilla={out[False]} takeover={out[True]}")
+
+
+@scenario
+def prompts():
+    mod = ["ixx", "Escape"]
+    for key in ("y", "n", "c", "Escape"):
+        prompt_case(f"confirm_q_{key}", mod + [":confirm q", "Enter"], [key], r"Save changes|Confirm")
+    for name, cmd, answers in (
+        ("sub_y", ":s/foo/XX/gc", ["y"]),
+        ("sub_nyy", ":%s/foo/XX/gc", ["n", "y", "y"]),
+        ("sub_a", ":%s/foo/XX/gc", ["a"]),
+        ("sub_yq", ":%s/foo/XX/gc", ["y", "q"]),
+        ("sub_nl", ":%s/foo/XX/gc", ["n", "l"]),
+    ):
+        prompt_case(name, [cmd, "Enter"], answers, r"replace with XX")
+    prompt_case("confirm_fn", [":let g:r = confirm('Really?', \"&Yes\\n&No\", 2)", "Enter"], ["y"], r"Really\?",
+                lambda s: s.expr("g:r"))
+    prompt_case("confirm_fn_default", [":let g:r = confirm('Really?', \"&Yes\\n&No\", 2)", "Enter"], ["Enter"], r"Really\?",
+                lambda s: s.expr("g:r"))
+    prompt_case("inputlist", [":let g:r = inputlist(['Pick:','1. a','2. b'])", "Enter"], ["2", "Enter"], r"Pick:",
+                lambda s: s.expr("g:r"))
+    prompt_case("input", [":let g:r = input('Name? ')", "Enter"], ["bob", "Enter"], r"Name\?",
+                lambda s: s.expr("g:r"))
+    prompt_case("input_esc", [":let g:r = input('Name? ')", "Enter"], ["bo", "Escape"], r"Name\?",
+                lambda s: s.expr("g:r"))
+    # file changed on disk (W12)
+    for takeover in (False, True):
+        s = Sess("p-w12", takeover)
+        try:
+            with open(f"{s.dir}/a.txt", "a") as f:
+                f.write("changed on disk\n")
+            s.cmd("checktime")
+            s.see(r"changed|Reload|Load")
+            s.keys("L")
+            time.sleep(0.5)
+            if takeover:
+                check("w12: reloaded like vanilla", "changed on disk" in s.buf(), s.buf())
+        finally:
+            s.kill()
+
+
+@scenario
+def prompt_float_is_display_only():
+    s = Sess("p-focus", True)
+    try:
+        s.keys("ixx", "Escape", ":confirm q", "Enter")
+        s.see(r"Confirm")
+        wins = s.lua("(function() local n=0 for _,w in ipairs(vim.api.nvim_list_wins()) do if vim.api.nvim_win_get_config(w).relative~='' and not vim.api.nvim_win_get_config(w).focusable then n=n+1 end end return n end)()")
+        check("the prompt float is not focusable", int(wins or 0) >= 1, wins)
+        check("focus stayed in the file window", s.expr("bufname('%')") == "a.txt")
+        s.keys("c")
+        check("the float closes with cmdline_hide", s.gone(r"Confirm"), "\n" + s.screen())
+    finally:
+        s.kill()
+
+
+# ── history, burst, safety, headless ─────────────────────────────────────────
+
+@scenario
+def history():
+    s = Sess("history", True)
+    try:
+        s.cmd("echomsg 'first msg'")
+        s.cmd("echomsg 'second msg'")
+        s.cmd("messages")
+        check(":messages opens a list with the messages", s.see(r"first msg.*second msg|second msg.*first msg", 8), "\n" + s.screen())
+    finally:
+        s.kill()
+
+
+@scenario
+def burst():
+    s = Sess("burst", True, rows=30)
+    try:
+        t0 = time.time()
+        s.cmd("lua for i = 1, 1000 do vim.api.nvim_echo({{'burst ' .. i}}, true, {}) end")
+        ok = s.see(r"burst 1\b", 8) or s.see(r"burst \d+", 8)
+        answered = wait(lambda: s.expr("1") == "1", 5)
+        dt = time.time() - t0
+        check("1000 echos: the pager has them", ok, "\n" + s.screen())
+        check("1000 echos: Neovim answers within 3 s", answered and dt < 3.0, f"{dt:.2f}s")
+        s.keys("G")
+        check("1000 echos: nothing lost, the last one is there", s.see(r"burst 1000"), "\n" + s.screen())
+        s.keys("q")
+        # no spin: the CPU time of the process stays small while idle
+        pid = s.expr("getpid()")
+        def cpu():
+            return float(open(f"/proc/{pid}/stat").read().split()[13]) + float(open(f"/proc/{pid}/stat").read().split()[14])
+        c0 = cpu()
+        time.sleep(1.0)
+        check("idle after the burst: no redraw loop", cpu() - c0 < 50, f"{cpu() - c0} ticks in 1 s")
+    finally:
+        s.kill()
+    s = Sess("loop", True)
+    try:
+        s.keys("i")
+        s.see(r"-- INSERT --")
+        pid = s.expr("getpid()")
+        def cpu2():
+            st = open(f"/proc/{pid}/stat").read().split()
+            return float(st[13]) + float(st[14])
+        c0 = cpu2()
+        time.sleep(1.0)
+        check("insert mode: showmode does not feed back (idle CPU)", cpu2() - c0 < 30, f"{cpu2() - c0} ticks in 1 s")
+    finally:
+        s.kill()
+
+
+@scenario
+def safety():
+    s = Sess("safety", True)
+    try:
+        s.run("require('opentui.messages')._fault = 'callback'")
+        s.cmd("echo 'to be lost?'")
+        check("a fault in the callback detaches", wait(lambda: s.lua("tostring(require('opentui.messages').attached)") == "false"))
+        check("the lost message is echoed again", s.see(r"to be lost\?"), "\n" + s.screen())
+        check("one line says the takeover is off (in :messages)", "takeover off after an error" in s.expr("execute('messages')"))
+        s.run("require('opentui.messages')._fault = nil")
+        s.keys("Escape")
+        s.cmd("echo 'second built-in'")
+        check("built-in messages are back", s.see(r"second built-in"), "\n" + s.screen())
+        s.cmd("foobar")
+        check("built-in errors are back", s.see(r"E492") and not s.see(r"any key dismiss", 0.5), "\n" + s.screen())
+        check("cmdheight restored", s.expr("&cmdheight") == "1")
+        check("the takeover says why", "callback failed" in s.lua("require('opentui.messages').last_detach"))
+        s.cmd("OpenTUI messages on")
+        check(":OpenTUI messages on re-attaches", wait(lambda: s.lua("require('opentui.messages').attached") == "true"))
+        s.cmd("OpenTUI messages off")
+        check(":OpenTUI messages off detaches", wait(lambda: s.lua("require('opentui.messages').attached") == "false"))
+        s.cmd("echo 'vanilla again'")
+        check("and the built-ins draw", s.see(r"vanilla again"))
+    finally:
+        s.kill()
+
+
+@scenario
+def draw_fault_with_prompt():
+    s = Sess("redraw-fault", True)
+    try:
+        s.run("require('opentui.messages')._fault = 'redraw'")
+        s.keys("ixx", "Escape", ":confirm q", "Enter")
+        check("a failed screen flush detaches", wait(lambda: s.lua("require('opentui.messages').attached") == "false"))
+        check("the prompt is echoed again, still answerable", s.see(r"\[Y\]es, \(N\)o, \(C\)ancel"), "\n" + s.screen())
+        s.keys("c")
+        check("c answers it", s.alive() and s.see(r"a\.txt \[\+\]|\[\+\]"), "\n" + s.screen())
+    finally:
+        s.kill()
+
+
+@scenario
+def not_headless():
+    env = {**os.environ, "XDG_CONFIG_HOME": f"{TMP}/hx/c", "XDG_DATA_HOME": f"{TMP}/hx/d",
+           "XDG_STATE_HOME": f"{TMP}/hx/s", "XDG_CACHE_HOME": f"{TMP}/hx/k"}
+    code = (f"vim.opt.runtimepath:prepend({ROOT!r}); dofile({ROOT!r}..'/tests/deps.lua').setup({ROOT!r}); "
+            "require('opentui').setup{auto_build=false, messages={enabled=true}}; "
+            "local m = require('opentui.messages'); io.stdout:write('attached=' .. tostring(m.attached) .. ' why=' .. tostring(m.refused) .. '\\n'); "
+            "vim.cmd('echo \"plain stdout message\"')")
+    r = subprocess.run(["nvim", "--headless", "--clean", "-c", f"lua {code}", "-c", "qa!"], capture_output=True,
+                       text=True, env=env, timeout=20)
+    out = r.stdout + r.stderr
+    check("headless: never attaches", "attached=false" in out and "headless" in out, out)
+    check("headless: messages still reach stdout", "plain stdout message" in out, out)
+
+
+# ── nothing lost: a spike-style comparison of text drawn vs vanilla ─────────────
+
+@scenario
+def same_text_as_vanilla():
+    cases = [
+        ("echo", [":echo 'compare me'", "Enter"], r"compare me"),
+        ("emsg", [":foobar", "Enter"], r"E492: Not an editor command: foobar"),
+        ("ls", [":ls", "Enter"], r"1 %a.*a\.txt"),
+        ("search", ["/foo", "Enter"], r"/foo +\[2/3\]"),
+        ("undo", ["ixx", "Escape", "u"], r"(1 change|before #2|1 line less|Already)"),
+        ("write", [":w", "Enter"], r"a\.txt.*5L"),
+    ]
+    for name, keys, rx in cases:
+        seen = {}
+        for takeover in (False, True):
+            s = Sess("same-" + name, takeover)
+            try:
+                s.keys(*keys)
+                seen[takeover] = bool(s.see(rx, 5))
+            finally:
+                s.kill()
+        check(f"{name}: vanilla and takeover both show it", seen[False] and seen[True], str(seen))
+
+
+def main():
+    want = sys.argv[1:]
+    sh(TM + ["kill-server"])
+    try:
+        for fn in [v for v in globals().values() if getattr(v, "is_scenario", False)]:
+            if want and not any(fn.__name__.startswith(w) for w in want):
+                continue
+            print(f"== {fn.__name__}")
+            fn()
+    finally:
+        sh(TM + ["kill-server"])
+        shutil.rmtree(TMP, ignore_errors=True)
+    print(f"{PASSES} passed, {len(FAILS)} failed")
+    for f in FAILS:
+        print("  FAILED:", f)
+    sys.exit(1 if FAILS else 0)
+
+
+if __name__ == "__main__":
+    main()

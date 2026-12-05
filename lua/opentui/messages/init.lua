@@ -409,6 +409,8 @@ function M.detach(reason, o)
     local function echo(chunks, err)
       pcall(vim.api.nvim_echo, chunks, true, { err = err })
     end
+    -- the notice first, so what the user was waiting for is what stays on the screen
+    echo({ { "opentui: message takeover off after an error (:checkhealth opentui)" } }, false)
     local pending = o.reemit
     if pending and pending.content then
       local chunks = {}
@@ -424,7 +426,6 @@ function M.detach(reason, o)
     elseif st and st.prompt_q then
       echo({ { st.prompt_q.raw } }, false)
     end
-    echo({ { "opentui: message takeover detached (" .. M.last_detach .. "); built-in messages are back" } }, false)
   end
   last_msg = nil
 end
@@ -440,6 +441,8 @@ function M.setup()
     M.attach()
     return
   end
+  -- no UI yet: attach when one connects (never, when headless)
+  M.refused = select(2, M.can_attach())
   vim.api.nvim_create_autocmd("UIEnter", {
     group = vim.api.nvim_create_augroup("opentui_messages_start", { clear = true }),
     once = true,

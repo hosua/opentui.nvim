@@ -46,6 +46,10 @@ local function wait_for(fn)
   ok(fn(), "timed out waiting")
 end
 
+local function tree_spec_marks()
+  return { id = "t2", rows = { { id = "x", label = "x" }, { id = "y", label = "y" } }, multi = true }
+end
+
 local function table_spec(extra)
   local spec = vim.tbl_extend("force", {
     id = "t.table",
@@ -146,6 +150,103 @@ describe("table over the fake host", function()
   end)
 end)
 
+describe("marks: h:marks() and on_marks", function()
+  it("a table: on_marks hears the user's marks, h:marks() reads them, h:mark does not call the hook", function()
+    local rec = fake.rig()
+    local heard = {}
+    local h = ui.table(table_spec {
+      on_marks = function(marked, ctx)
+        heard[#heard + 1] = { marked, ctx.marked, ctx.row and ctx.row.id }
+      end,
+    })
+    eq({}, h:marks())
+    local id = hello(rec)
+    rec.peer(id, "event", { action = "marks", row = "a", marked = { "a" }, query = "" })
+    rec.peer(id, "event", { action = "marks", row = "b", marked = { "a", "b" }, query = "" })
+    eq({ { { "a" }, { "a" }, "a" }, { { "a", "b" }, { "a", "b" }, "b" } }, heard)
+    eq({ "a", "b" }, h:marks())
+    local got = h:marks()
+    got[1] = "changed"
+    eq({ "a", "b" }, h:marks(), "a copy")
+    h:mark { "b" }
+    eq({ "b" }, h:marks())
+    eq(2, #heard, "h:mark is the plugin's own doing: no hook")
+    rec.done()
+  end)
+
+  it("a throwing hook is a notice, not a dead window", function()
+    local rec = fake.rig()
+    local notified = {}
+    local saved = vim.notify
+    vim.notify = function(msg)
+      notified[#notified + 1] = msg
+    end
+    local h = ui.table(table_spec {
+      on_marks = function()
+        error "boom"
+      end,
+    })
+    local id = hello(rec)
+    rec.peer(id, "event", { action = "marks", row = "a", marked = { "a" }, query = "" })
+    vim.wait(100, function()
+      return #notified > 0
+    end)
+    vim.notify = saved
+    ok(
+      notified[1] and notified[1]:find("on_marks", 1, true) and notified[1]:find("boom", 1, true),
+      vim.inspect(notified)
+    )
+    ok(h:is_open())
+    rec.done()
+  end)
+
+  it("a list and a tree: the same hook and the same read; a tabs window reads the active tab", function()
+    local rec = fake.rig()
+    local heard = {}
+    local h = ui.list {
+      id = "m.list",
+      multi = true,
+      sections = {
+        { id = "s", title = "S", rows = { { id = "r1", label = "one" }, { id = "r2", label = "two", marked = true } } },
+      },
+      on_marks = function(marked)
+        heard[#heard + 1] = marked
+      end,
+    }
+    eq({ "r2" }, h:marks(), "before the window opens: the rows that start marked")
+    local id = hello(rec)
+    rec.peer(id, "event", { action = "marks", row = "r1", section = "s", marked = { "r2", "r1" }, query = "" })
+    eq({ { "r2", "r1" } }, heard)
+    eq({ "r2", "r1" }, h:marks())
+    h:close()
+    rec.done()
+
+    local rec2 = fake.rig()
+    local th = ui.tabs {
+      id = "m.tabs",
+      tabs = {
+        { id = "t1", title = "One", spec = table_spec { id = "t1" } },
+        { id = "t2", title = "Two", spec = tree_spec_marks() },
+      },
+    }
+    local id2 = hello(rec2)
+    rec2.peer(id2, "event", { action = "marks", tab = "t1", row = "a", marked = { "a" }, query = "" })
+    eq({ "a" }, th:marks())
+    th:select_tab "t2"
+    eq({}, th:marks())
+    rec2.done()
+  end)
+
+  it("an app and a dialog have no marks to read", function()
+    local rec = fake.rig()
+    local h = ui.confirm { id = "m.c", lines = { "x" }, choices = { { key = "y", label = "yes" } } }
+    local ok_, e = pcall(h.marks, h)
+    ok(not ok_ and tostring(e):find("has no rows", 1, true), tostring(e))
+    h:close()
+    rec.done()
+  end)
+end)
+
 describe("danger keys ask first", function()
   local function open(extra)
     local rec = fake.rig()
@@ -185,6 +286,81 @@ describe("danger keys ask first", function()
     )
     rec.peer(rec.opts.env.OPENTUI_NVIM_SESSION, "event", { action = "choice", value = "y" })
     eq({ { "kill", "b" } }, acted)
+    rec.done()
+  end)
+
+  it(
+    "with marked rows the confirm names every one of them, by name, and a marks = false key names the row only",
+    function()
+      local rec, id = open()
+      -- both rows marked: the confirm lists them, not just the cursor row
+      rec.peer(id, "event", { action = "marks", row = "a", marked = { "a", "b" }, query = "" })
+      rec.peer(id, "event", { action = "kill", row = "a", marked = { "a", "b" }, query = "" })
+      hello(rec)
+      local lines = rec.last("mount").payload.spec.lines
+      eq({ "2 marked rows:", "• alpha", "• beta", "kill: this may lose work." }, lines)
+      rec.done()
+
+      local rec2 = fake.rig()
+      ui.table(table_spec {
+        keys = { { key = "x", desc = "kill", action = "kill", danger = true, marks = false } },
+        on_action = function() end,
+      })
+      local id2 = hello(rec2)
+      rec2.peer(id2, "event", { action = "kill", row = "a", marked = { "a", "b" }, query = "" })
+      hello(rec2)
+      eq({ "alpha", "kill: this may lose work." }, rec2.last("mount").payload.spec.lines)
+      rec2.done()
+    end
+  )
+
+  it(
+    "confirm_lines: one mark is named plainly, every mark is named however many, none falls back to the row",
+    function()
+      local key = { desc = "discard" }
+      eq({ "row one", "discard: this may lose work." }, pane.confirm_lines(key, { label = "row one" }, nil))
+      eq({ "row one", "discard: this may lose work." }, pane.confirm_lines(key, { label = "row one" }, {}))
+      eq({ "m1", "discard: this may lose work." }, pane.confirm_lines(key, { label = "cursor" }, { "m1" }))
+      local names = {}
+      for i = 1, 40 do
+        names[i] = "n" .. i
+      end
+      local lines = pane.confirm_lines(key, nil, names)
+      eq("40 marked rows:", lines[1])
+      for i = 1, 40 do
+        eq("• n" .. i, lines[i + 1], "every name is there")
+      end
+      eq("discard: this may lose work.", lines[42])
+      eq(42, #lines)
+      for _, l in ipairs(lines) do
+        ok(not l:find("more", 1, true), "no 'and N more' cap: " .. l)
+      end
+      eq(nil, pane.CONFIRM_NAMED)
+    end
+  )
+
+  it("a list names its marked rows too, and an unknown marked id is named by the id", function()
+    local rec = fake.rig()
+    ui.list {
+      id = "d.marks",
+      multi = true,
+      sections = {
+        { id = "s", title = "S", rows = { { id = "r1", label = "first" }, { id = "r2", label = "second" } } },
+      },
+      keys = { { key = "D", desc = "discard", action = "discard", danger = true } },
+      on_action = function() end,
+    }
+    local id = hello(rec)
+    rec.peer(
+      id,
+      "event",
+      { action = "discard", row = "r1", section = "s", marked = { "r1", "r2", "gone" }, query = "" }
+    )
+    hello(rec)
+    eq(
+      { "3 marked rows:", "• first", "• second", "• gone", "discard: this may lose work." },
+      rec.last("mount").payload.spec.lines
+    )
     rec.done()
   end)
 

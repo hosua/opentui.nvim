@@ -190,7 +190,8 @@ function Session:on_event(p)
     self.query = p.query
   end
   if p.action == "marks" then
-    return
+    -- the user marked or unmarked a row (never `h:mark`, which the plugin did itself)
+    return self:call("on_marks", vim.deepcopy(p.marked or {}), self:context(p))
   elseif p.action == "select" then
     local ctx = self:context(p)
     self:call("on_select", ctx.row, ctx)
@@ -198,9 +199,12 @@ function Session:on_event(p)
     local ctx = self:context(p)
     local key = pane.danger_key(self.norm, p.action)
     if key then
+      local names = pane.marked_names(ctx.marked, function(id)
+        return (specs.find_row(self.norm, id))
+      end)
       return pane.confirm_then(self.norm.renderer, key, ctx.row, function()
         self:call("on_action", p.action, ctx)
-      end)
+      end, names)
     end
     self:call("on_action", p.action, ctx)
   end

@@ -48,6 +48,9 @@ end
 --- @type table<string, table>
 M.open_lists = {}
 
+--- Milliseconds before `h:focus()` looks once more (a closing notice moves focus on its own).
+M.FOCUS_RETRY_MS = 40
+
 local Handle = {}
 Handle.__index = Handle
 
@@ -130,6 +133,36 @@ function Handle:set_title(text, opts)
   self:update(patch)
 end
 
+--- The ids of the rows that are marked right now, in the order they were marked: what the user marked
+--- with `␣` and what `h:mark` set (the active tab's, in a tabs window). A copy: change it freely. For
+--- the moment of a change use `on_marks(marked, ctx)`; `ctx.marked` carries the same list in every
+--- callback. The popup fallback has no marking: it answers with the rows that started marked.
+--- @return string[]
+function Handle:marks()
+  local kind = self.norm.kind or "list"
+  if kind == "app" or vim.tbl_contains(dialog.KINDS, kind) then
+    error(("marks: a%s %s has no rows"):format(kind == "app" and "n" or "", kind), 2)
+  end
+  local body = kind == "tabs" and pane.body(self.norm) or self.norm
+  if body and body.kind == "list" and self.session and kind == "list" then
+    return vim.deepcopy(self.session.marked or {})
+  end
+  if body and body.kind == "list" and not body.marked then
+    local out = {}
+    for _, s in ipairs(body.sections) do
+      if s.rows ~= "loading" then
+        for _, r in ipairs(s.rows) do
+          if r.marked then
+            out[#out + 1] = r.id
+          end
+        end
+      end
+    end
+    return out
+  end
+  return vim.deepcopy(body and body.marked or {})
+end
+
 --- @param ids string[]
 function Handle:mark(ids)
   self:update { marks = ids }
@@ -155,6 +188,26 @@ function Handle:select_tab(id)
     error("select_tab: not a tabs window", 2)
   end
   self:update { active = id }
+end
+
+--- Put a tab into a tabs window while it is open: `{ id, title, spec }` as in `ui.tabs`, plus `index`
+--- (where it goes, default last) and `select = true` (show it). At most 9 tabs.
+--- @param tab table
+function Handle:add_tab(tab)
+  if self.norm.kind ~= "tabs" then
+    error("add_tab: not a tabs window", 2)
+  end
+  self:update { add_tab = tab }
+end
+
+--- Take a tab out of a tabs window while it is open. The active tab moves to its right neighbour (else
+--- the left); the last tab cannot go.
+--- @param id string
+function Handle:remove_tab(id)
+  if self.norm.kind ~= "tabs" then
+    error("remove_tab: not a tabs window", 2)
+  end
+  self:update { remove_tab = id }
 end
 
 --- Send an event to an app: `name` (a non-empty string) and `payload` (JSON data). The app hears it
@@ -244,7 +297,11 @@ function Handle:is_open()
   return self.pending == true
 end
 
---- Move focus into the window.
+--- Move focus into the window and back into terminal mode, also right after a notice or a confirm
+--- closed. Those floats hand focus on by themselves a moment after the call that closed them, so a
+--- single `:startinsert` here lost to them (the cursor sat in normal mode, or in another window).
+--- The window is taken now, again once the loop has run, and once more after a short wait; each look
+--- does nothing when the window already has the cursor in terminal mode.
 function Handle:focus()
   local win
   if self.session and self.session.term and self.session.term.float then
@@ -252,11 +309,25 @@ function Handle:focus()
   elseif self.fallback then
     win = self.fallback.win()
   end
-  if win and vim.api.nvim_win_is_valid(win) then
-    vim.api.nvim_set_current_win(win)
-    if self.session then
+  if not (win and vim.api.nvim_win_is_valid(win)) then
+    return
+  end
+  local terminal = self.session ~= nil
+  local function enter()
+    if not vim.api.nvim_win_is_valid(win) or (self.closed == true) then
+      return
+    end
+    if vim.api.nvim_get_current_win() ~= win then
+      pcall(vim.api.nvim_set_current_win, win)
+    end
+    if terminal and vim.api.nvim_get_current_win() == win and vim.api.nvim_get_mode().mode ~= "t" then
       vim.cmd "startinsert"
     end
+  end
+  enter()
+  if terminal then
+    vim.schedule(enter)
+    vim.defer_fn(enter, M.FOCUS_RETRY_MS)
   end
 end
 

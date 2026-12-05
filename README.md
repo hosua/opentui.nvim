@@ -225,16 +225,24 @@ ui.list({                                   -- also `preview` on a table and a t
 ui.preview({ id = "p", rows = { ... }, position = "bottom", on_preview = fn })   -- a flat list whose pane is always there
 ```
 
-- `table`: `columns` are `{ id, title, width, align, sort }`; a row is `{ id, cells = { [column id] = text }, sort = { [column id] = number }, hl, marked, disabled, data }`. `s` cycles the sort (each column ascending, then descending, then none); `sort` gives a number to order "912 MB" by. Marks, search, keys and callbacks work as in a list.
+- `table`: `columns` are `{ id, title, width, align, sort }`; a row is `{ id, cells = { [column id] = text }, sort = { [column id] = number }, hl, cell_hl, marked, disabled, data, children, expanded }`. `s` cycles the sort (each column ascending, then descending, then none), `S` reverses it (with no sort: the order you gave, backwards); `sort` gives a number to order "912 MB" by. Marks, search, keys and callbacks work as in a list.
+  - `cell_hl = { [column id] = "warn" }` colours single cells by meaning (`danger`, `warn`, `ok`, `info`, or a text token); the rest of the row keeps `hl`; a disabled row stays dim.
+  - `children` (rows, same shape) make a tree table: a row folds its children, siblings sort inside their parent so the tree order survives `s` and `S`, children are indented under a `▾`/`▸`. `Tab` and `za` fold, `l` and `h` open and close, `zR` and `zM` do all, a click on the chevron folds. `⏎` still selects. Ids are unique across levels. `expanded = true` starts a row open.
+  - `intro = { "text", { segs = { { "1 zombie", "warn" } } } }` puts lines above the header (they give way when the window is short); `h:update { intro = {…} }` replaces them and `intro = false` removes them. `h:update { empty = "text" }` replaces the empty text of a table or tree (`false`: the default).
 - `tree`: a node is `{ id, label, hint, hl, marked, disabled, data, children, lazy, expanded }`. `⏎` folds a branch and selects a leaf. A `lazy` node is filled by `on_expand(node, cb)`: the node shows a loading row until `cb(children)` (or `cb(nil, err)`, or 5 s) answers.
 - `tabs`: each tab is `{ id, title, spec }`; the tab kind is `kind`, or `sections` (list), `columns` (table) or `rows` (tree). The legend is the active tab's plus `1-N tab` and `[/] prev/next tab`. A tab id cannot contain a dot.
 - `preview`: the pane shows what `on_preview(row, cb)` gave for the row under the cursor, after a 120 ms pause. `cb` takes lines, `{ file = path }` (read and coloured by filetype, first 400 lines), `{ diff = text }` (green, red and blue by meaning) or `cb(nil, message)`. `p` shows or hides the pane and `<C-f>` `<C-b>` scroll it; a terminal too narrow for it draws the body alone. An answer for a row the cursor already left is dropped.
-- Keys marked `danger = true` ask first: a danger `ui.confirm` names the row (default answer No) and the action runs only on `y`. `confirm = false` on the key skips the question.
+- Keys marked `danger = true` ask first: a danger `ui.confirm` names the row (default answer No) and the action runs only on `y`. `confirm = false` on the key skips the question. When rows are marked the question names every marked row and says how many; a body taller than the window scrolls with `j`/`k` (the legend then reads `j/k scroll`, and `y`/`n` still answer); `marks = false` on the key keeps the one-row question for a key that ignores marks.
+- Marks: `h:marks()` returns the ids marked right now (a copy; the active tab's in tabs; `ctx.marked` carries the same list in every callback), and `on_marks = function(marked, ctx) end` runs when the user marks or unmarks a row (not for `h:mark`, which you called yourself). Both work on a list, table, tree and tab.
+- `free_keys = { "p", "g" }` hands the core's own `p` (the pane toggle) and `g` (the `gg` prefix; `G` stays) to your keys: a plugin key on `p` or `g` is refused unless the spec frees it, and the legend stops listing the core's entry. `<C-f>`/`<C-b>` stay the pane's and are listed while the pane shows.
+- `preview = { body_first = true }` makes the pane give way as soon as the body would lose width (no 56-cell cap), so a wide table keeps its columns; it is decided on the current size, so a resize brings the pane back. `cb` also takes `{ markdown = text }` (headings, bold, italic, `code`, links, lists, quotes and fenced code coloured by the theme) and `{ styled = { "plain line", { { "deleted ", "danger" }, { "cwd" } } } }` (each piece names a colour from the row colours).
 - Digits are Vim counts (`3j`) in a list, table or tree: an accepted exception to "every key is in the legend" (07). In tabs they pick a tab instead. `zR` opens only what is loaded; it never fetches a lazy node.
 - A window with a pane opens wide enough for the list and the pane (at least 72 cells for a pane on the right) and tall enough to read a diff; a window narrower than 28 cells says `window too small` with the size it needs.
 - The diff colours are the tokens `add`, `remove`, `change` and `hunk`, read from `Added`, `Removed`, `Changed` and `DiffText` (then `DiffAdd`, `DiffDelete`, `DiffChange`, then the ok, danger, warn and info colours) and kept at 4.5:1. The window title is guarded the same way (`OpenTUITitle`).
 - `ui.list` also takes `start` (a row id the cursor begins on). `search = true` on a list, table, tree or tab turns on `/`, `n`, `N` (digits and brackets are typed into the query, not read as tab keys).
 - `esc = "close"` on a list, table or tree (or on the tabs window, for every tab) makes Esc close the window as `q` does, for a transient picker; the legend then shows `q/Esc close`. With a search active Esc clears it first. The default stays `q` only: Esc closes only transient dialogs.
+- Tabs can change while open: `h:add_tab({ id, title, spec, index = n, select = true })` (at most 9) and `h:remove_tab(id)` (the last tab stays; the active tab goes to its right neighbour, else its left, without an `on_tab` call). `h:focus()` takes the window and terminal mode back even right after a notice or a confirm closed.
+- Keys may be written `<A-x>` or `<M-x>` (Alt; `<A-X>` is Alt+Shift+x, `<A-CR>` and the like work, `<A-Esc>` does not). The legend reads `A-x`. A section takes `hide_count = true` to leave `(N)` out of its header.
 - Handle: `h:busy(text)` shows a loading line above the bottom border until `h:idle()`; `h:select(id)` moves the cursor (the active tab's, in tabs); `h:select_tab(id)`; `h:set_rows(rows)` for a table or tree, `h:set_rows(tab_id, rows)` (or `h:set_rows(tab_id, section_id, rows)` for a list tab) for tabs; `h:update(patch)` takes `{ title, rows, sort, marks, cursor }`, and for tabs `{ title, active, tabs = { [id] = patch } }`.
 - Popup fallback: a table is a list menu of aligned text (`s` sorts), a tree is its visible rows (`⏎` opens a branch), tabs show the active tab and switch with `1`-`9`, `[` and `]`. popup.nvim has no preview pane, so a window with one says so once.
 - `:OpenTUI demo tabs|table|tree|preview [popup]` opens each.
@@ -277,6 +285,10 @@ export default function main(args: { target: string }) {   // the args object fr
 - An app has no popup fallback. Without the binary (and without bun to build it) the window does not open, says why, and `on_close("error")` runs. Run it standalone with `opentui-nvim app app.tsx --args='{"target":"HEAD"}'`: it draws its own border and `call` rejects. `--script keys.json --frames dir` runs it without a terminal: `keys.json` is a JSON array of steps (`{"key":"j"}`, `{"keys":["j","j"]}`, `{"wait":"idle"}`, `{"resize":[60,20]}`, `{"click":[x,y]}`, `{"frame":"name"}`; key names `j`, `C-d`, `S-down`, `return`, `escape`, `tab`, `space`, `up`, `down`, `backspace` …) and each `frame` step writes `dir/name.txt`.
 - The example is `ts/examples/hello-app/app.tsx`; `:OpenTUI demo app` opens it.
 
+### A list that filters
+
+`search = "filter"` makes `/` narrow the list as you type instead of jumping: only the rows that match stay (fuzzy, folded sections included, the intro hidden), sections and groups with no match go, a query line under the list shows `/query` and `N of M`, `↑ ↓` (or `C-n` `C-p`) move through the matches while typing, `⏎` keeps the filter, `Esc` at the prompt gives it up and `Esc` after keeping it clears it. There is no `n`/`N` in this mode; the legend says `/ filter`. `search = true` (or `"jump"`) is the old behaviour. The popup fallback has no search either way.
+
 ### A list laid out like a keymap table
 
 A list can hold titled groups inside a section, a subtitle, a styled and wrapping intro, shared key columns and a window sized to its content. This is the layout keymap-helper draws, and the frame is the same text as its old renderer's at 100, 140 and 200 columns (the golden files are in `ts/test/fixtures/keymap_frames`).
@@ -318,7 +330,7 @@ Smaller additions in this wave:
 
 ### Feature detection
 
-`require("opentui.ui").features` is a read-only table of booleans for every optional field and window: `features.esc`, `.start`, `.search`, `.multi`, `.preview_pane`, `.groups`, `.form_tab`, `.select_desc`, `.app_danger_title`, `.toast_top_right`, `.app`, `.app_emit`, `.confirm_sync`, `.toast_close_on_activity`, `.key_when` (false: named in the design, not built) and so on. `require("opentui.features").list()` returns all of them. An unknown name is `false`. A plugin reads these instead of setting a field and catching `unknown field`.
+`require("opentui.ui").features` is a read-only table of booleans for every optional field and window: `features.esc`, `.start`, `.search`, `.multi`, `.preview_pane`, `.groups`, `.form_tab`, `.select_desc`, `.app_danger_title`, `.toast_top_right`, `.app`, `.app_emit`, `.confirm_sync`, `.toast_close_on_activity`, `.search_filter`, `.key_marks`, `.table_tree`, `.table_cell_hl`, `.on_marks`, `.marks_read`, `.tabs_dynamic`, `.keys_alt`, `.free_keys`, `.preview_body_first`, `.preview_markdown`, `.app_mdview`, `.key_when` (false: named in the design, not built) and so on. `require("opentui.features").list()` returns all of them. An unknown name is `false`. A plugin reads these instead of setting a field and catching `unknown field`.
 
 ```lua
 local ui = require("opentui.ui")
@@ -466,6 +478,27 @@ Each module is also a subpath, for example `opentui-nvim/ui`.
 | `app` | For `ui.app` apps: `useApp`, `useAppEvent`, `useAppKeys`, `AppWindow`, `AppProvider`, `makeBus`, the `AppMain` and `AppKey` types. |
 | `fuzzy`, `history` | `score`, `rank`; generic undo and redo (`start`, `commit`, `undo`, `redo`). |
 | `ui` | `Line`, `Rows`, `PaneHeader`, `Legend`, `Popup`, `TooSmall`, `useListNav`, `usePublishLegend`, and the widgets `Window` and `SectionList`. |
+| `mdview`, `md_links` | `MdView`, `syntaxStyle`, `mdLegend`, `extractLinks`, `stepLink`: the markdown viewer as an app component (below). |
+| `tree` | `Tree`, a tree window body as an app component; `Widget` (any body: list, table, tree) and `SectionList` come from the main module. |
+
+### A page viewer in an app: `MdView`
+
+```tsx
+<AppWindow legend={legend}>
+  {(inner) => (
+    <MdView
+      content={page} title={name} legend={false} truecolor header={false} size={inner}
+      onQuit={() => app.close("quit")} onLegend={setLegend}      // the legend the window publishes
+      onLink={(link, view) => open(link.href, view.scrollTop())} // Tab / S-Tab pick a link (the page scrolls to it, the status line shows its target), ⏎ calls this
+      keys={[{ key: "s", desc: "source", run: (view) => … }]}    // bound and listed from one table; a plugin key wins over the viewer's own
+      history={{ canBack, canForward, onBack, onForward }}       // H and L, listed only while they can go
+      initialScroll={saved}                                      // a history entry's position
+    />
+  )}
+</AppWindow>
+```
+
+Inside an app it draws with the theme's tokens (`themed`, on by default there); `md view` keeps its own palette. `view` (second argument of every hook) has `scrollTop()`, `scrollTo(n)`, `links`, `link()` and `quit()`. A new `content` starts a fresh page: no link chosen, search cleared. `Tree` and `SectionList` take the same spec as the windows, a size, `onEffect` (an event for Lua, or `{ type: "quit" }`) and `onLegend`; `ts/test/app_components.test.tsx` mounts all three in an `AppWindow`.
 
 ## Developing a plugin
 

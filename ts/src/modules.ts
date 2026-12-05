@@ -50,6 +50,8 @@ export const MODULES: Record<string, Loader> = {
   "opentui-nvim/keys": () => import("./lib/keys.ts"),
   "opentui-nvim/layout": () => import("./lib/layout.ts"),
   "opentui-nvim/legend": () => import("./lib/legend.ts"),
+  "opentui-nvim/md_links": () => import("./lib/md_links.ts"),
+  "opentui-nvim/mdview": () => import("./lib/mdview.tsx"),
   "opentui-nvim/nav": () => import("./lib/nav.ts"),
   "opentui-nvim/options": () => import("./lib/options.ts"),
   "opentui-nvim/palette": () => import("./lib/palette.ts"),
@@ -59,6 +61,7 @@ export const MODULES: Record<string, Loader> = {
   "opentui-nvim/settings": () => import("./lib/settings.ts"),
   "opentui-nvim/theme": () => import("./lib/theme.ts"),
   "opentui-nvim/truecolor": () => import("./lib/truecolor.ts"),
+  "opentui-nvim/tree": () => import("./lib/tree.tsx"),
   "opentui-nvim/ui": () => import("./lib/ui.tsx"),
 };
 

@@ -54,6 +54,8 @@ export function navKey(nav: Nav, key: string, ctx: NavCtx): { nav: Nav; action: 
     if ([...key].length === 1) return done({ ...nav, input: nav.input + key });
     return done(nav);
   }
+  // An Alt chord no list binds is not a motion: it leaves a pending count (or `g`) alone (rule 07).
+  if (key.startsWith("A-")) return done(nav);
   const n = nav.count === "" ? 1 : Number(nav.count);
   const reset = { ...nav, count: "", pending: "" };
   const go = (cursor: number) => done({ ...reset, cursor: clampTo(cursor, ctx.total) });

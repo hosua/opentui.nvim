@@ -39,6 +39,29 @@ describe("spec validation", function()
     eq({}, n.keys)
   end)
 
+  it('search: true and "jump" jump, "filter" filters, anything else is refused', function()
+    for _, v in ipairs { true, "jump" } do
+      local n = specs.normalize(vim.tbl_extend("force", base(), { search = v }))
+      eq(true, n.search)
+      eq(nil, n.search_mode)
+      eq(nil, specs.wire(n).search_mode)
+    end
+    local f = specs.normalize(vim.tbl_extend("force", base(), { search = "filter" }))
+    eq(true, f.search)
+    eq("filter", f.search_mode)
+    eq(
+      { search = true, search_mode = "filter" },
+      { search = specs.wire(f).search, search_mode = specs.wire(f).search_mode }
+    )
+    eq(false, specs.normalize(vim.tbl_extend("force", base(), { search = false })).search)
+    bad(function(s)
+      s.search = "fuzzy"
+    end, "search: expected true, false", '"fuzzy"')
+    bad(function(s)
+      s.search = 1
+    end, "search: expected true, false")
+  end)
+
   it("raises with the field path", function()
     bad(function(s)
       s.sections[1].rows[2].id = nil

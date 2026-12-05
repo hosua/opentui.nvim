@@ -59,7 +59,9 @@ require("opentui.ui").list({spec})                    returns a handle
         - sections: { id, title, collapsed, rows } where rows is a list or
           "loading"; row: { id, label, hint, hl, mode, lhs, marked,
           disabled, data }. Row ids are required and unique.
-        - columns "auto" | 1 | 2; multi; search
+        - columns "auto" | 1 | 2; multi; search (true or "jump": / jumps,
+          n and N repeat; "filter": / narrows the list as you type, with a
+          query line and "N of M"); free_keys; on_marks(marked, ctx)
         - keys: { key, desc, action, priority, danger }
         - on_select(row, ctx), on_action(action, ctx), on_close(reason)
         - width, height, renderer "auto" | "opentui" | "popup"
@@ -181,13 +183,20 @@ require("opentui.ui").table({spec})                   returns a handle
           "left", "right" or "center"; sort = false keeps a column out of
           the `s` cycle.
         - rows: { id, cells = { [column id] = text }, sort = { [column id]
-          = number }, hl, marked, disabled, data }, or "loading"
+          = number }, hl, cell_hl = { [column id] = meaning }, marked,
+          disabled, data, children, expanded }, or "loading"
+        - intro = { lines }: text above the header (strings, or { segs = {
+          { "text", "warn" } } }); update({intro = lines|false}),
+          update({empty = text|false}) replace them
+        - on_marks(marked, ctx): the user marked or unmarked a row
         - sort = { column, dir }: the sort the window starts with
         - multi, search, keys, on_select(row, ctx), on_action(action, ctx),
           on_close(reason), preview, empty, width, height, renderer
         `s` cycles the sort: each sortable column ascending then
-        descending, then none. Handle: set_rows(rows), update({title, rows,
-        sort, marks, cursor}), select(id).
+        descending, then none; `S` reverses it. Rows with `children` fold
+        (<Tab>, za, l, h, zR, zM; siblings sort inside their parent).
+        Handle: set_rows(rows), update({title, rows, sort, marks, cursor,
+        intro, empty}), select(id), marks().
 
                                                       *opentui-ui-tree*
 require("opentui.ui").tree({spec})                    returns a handle
@@ -200,6 +209,7 @@ require("opentui.ui").tree({spec})                    returns a handle
         l and h open and close (and step into and out of a node), <Tab> and
         za fold, zR and zM open and close all that is loaded, J and K jump
         between top-level nodes, <CR> folds a branch and selects a leaf.
+        update({empty = text|false}) changes the empty text.
 
                                                       *opentui-ui-tabs*
 require("opentui.ui").tabs({spec})                    returns a handle
@@ -210,7 +220,8 @@ require("opentui.ui").tabs({spec})                    returns a handle
           table or tree spec (kind from `kind`, `sections`, `columns` or
           `rows`). A tab id cannot contain a dot.
         1-9, [ and ] switch; each tab keeps its cursor, folds, marks and
-        sort; the legend is the active tab's. Handle: select_tab(id),
+        sort; the legend is the active tab's. Handle: add_tab({id, title,
+        spec, index, select}), remove_tab(id), select_tab(id),
         set_rows(tab_id, rows) or set_rows(tab_id, section_id, rows),
         select(id), update({tabs = { [id] = patch }}).
 
@@ -224,7 +235,10 @@ require("opentui.ui").preview({spec})                 returns a handle
         cb gets: a string or a list of lines; { lines, lang, title };
         { file = path } (first 400 lines, coloured by filetype); { diff =
         text } (added green, removed red, hunk headers blue); or nil and a
-        message. `p` shows or hides the pane, <C-f> and <C-b> scroll it. A
+        message; { markdown = text }; { styled = { line, { { "text",
+        "warn" }, ... } } }. body_first = true: the pane gives way before
+        the body loses width. free_keys = { "p" } hands `p` to the plugin.
+        `p` shows or hides the pane, <C-f> and <C-b> scroll it. A
         terminal too narrow for the pane draws the body alone. The popup
         fallback has no pane.
 
@@ -268,7 +282,8 @@ require("opentui.ui").features
 
         A read-only table of booleans, one per optional field and window
         (esc, start, search, multi, preview_pane, app, app_emit,
-        confirm_sync, toast_close_on_activity, key_when = false, ...).
+        confirm_sync, toast_close_on_activity, search_filter, key_marks, table_tree,
+        on_marks, tabs_dynamic, app_mdview, key_when = false, ...).
         require("opentui.features").list() returns them all. An unknown
         name is false.
 
@@ -280,6 +295,16 @@ Handle methods added with these windows:
         h:select({id})      moves the cursor to a row
         h:select_tab({id})  shows another tab
         h:emit({name}, {payload})   an event for an app
+        h:marks()           the marked row ids now (a copy)
+        h:add_tab({tab})    put a tab into an open tabs window
+        h:remove_tab({id})  take one out (the last stays)
+        h:focus()           the window and terminal mode, also after a notice
+
+Other additions: search = "filter" on a list narrows it as you type, with a
+query line and "N of M" (|opentui-ui-list|); a danger key's confirm names
+every marked row (marks = false on the key: only the cursor row);
+free_keys = { "p", "g" } on a list, table or tree gives those keys to the
+plugin; keys may be written <A-x>; section.hide_count leaves "(N)" out.
 
 ==============================================================================
 HEALTH                                                *opentui-health*

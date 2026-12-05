@@ -187,3 +187,85 @@ describe("confirm choice keys in their real case", () => {
     expect(reduce(initState(upper), { type: "key", key: "y" }).effects).toEqual([]);
   });
 });
+
+describe("a confirm whose lines do not fit scrolls its body", () => {
+  const names = Array.from({ length: 30 }, (_, i) => `• Row number ${i + 1}`);
+  const long: ConfirmSpec = {
+    kind: "confirm",
+    id: "c",
+    title: "Discard",
+    danger: true,
+    lines: ["30 marked rows:", ...names, "discard: this may lose work."],
+    choices: [
+      { key: "y", label: "discard" },
+      { key: "n", label: "keep", default: true },
+    ],
+  };
+  const theme = loadThemeFile(join(import.meta.dir, "fixtures/theme_pinned.json"));
+  const H = 10;
+  const start = () => initState(long, H);
+  const shown = (s: ReturnType<typeof initState>) =>
+    render(s, { w: 40, h: H }, theme).rows.map((r) =>
+      r
+        .map((x) => x.t)
+        .join("")
+        .trim(),
+    );
+  const go = (keys: string[], from = start()) => {
+    let state = from;
+    for (const key of keys) state = reduce(state, { type: "key", key }).state;
+    return state;
+  };
+
+  test("j and k scroll the body, not the choices; every line can be reached and none is cut off by a cap", () => {
+    const seen = new Set<string>();
+    let s = start();
+    for (let i = 0; i < 40; i++) {
+      for (const l of shown(s)) seen.add(l);
+      s = go(["j"], s);
+    }
+    for (const l of long.lines ?? []) expect(seen.has(l)).toBe(true);
+    expect(s.cursor).toBe(1); // still on the default choice
+    expect(shown(s).join("\n")).not.toContain("and 1 more");
+  });
+
+  test("it stops at the ends, k goes back, and the choices stay on screen with their keys", () => {
+    expect(go(["k", "k"]).scroll).toBe(0);
+    const end = go(Array(60).fill("j"));
+    expect(end.scroll).toBe((long.lines?.length ?? 0) - (H - long.choices.length));
+    expect(go(["j", "j", "k"]).scroll).toBe(1);
+    const rows = shown(end);
+    expect(rows.at(-1)).toMatch(/^n\s+keep/);
+    expect(rows.at(-2)).toMatch(/^y\s+discard/);
+    expect(rows.at(-3)).toBe("discard: this may lose work.");
+    expect(reduce(end, { type: "key", key: "y" }).effects).toEqual([choice("y")]);
+    expect(reduce(end, { type: "key", key: "return" }).effects).toEqual([choice("n")]);
+  });
+
+  test("the legend says j/k scroll while the body overflows, and j/k move when it fits", () => {
+    expect(legendOf(long, H).find((i) => i.key === "j/k")?.desc).toBe("scroll");
+    expect(legendOf(long, 100).find((i) => i.key === "j/k")?.desc).toBe("move");
+    expect(legendOf(long).find((i) => i.key === "j/k")?.desc).toBe("move");
+  });
+
+  test("when it fits, j/k still move the choice and nothing scrolls", () => {
+    const fit = initState(long, 100);
+    expect(reduce(fit, { type: "key", key: "k" }).state.cursor).toBe(0);
+    expect(reduce(fit, { type: "key", key: "j" }).state.scroll).toBe(0);
+  });
+
+  test("a resize (page) re-clamps the scroll", () => {
+    const end = go(Array(60).fill("j"));
+    const roomy = reduce(end, { type: "page", rows: 100 }).state;
+    expect(roomy.scroll).toBe(0);
+    expect(shown({ ...roomy, page: H }).length).toBe(H);
+  });
+
+  test("every row is exactly the window's size and the body is never cut mid-choice", () => {
+    for (const s of [start(), go(["j", "j", "j"]), go(Array(60).fill("j"))]) {
+      const rows = render(s, { w: 40, h: H }, theme).rows;
+      expect(rows.length).toBe(H);
+      for (const r of rows) expect(Bun.stringWidth(r.map((x) => x.t).join(""))).toBe(40);
+    }
+  });
+});

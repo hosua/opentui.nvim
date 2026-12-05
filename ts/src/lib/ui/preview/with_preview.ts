@@ -75,7 +75,7 @@ export function withPreview<S>(inner: Kind<S>): Kind<PvComposite<S>> {
 
   return {
     init(spec: { preview?: PreviewSpec }, size) {
-      const pv = initPv(spec.preview ?? {});
+      const pv = initPv(spec.preview ?? {}, (spec as { free_keys?: string[] }).free_keys);
       // the body's natural width is known before its size: ask a body of the full width first
       const first = inner.init(spec as never, size);
       const pv0 = { ...pv, label: inner.label?.(first), want: inner.natural?.(first) };
@@ -99,7 +99,7 @@ export function withPreview<S>(inner: Kind<S>): Kind<PvComposite<S>> {
       if (a.type === "key" && !inner.capturing(c.s)) {
         const key = (a as { key: string }).key;
         // `p` is in the legend only where the pane fits, so it does nothing where it does not.
-        if (key === "p" && fits(c.pv.spec, c.size, c.pv.want)) return { state: toggle(c), effects: [] };
+        if (key === "p" && !c.pv.freeP && fits(c.pv.spec, c.size, c.pv.want)) return { state: toggle(c), effects: [] };
         if (key === "C-f" || key === "C-b") return { state: scrolled(c, key === "C-f" ? 1 : -1), effects: [] };
       }
       const r = inner.reduce(c.s, a);
@@ -122,7 +122,7 @@ export function withPreview<S>(inner: Kind<S>): Kind<PvComposite<S>> {
     legend(c) {
       const base = inner.legend(c.s);
       if (inner.capturing(c.s) || !fits(c.pv.spec, c.size, c.pv.want)) return base;
-      return beforeQuit(base, PREVIEW_LEGEND, ...(c.pv.visible ? [SCROLL_LEGEND] : []));
+      return beforeQuit(base, ...(c.pv.freeP ? [] : [PREVIEW_LEGEND]), ...(c.pv.visible ? [SCROLL_LEGEND] : []));
     },
     capturing: (c) => inner.capturing(c.s),
     row: (c) => inner.row(c.s),

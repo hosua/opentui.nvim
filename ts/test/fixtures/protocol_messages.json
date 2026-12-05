@@ -1186,6 +1186,52 @@
    }
   },
   {
+   "name": "list that filters",
+   "kind": "list",
+   "valid": true,
+   "spec": {
+    "kind": "list",
+    "id": "l",
+    "search": true,
+    "search_mode": "filter",
+    "sections": [
+     {
+      "id": "s",
+      "title": "S",
+      "rows": [
+       {
+        "id": "a",
+        "label": "A"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "list with an unknown search mode",
+   "kind": "list",
+   "valid": false,
+   "spec": {
+    "kind": "list",
+    "id": "l",
+    "search": true,
+    "search_mode": "fuzzy",
+    "sections": [
+     {
+      "id": "s",
+      "title": "S",
+      "rows": [
+       {
+        "id": "a",
+        "label": "A"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
    "name": "table minimal",
    "kind": "table",
    "valid": true,
@@ -1228,6 +1274,113 @@
      }
     ],
     "rows": []
+   }
+  },
+  {
+   "name": "table with folding rows, cell colours and an intro",
+   "kind": "table",
+   "valid": true,
+   "spec": {
+    "kind": "table",
+    "id": "t",
+    "columns": [
+     {
+      "id": "name",
+      "title": "name"
+     },
+     {
+      "id": "kind",
+      "title": "kind"
+     }
+    ],
+    "empty": "none",
+    "intro": [
+     "3 processes",
+     {
+      "segs": [
+       {
+        "t": "1 zombie",
+        "hl": "warn"
+       }
+      ]
+     }
+    ],
+    "rows": [
+     {
+      "id": "a",
+      "cells": {
+       "name": "a",
+       "kind": "nvim"
+      },
+      "cell_hl": {
+       "kind": "ok"
+      },
+      "expanded": true,
+      "children": [
+       {
+        "id": "a1",
+        "cells": {
+         "name": "a1",
+         "kind": "job"
+        },
+        "cell_hl": {
+         "kind": "warn"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "table with a child that has no cells",
+   "kind": "table",
+   "valid": false,
+   "spec": {
+    "kind": "table",
+    "id": "t",
+    "columns": [
+     {
+      "id": "name",
+      "title": "name"
+     },
+     {
+      "id": "kind",
+      "title": "kind"
+     }
+    ],
+    "rows": [
+     {
+      "id": "a",
+      "cells": {},
+      "children": [
+       {
+        "id": "a1"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "table with an intro that is not a list",
+   "kind": "table",
+   "valid": false,
+   "spec": {
+    "kind": "table",
+    "id": "t",
+    "columns": [
+     {
+      "id": "name",
+      "title": "name"
+     },
+     {
+      "id": "kind",
+      "title": "kind"
+     }
+    ],
+    "rows": [],
+    "intro": "text"
    }
   },
   {

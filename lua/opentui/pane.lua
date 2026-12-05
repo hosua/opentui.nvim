@@ -12,6 +12,9 @@ local M = {}
 
 M.KINDS = { "table", "tree", "tabs" }
 
+--- Tabs are picked with 1-9.
+M.MAX_TABS = 9
+
 --- Milliseconds before a preview or an expand that never answers shows an error.
 M.TIMEOUT_MS = 5000
 --- A preview shows at most this many lines of a file.
@@ -39,6 +42,7 @@ end
 -- rows: table
 --------------------------------------------------------------------------------------------
 
+local MAX_DEPTH = 64
 local COLUMN = { id = true, title = true, width = true, align = true, sort = true, fill = true }
 local TROW = {
   id = true,
@@ -49,6 +53,9 @@ local TROW = {
   disabled = true,
   data = true,
   kind = true,
+  cell_hl = true,
+  children = true,
+  expanded = true,
 }
 
 local function check_hl(hl, path)
@@ -115,9 +122,15 @@ local function normalize_columns(cols, path)
   return out
 end
 
-local function normalize_table_row(r, path, columns, seen)
+local normalize_table_rows
+
+local function normalize_table_row(r, path, columns, seen, depth)
+  depth = depth or 0
   if type(r) ~= "table" then
     fail(path, "expected a table, got " .. typename(r))
+  end
+  if depth > MAX_DEPTH then
+    fail(path, ("nested deeper than %d levels"):format(MAX_DEPTH))
   end
   u.reject_unknown(r, TROW, path)
   local id = u.expect_string(r.id, path .. ".id")
@@ -163,28 +176,72 @@ local function normalize_table_row(r, path, columns, seen)
       sort[k] = v
     end
   end
-  return {
+  -- a colour for single cells, by column id (`cell_hl = { kind = "warn" }`); the rest of the row keeps `hl`
+  local cell_hl
+  if r.cell_hl ~= nil then
+    if type(r.cell_hl) ~= "table" then
+      fail(path .. ".cell_hl", "expected a table keyed by column id, got " .. typename(r.cell_hl))
+    end
+    cell_hl = {}
+    for k, v in pairs(r.cell_hl) do
+      if not known[k] then
+        fail(path .. ".cell_hl." .. tostring(k), "no such column")
+      end
+      cell_hl[k] = check_hl(v, path .. ".cell_hl." .. k)
+    end
+    if next(cell_hl) == nil then
+      cell_hl = nil
+    end
+  end
+  local out = {
     id = id,
     cells = cells,
     sort = sort and next(sort) ~= nil and sort or nil,
     hl = check_hl(r.hl, path .. ".hl"),
+    cell_hl = cell_hl,
     marked = u.optional_bool(r.marked, path .. ".marked"),
     disabled = u.optional_bool(r.disabled, path .. ".disabled"),
     kind = u.optional_string(r.kind, path .. ".kind"),
+    expanded = u.optional_bool(r.expanded, path .. ".expanded"),
     data = r.data,
   }
+  -- rows folded under this one (a tree table): sorted among themselves, drawn indented
+  if r.children ~= nil then
+    u.expect_list(r.children, path .. ".children")
+    out.children = {}
+    for i, c in ipairs(r.children) do
+      out.children[i] = normalize_table_row(c, ("%s.children[%d]"):format(path, i), columns, seen, depth + 1)
+    end
+  end
+  return out
 end
 
-local function normalize_table_rows(rows, path, columns, seen)
+function normalize_table_rows(rows, path, columns, seen)
   if rows == "loading" then
     return "loading"
   end
   u.expect_list(rows, path)
   local out = {}
   for i, r in ipairs(rows) do
-    out[i] = normalize_table_row(r, ("%s[%d]"):format(path, i), columns, seen)
+    out[i] = normalize_table_row(r, ("%s[%d]"):format(path, i), columns, seen, 0)
   end
   return out
+end
+
+--- Every row of a table in order, depth first (children after their row).
+--- @param rows table[]|string
+--- @param fn fun(row: table, depth: integer)
+local function each_table_row(rows, fn, depth)
+  if rows == "loading" then
+    return
+  end
+  depth = depth or 0
+  for _, r in ipairs(rows) do
+    fn(r, depth)
+    if r.children then
+      each_table_row(r.children, fn, depth + 1)
+    end
+  end
 end
 
 local function normalize_sort(s, columns, path)
@@ -227,7 +284,6 @@ local NODE = {
   lazy = true,
   expanded = true,
 }
-local MAX_DEPTH = 64
 
 local function normalize_node(n, path, seen, depth, lazy_ok)
   if type(n) ~= "table" then
@@ -345,9 +401,12 @@ local function wire_table_rows(rows)
       cells = r.cells,
       sort = r.sort,
       hl = r.hl,
+      cell_hl = r.cell_hl,
       marked = r.marked,
       disabled = r.disabled,
       kind = r.kind,
+      expanded = r.expanded,
+      children = r.children and wire_table_rows(r.children) or nil,
     }
   end
   return out
@@ -366,11 +425,14 @@ local FIELDS = {
     search = true,
     esc = true,
     empty = true,
+    intro = true,
     keys = true,
     preview = true,
     select_desc = true,
     on_select = true,
     on_action = true,
+    on_marks = true,
+    free_keys = true,
   },
   tree = {
     rows = true,
@@ -383,6 +445,8 @@ local FIELDS = {
     select_desc = true,
     on_select = true,
     on_action = true,
+    on_marks = true,
+    free_keys = true,
     on_expand = true,
   },
   tabs = { tabs = true, active = true, on_tab = true, esc = true },
@@ -396,9 +460,12 @@ local FIELDS = {
     keys = true,
     position = true,
     size = true,
+    body_first = true,
     select_desc = true,
     on_select = true,
     on_action = true,
+    on_marks = true,
+    free_keys = true,
     on_preview = true,
     on_expand = true,
   },
@@ -414,6 +481,7 @@ local function normalize_keys(spec, norm, opts)
         multi = norm.multi,
         preview = norm.preview ~= nil,
         tabbed = opts.tabbed,
+        free = norm.free_keys,
       })
     end
   end
@@ -422,11 +490,11 @@ end
 local function collect_marks(norm)
   norm.marked = {}
   if norm.kind == "table" and norm.rows ~= "loading" then
-    for _, r in ipairs(norm.rows) do
+    each_table_row(norm.rows, function(r)
       if r.marked then
         norm.marked[#norm.marked + 1] = r.id
       end
-    end
+    end)
   elseif norm.kind == "tree" then
     each_node(norm.rows, function(n)
       if n.marked then
@@ -451,6 +519,20 @@ local function check_window(spec, norm)
   end
 end
 
+--- The lines above a table's header: a list of strings or styled segments (`{ segs = { { "text", "warn" } } }`).
+--- @return table|nil lines
+function M.normalize_intro(v, path)
+  if v == nil then
+    return nil
+  end
+  u.expect_list(v, path)
+  local out = {}
+  for i, line in ipairs(v) do
+    out[i] = u.normalize_intro_line(line, ("%s[%d]"):format(path, i))
+  end
+  return out
+end
+
 local function normalize_body(kind, spec, opts)
   local fields = FIELDS[kind]
   -- Inside a tab the window-level fields belong to the tabs window.
@@ -471,12 +553,16 @@ local function normalize_body(kind, spec, opts)
     renderer = spec.renderer == nil and "auto" or spec.renderer,
     on_select = u.callback(spec.on_select, "on_select"),
     on_action = u.callback(spec.on_action, "on_action"),
+    on_marks = u.callback(spec.on_marks, "on_marks"),
     on_close = u.callback(spec.on_close, "on_close"),
+    free_keys = u.normalize_free_keys(spec.free_keys, "free_keys"),
   }
   check_window(spec, norm)
   if kind == "preview" then
-    norm.preview =
-      u.normalize_preview({ position = spec.position, size = spec.size, on_preview = spec.on_preview }, "spec")
+    norm.preview = u.normalize_preview(
+      { position = spec.position, size = spec.size, on_preview = spec.on_preview, body_first = spec.body_first },
+      "spec"
+    )
   else
     norm.preview = u.normalize_preview(spec.preview, "preview")
   end
@@ -488,6 +574,7 @@ local function normalize_body(kind, spec, opts)
     norm.columns = normalize_columns(spec.columns, "columns")
     norm.rows = normalize_table_rows(spec.rows, "rows", norm.columns, seen)
     norm.sort = normalize_sort(spec.sort, norm.columns, "sort")
+    norm.intro = M.normalize_intro(spec.intro, "intro")
   else
     norm.on_expand = u.callback(spec.on_expand, "on_expand")
     norm.rows = normalize_nodes(spec.rows, "rows", seen, norm.on_expand ~= nil)
@@ -537,6 +624,52 @@ local function list_marks(res)
   end
 end
 
+--- One entry of a tabs window: `{ id, title, spec }`. `seen` maps the ids taken so far to where they were
+--- first used. Raises with the field path (`path` names the entry).
+local function normalize_tab(t, path, esc, seen)
+  if type(t) ~= "table" then
+    fail(path, "expected a table, got " .. typename(t))
+  end
+  u.reject_unknown(t, TAB, path)
+  local id = u.expect_string(t.id, path .. ".id")
+  if id:find(".", 1, true) then
+    fail(path .. ".id", "a tab id cannot contain a dot (patches address a tab as tabs.<id>.…)")
+  end
+  if seen[id] then
+    fail(path .. ".id", ("duplicate tab id %q (first used at %s)"):format(id, seen[id]))
+  end
+  seen[id] = path
+  if type(t.spec) ~= "table" then
+    fail(path .. ".spec", "expected a table, got " .. typename(t.spec))
+  end
+  local kind = child_kind(t, path)
+  -- A shallow copy: callbacks stay the plugin's own functions.
+  local child_spec = vim.tbl_extend("force", {}, t.spec)
+  child_spec.kind = nil
+  -- `esc` on the tabs window is the default of every tab
+  if child_spec.esc == nil then
+    child_spec.esc = esc
+  end
+  local ok, res
+  if kind == "list" then
+    ok, res = pcall(specs.normalize, child_spec, { tabbed = true, default_id = id })
+  elseif kind == "form" then
+    -- a form tab takes the form's own fields; `esc` belongs to the window
+    child_spec.esc = nil
+    ok, res = pcall(require("opentui.dialog").normalize, "form", child_spec)
+  else
+    ok, res = pcall(normalize_body, kind, child_spec, { child = true, tabbed = true, default_id = id })
+  end
+  if not ok then
+    local msg = tostring(res):gsub("^spec%.", "")
+    error(path .. ".spec." .. msg, 0)
+  end
+  if kind == "list" then
+    list_marks(res)
+  end
+  return { id = id, title = u.expect_string(t.title, path .. ".title"), spec = res }
+end
+
 local function normalize_tabs(spec)
   u.reject_unknown(spec, vim.tbl_extend("force", COMMON, FIELDS.tabs), "spec")
   u.normalize_esc(spec.esc, "esc")
@@ -548,6 +681,7 @@ local function normalize_tabs(spec)
     renderer = spec.renderer == nil and "auto" or spec.renderer,
     on_tab = u.callback(spec.on_tab, "on_tab"),
     on_close = u.callback(spec.on_close, "on_close"),
+    esc = u.normalize_esc(spec.esc, "esc"),
     tabs = {},
   }
   check_window(spec, norm)
@@ -558,53 +692,13 @@ local function normalize_tabs(spec)
   if #spec.tabs == 0 then
     fail("tabs", "expected a non-empty list, got an empty one")
   end
-  if #spec.tabs > 9 then
-    fail("tabs", ("at most 9 tabs (they are picked with 1-9), got %d"):format(#spec.tabs))
+  if #spec.tabs > M.MAX_TABS then
+    fail("tabs", ("at most %d tabs (they are picked with 1-9), got %d"):format(M.MAX_TABS, #spec.tabs))
   end
   local seen = {}
   for i, t in ipairs(spec.tabs) do
     local path = ("tabs[%d]"):format(i)
-    if type(t) ~= "table" then
-      fail(path, "expected a table, got " .. typename(t))
-    end
-    u.reject_unknown(t, TAB, path)
-    local id = u.expect_string(t.id, path .. ".id")
-    if id:find(".", 1, true) then
-      fail(path .. ".id", "a tab id cannot contain a dot (patches address a tab as tabs.<id>.…)")
-    end
-    if seen[id] then
-      fail(path .. ".id", ("duplicate tab id %q (first used at %s)"):format(id, seen[id]))
-    end
-    seen[id] = path
-    if type(t.spec) ~= "table" then
-      fail(path .. ".spec", "expected a table, got " .. typename(t.spec))
-    end
-    local kind = child_kind(t, path)
-    -- A shallow copy: callbacks stay the plugin's own functions.
-    local child_spec = vim.tbl_extend("force", {}, t.spec)
-    child_spec.kind = nil
-    -- `esc` on the tabs window is the default of every tab
-    if child_spec.esc == nil then
-      child_spec.esc = spec.esc
-    end
-    local ok, res
-    if kind == "list" then
-      ok, res = pcall(specs.normalize, child_spec, { tabbed = true, default_id = id })
-    elseif kind == "form" then
-      -- a form tab takes the form's own fields; `esc` belongs to the window
-      child_spec.esc = nil
-      ok, res = pcall(require("opentui.dialog").normalize, "form", child_spec)
-    else
-      ok, res = pcall(normalize_body, kind, child_spec, { child = true, tabbed = true, default_id = id })
-    end
-    if not ok then
-      local msg = tostring(res):gsub("^spec%.", "")
-      error(path .. ".spec." .. msg, 0)
-    end
-    if kind == "list" then
-      list_marks(res)
-    end
-    norm.tabs[i] = { id = id, title = u.expect_string(t.title, path .. ".title"), spec = res }
+    norm.tabs[i] = normalize_tab(t, path, spec.esc, seen)
   end
   if spec.active ~= nil then
     u.expect_string(spec.active, "active")
@@ -672,6 +766,7 @@ function M.wire_body(norm)
     esc = norm.esc,
     empty = norm.empty,
     select_desc = norm.select_desc,
+    free_keys = norm.free_keys,
     keys = wire_keys(norm),
     preview = specs.wire_preview(norm.preview),
     has_on_select = norm.on_select ~= nil,
@@ -682,6 +777,7 @@ function M.wire_body(norm)
     out.columns = vim.deepcopy(norm.columns)
     out.rows = wire_table_rows(norm.rows)
     out.sort = norm.sort and vim.deepcopy(norm.sort) or nil
+    out.intro = norm.intro and vim.deepcopy(norm.intro) or nil
   else
     out.rows = wire_nodes(norm.rows)
     out.has_on_expand = norm.on_expand ~= nil
@@ -741,13 +837,13 @@ function M.find_row(body, id)
   elseif body.kind == "list" then
     return specs.find_row(body, id)
   elseif body.kind == "table" then
-    if body.rows ~= "loading" then
-      for _, r in ipairs(body.rows) do
-        if r.id == id then
-          return r
-        end
+    local found
+    each_table_row(body.rows, function(r)
+      if r.id == id then
+        found = r
       end
-    end
+    end)
+    return found
   else
     local found
     each_node(body.rows, function(n)
@@ -774,11 +870,9 @@ local function ids_of(body)
       end
     end
   elseif body.kind == "table" then
-    if body.rows ~= "loading" then
-      for _, r in ipairs(body.rows) do
-        out[r.id] = true
-      end
-    end
+    each_table_row(body.rows, function(r)
+      out[r.id] = true
+    end)
   else
     each_node(body.rows, function(n)
       out[n.id] = true
@@ -820,6 +914,28 @@ local function body_ops(body, patch, path)
       end
     end
   else
+    if patch.empty ~= nil then
+      -- `empty = false` takes the text away (the default comes back)
+      if patch.empty == false then
+        body.empty = nil
+        ops[#ops + 1] = { path = "empty", value = vim.NIL }
+      else
+        body.empty = u.expect_string(patch.empty, path .. ".empty", { empty = true })
+        ops[#ops + 1] = { path = "empty", value = body.empty }
+      end
+    end
+    if patch.intro ~= nil then
+      if body.kind ~= "table" then
+        fail(path .. ".intro", "only a table has an intro")
+      end
+      if patch.intro == false then
+        body.intro = nil
+        ops[#ops + 1] = { path = "intro", value = vim.NIL }
+      else
+        body.intro = M.normalize_intro(patch.intro, path .. ".intro")
+        ops[#ops + 1] = { path = "intro", value = vim.deepcopy(body.intro) }
+      end
+    end
     if patch.rows ~= nil then
       local seen = {}
       if body.kind == "table" then
@@ -856,9 +972,86 @@ local function body_ops(body, patch, path)
   return ops
 end
 
-local BODY_PATCH = { title = true, rows = true, sort = true, marks = true, cursor = true }
+local BODY_PATCH = { title = true, rows = true, sort = true, marks = true, cursor = true, empty = true, intro = true }
 local LIST_PATCH = { title = true, sections = true, marks = true, cursor = true }
 local FORM_PATCH = { title = true, values = true }
+
+local TAB_OPTS = { index = true, select = true }
+
+--- Take a tab out of a tabs window (the local copy) and say so to the TUI. The active tab goes to its
+--- right neighbour, else its left; the last tab stays.
+--- @return table op
+function M.remove_tab_op(norm, id)
+  u.expect_string(id, "patch.remove_tab")
+  local at
+  for i, t in ipairs(norm.tabs) do
+    if t.id == id then
+      at = i
+    end
+  end
+  if not at then
+    fail("patch.remove_tab", ("no tab with id %q"):format(id))
+  end
+  if #norm.tabs == 1 then
+    fail("patch.remove_tab", ("%q is the only tab: a tabs window keeps at least one"):format(id))
+  end
+  table.remove(norm.tabs, at)
+  if norm.active == id then
+    norm.active = (norm.tabs[at] or norm.tabs[at - 1]).id
+  end
+  return { path = "tab_remove", value = id }
+end
+
+--- Put a tab into a tabs window: `{ id, title, spec, index = n (default: last), select = true }`.
+--- @return table[] ops
+function M.add_tab_ops(norm, t)
+  local path = "patch.add_tab"
+  if type(t) ~= "table" then
+    fail(path, "expected a table, got " .. typename(t))
+  end
+  if #norm.tabs >= M.MAX_TABS then
+    fail(path, ("at most %d tabs (they are picked with 1-9)"):format(M.MAX_TABS))
+  end
+  local entry = {}
+  for k, v in pairs(t) do
+    if not TAB_OPTS[k] then
+      entry[k] = v
+    end
+  end
+  for k in pairs(t) do
+    if not TAB_OPTS[k] and not TAB[k] then
+      fail(path .. "." .. tostring(k), "unknown field")
+    end
+  end
+  local seen = {}
+  for i, x in ipairs(norm.tabs) do
+    seen[x.id] = ("tabs[%d]"):format(i)
+  end
+  local tab = normalize_tab(entry, path, norm.esc, seen)
+  local index = #norm.tabs + 1
+  if t.index ~= nil then
+    if type(t.index) ~= "number" or t.index % 1 ~= 0 or t.index < 1 or t.index > #norm.tabs + 1 then
+      fail(
+        path .. ".index",
+        ("expected a whole number from 1 to %d, got %s"):format(#norm.tabs + 1, vim.inspect(t.index))
+      )
+    end
+    index = t.index
+  end
+  local select = u.optional_bool(t.select, path .. ".select")
+  table.insert(norm.tabs, index, tab)
+  local ops = {
+    {
+      path = "tab_add",
+      value = { tab = { id = tab.id, title = tab.title, spec = M.wire_body(tab.spec) }, index = index },
+    },
+  }
+  if select then
+    norm.active = tab.id
+    ops[#ops + 1] = { path = "active", value = tab.id }
+  end
+  return ops
+end
 
 --- Ops for `handle:update(patch)` of a table, tree or tabs window, applied to the local copy.
 --- Table and tree: `{ title, rows, sort, marks, cursor }`. Tabs: `{ title, active, tabs = { [id] = <body patch> } }`.
@@ -873,8 +1066,16 @@ function M.patch_ops(norm, patch)
     u.reject_unknown(patch, BODY_PATCH, "patch")
     return body_ops(norm, patch, "patch")
   end
-  u.reject_unknown(patch, { title = true, active = true, tabs = true }, "patch")
+  u.reject_unknown(patch, { title = true, active = true, tabs = true, add_tab = true, remove_tab = true }, "patch")
   local ops = {}
+  if patch.remove_tab ~= nil then
+    ops[#ops + 1] = M.remove_tab_op(norm, patch.remove_tab)
+  end
+  if patch.add_tab ~= nil then
+    for _, op in ipairs(M.add_tab_ops(norm, patch.add_tab)) do
+      ops[#ops + 1] = op
+    end
+  end
   if patch.title ~= nil then
     norm.title = u.expect_string(patch.title, "patch.title", { empty = true })
     ops[#ops + 1] = { path = "title", value = norm.title }
@@ -999,9 +1200,52 @@ function M.read_file(path)
   return out, vim.filetype.match { filename = p:absolute() }
 end
 
+--- Styled preview lines: a list of lines, each a string or a list of pieces `{ "text", "warn" }` (or
+--- `{ t = "text", hl = "warn" }`); `hl` is one of the row colour names (`specs.ROW_HL`).
+--- @return table[]|nil segs one list of `{ t, hl }` per line
+--- @return string|nil why
+function M.normalize_styled(v)
+  if type(v) ~= "table" or (next(v) ~= nil and not vim.islist(v)) then
+    return nil, "expected a list of lines"
+  end
+  local out = {}
+  for i, line in ipairs(v) do
+    if type(line) == "string" then
+      out[i] = { { t = line } }
+    elseif type(line) == "table" and vim.islist(line) then
+      local segs = {}
+      for j, piece in ipairs(line) do
+        local text, hl = piece, nil
+        if type(piece) == "table" then
+          text, hl = piece.t or piece.text or piece[1], piece.hl or piece[2]
+        end
+        if type(text) ~= "string" then
+          return nil, ("line %d piece %d: expected text"):format(i, j)
+        end
+        if hl ~= nil and not vim.tbl_contains(specs.ROW_HL, hl) then
+          return nil,
+            ("line %d piece %d: unknown token %q (use one of %s)"):format(
+              i,
+              j,
+              tostring(hl),
+              table.concat(specs.ROW_HL, ", ")
+            )
+        end
+        segs[j] = { t = text, hl = hl }
+      end
+      out[i] = segs
+    else
+      return nil, ("line %d: expected a string or a list of pieces"):format(i)
+    end
+  end
+  return out
+end
+
 --- What a preview callback gave, as the content the TUI shows for `row`.
 --- Accepts: a string or a list of lines; `{ lines, title, lang }`; `{ file, title, lang }`;
---- `{ diff = string|lines, title }`; `nil, "message"` for an error; `false` for nothing to show.
+--- `{ diff = string|lines, title }`; `{ markdown = string|lines, title }` (headings, emphasis, code, links, lists
+--- coloured); `{ styled = { line|{ { "text", "warn" }, … }, … }, title }`; `nil, "message"` for an error; `false`
+--- for nothing to show.
 --- @param row string
 --- @param value any
 --- @param err any
@@ -1032,6 +1276,30 @@ function M.content(row, value, err)
       return { row = row, kind = "error", message = "diff: expected text or a list of lines" }
     end
     return { row = row, kind = #lines > 0 and "diff" or "empty", lines = lines, title = title, message = "No changes" }
+  elseif value.markdown ~= nil then
+    local lines = type(value.markdown) == "string" and split_lines(value.markdown) or value.markdown
+    if not is_text_lines(lines) then
+      return { row = row, kind = "error", message = "markdown: expected text or a list of lines" }
+    end
+    return {
+      row = row,
+      kind = #lines > 0 and "markdown" or "empty",
+      lines = lines,
+      title = title,
+      message = "Nothing to show",
+    }
+  elseif value.styled ~= nil then
+    local segs, why = M.normalize_styled(value.styled)
+    if not segs then
+      return { row = row, kind = "error", message = "styled: " .. why }
+    end
+    return {
+      row = row,
+      kind = #segs > 0 and "styled" or "empty",
+      segs = segs,
+      title = title,
+      message = "Nothing to show",
+    }
   elseif value.file ~= nil then
     if type(value.file) ~= "string" then
       return { row = row, kind = "error", message = "file: expected a path" }
@@ -1071,9 +1339,11 @@ end
 --- @return table
 function M.wire_content(c)
   local out = { row = c.row, kind = c.kind, title = c.title }
-  if c.kind == "lines" or c.kind == "diff" or c.kind == "code" then
+  if c.kind == "lines" or c.kind == "diff" or c.kind == "code" or c.kind == "markdown" then
     out.lines = c.lines
     out.lang = c.lang
+  elseif c.kind == "styled" then
+    out.segs = c.segs
   else
     out.message = c.message
   end
@@ -1237,19 +1507,54 @@ local function row_name(row)
   return row.id
 end
 
---- Ask before a danger key runs: a danger `ui.confirm` titled with the key, naming the row,
---- default answer No. `run()` happens only on `y`.
+--- The marked rows of a window, named for a confirm: a row's name, or its id when the row is gone.
+--- @param ids string[] the marked row ids
+--- @param find fun(id: string): table|nil
+--- @return string[]
+function M.marked_names(ids, find)
+  local names = {}
+  for i, id in ipairs(ids or {}) do
+    names[i] = row_name(find(id)) or id
+  end
+  return names
+end
+
+--- The lines of a danger confirm. One row: its name. Marked rows (when the key acts on marks, which
+--- is the default): how many, then every one by name (the confirm scrolls its body when they do not fit). Pure.
+--- @param key table the danger key
+--- @param row table|nil the cursor row
+--- @param marked string[]|nil names of the marked rows
+--- @return string[]
+function M.confirm_lines(key, row, marked)
+  local risk = ("%s: this may lose work."):format(key.desc)
+  if key.marks == false or not marked or #marked == 0 then
+    return { row_name(row) or "", risk }
+  end
+  if #marked == 1 then
+    return { marked[1], risk }
+  end
+  local lines = { ("%d marked rows:"):format(#marked) }
+  for i = 1, #marked do
+    lines[#lines + 1] = "• " .. marked[i]
+  end
+  lines[#lines + 1] = risk
+  return lines
+end
+
+--- Ask before a danger key runs: a danger `ui.confirm` titled with the key, naming the row (or every
+--- marked row), default answer No. `run()` happens only on `y`.
 --- @param renderer string|nil the window's renderer, so a popup window asks in popup
 --- @param key table the danger key
 --- @param row table|nil
 --- @param run fun()
-function M.confirm_then(renderer, key, row, run)
+--- @param marked string[]|nil the names of the marked rows (`marked_names`)
+function M.confirm_then(renderer, key, row, run, marked)
   local title = key.desc:sub(1, 1):upper() .. key.desc:sub(2)
   require("opentui.ui").confirm {
     title = title,
     danger = true,
     renderer = renderer,
-    lines = { row_name(row) or "", ("%s: this may lose work."):format(key.desc) },
+    lines = M.confirm_lines(key, row, marked),
     choices = { { key = "y", label = key.desc }, { key = "n", label = "keep", default = true } },
     on_choice = function(choice)
       if choice == "y" then
@@ -1336,6 +1641,13 @@ function M.on_event(session, p)
   if p.action == "expand" then
     return request_expand(session, body, tab_id, p)
   elseif p.action == "marks" then
+    -- the user marked or unmarked a row (never `h:mark`, which the plugin did itself)
+    if body.on_marks then
+      local ok, err = pcall(body.on_marks, vim.deepcopy(body.marked or {}), M.context(session, body, p))
+      if not ok then
+        report(session, "on_marks", err)
+      end
+    end
     return
   end
   local name = p.action == "select" and "on_select" or "on_action"
@@ -1358,7 +1670,15 @@ function M.on_event(session, p)
   end
   local key = name == "on_action" and M.danger_key(body, p.action)
   if key then
-    return M.confirm_then(norm.renderer, key, ctx.row, run)
+    return M.confirm_then(
+      norm.renderer,
+      key,
+      ctx.row,
+      run,
+      M.marked_names(ctx.marked, function(id)
+        return (M.find_row(body, id))
+      end)
+    )
   end
   run()
 end

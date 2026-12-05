@@ -2,7 +2,7 @@
 // (`expand` asks Lua, a `children` patch answers), the cursor on a node id, marks and search.
 // No React, no I/O.
 import { initNav, type Nav } from "../../nav.ts";
-import { eventOf, flatBinds, flatNav, keepCursor, liveMarks, NAV_KEYS, userEvent } from "../flat.ts";
+import { eventOf, flatBinds, flatNav, isNavKey, keepCursor, liveMarks, userEvent } from "../flat.ts";
 import type { PreviewSpec } from "../preview/model.ts";
 import type { Bind, KeySpec } from "../section_list/keytable.ts";
 import type { Effect } from "../section_list/model.ts";
@@ -26,6 +26,7 @@ export interface TreeSpec {
   title?: string;
   rows: TreeNode[] | "loading";
   multi?: boolean;
+  free_keys?: string[];
   search?: boolean;
   esc?: "close";
   empty?: string;
@@ -292,7 +293,7 @@ function key(st: TreeState, k: string): R {
   if (k === "down") return applyNav(st, "j");
   if (k === "up") return applyNav(st, "k");
   if ((k === "/" || k === "n" || k === "N") && !st.spec.search) return none;
-  if (st.nav.pending === "g" || NAV_KEYS.has(k) || /^[0-9]$/.test(k)) return applyNav(st, k);
+  if (st.nav.pending === "g" || isNavKey(st.spec, k) || /^[0-9]$/.test(k)) return applyNav(st, k);
   const act = b.keys[k];
   return act ? run(st, act) : none;
 }
@@ -330,6 +331,7 @@ function applyOps(st: TreeState, ops: { path: string; value: unknown }[]): TreeS
     else if (op.path === "marks" && Array.isArray(op.value))
       cur = { ...cur, marked: op.value.filter((v): v is string => typeof v === "string") };
     else if (op.path === "cursor" && typeof op.value === "string") goto = op.value;
+    else if (op.path === "empty") cur = { ...cur, spec: { ...cur.spec, empty: typeof op.value === "string" ? op.value : undefined } };
     else if (op.path === "rows" && (Array.isArray(op.value) || op.value === "loading"))
       cur = { ...cur, spec: { ...cur.spec, rows: op.value as TreeNode[] | "loading" } };
     else if (op.path === "children" && op.value && typeof op.value === "object") {

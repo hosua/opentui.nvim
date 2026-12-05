@@ -266,6 +266,7 @@ describe("the key table is the binding and the legend", () => {
   const SPECS: Record<string, ListSpec> = {
     all: spec,
     plain: { ...spec, multi: false, search: false, keys: [] },
+    filter: { ...spec, search_mode: "filter" },
   };
   /** Every action name the table binds, except the ones nav.ts and the reducer handle by themselves. */
   const KEYS_PRESSED = [

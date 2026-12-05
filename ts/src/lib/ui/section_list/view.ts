@@ -7,7 +7,21 @@ import { clip, fit, pad, type Row, rowText, type Seg, width } from "../../rows.t
 import { contrast, DEFAULT_THEME, mix, type Theme, tokenColor } from "../../theme.ts";
 import { bandRow } from "../common.ts";
 import { wrapIntro } from "./intro.ts";
-import { type Grp, type IntroSeg, isOpen, type ListState, type RowSpec, rowsOf, type Sect, type Stop, sectionsOf } from "./model.ts";
+import {
+  filterCounts,
+  filterText,
+  type Grp,
+  type IntroSeg,
+  isFilter,
+  isOpen,
+  type ListState,
+  type RowSpec,
+  rowsOf,
+  type Sect,
+  type Stop,
+  sectionsOf,
+  shown as shownState,
+} from "./model.ts";
 
 export interface View {
   /** Exactly `size.h` rows of exactly `size.w` columns. */
@@ -142,10 +156,10 @@ function headerLine(st: ListState, sec: Sect, t: Theme, inline: boolean): Line {
   const stop: Stop = { section: sec.id };
   const sub = sec.subtitle ? [{ t: `  ·  ${sec.subtitle}`, fg: k.desc }] : [];
   if (inline) {
-    const count = sec.intro ? [] : [{ t: ` (${countOf(sec)})`, fg: k.desc }];
+    const count = sec.intro || sec.hideCount ? [] : [{ t: ` (${countOf(sec)})`, fg: k.desc }];
     return { row: [{ t: "  " }, chev, title, ...count, ...sub], stop, sec: sec.id };
   }
-  const count = sec.intro ? "" : sec.rows === "loading" ? "  (…)" : `  (${rowsOf(sec).length})`;
+  const count = sec.intro || sec.hideCount ? "" : sec.rows === "loading" ? "  (…)" : `  (${rowsOf(sec).length})`;
   return { row: [chev, title, { t: count, fg: k.desc }, ...sub], stop, sec: sec.id };
 }
 
@@ -214,8 +228,31 @@ function sectionBlocks(st: ListState, sec: Sect, t: Theme, w: number, query: str
   return blocks;
 }
 
+/** The query line of a filter list: `/query` and how many rows are left of how many there are. */
+function filterRow(st: ListState, t: Theme, w: number): Row | null {
+  const k = t.tokens;
+  const q = filterText(st);
+  if (!st.nav.searching && q === "") return null;
+  const { shown, total } = filterCounts(st);
+  const count = shown === 0 ? "no match" : `${shown} of ${total}`;
+  const left: Row = st.nav.searching
+    ? [
+        { t: "/", fg: k.key, bold: true },
+        { t: `${st.nav.input}▏`, fg: k.fg },
+      ]
+    : [
+        { t: "/", fg: k.key },
+        { t: q, fg: k.fg },
+      ];
+  const right = `${count} `;
+  const used = left.reduce((n, g) => n + width(g.t), 0);
+  const gap = Math.max(2, w - used - width(right));
+  return fit([...left, { t: " ".repeat(gap) }, { t: right, fg: shown === 0 ? k.warn : k.desc }], w, bgOf(t));
+}
+
 function statusRow(st: ListState, t: Theme, w: number): Row | null {
   const k = t.tokens;
+  if (isFilter(st.spec)) return filterRow(st, t, w);
   if (st.nav.searching)
     return fit(
       [
@@ -241,7 +278,8 @@ function statusRow(st: ListState, t: Theme, w: number): Row | null {
 }
 
 /** The width the open rows want in one column, unclipped (a preview pane leaves the list this much). */
-export function naturalWidth(st: ListState): number {
+export function naturalWidth(full: ListState): number {
+  const st = shownState(full);
   let w = 20;
   for (const s of sectionsOf(st.spec)) {
     if (!isOpen(st, s.id)) continue;
@@ -257,11 +295,13 @@ export function naturalWidth(st: ListState): number {
 /** Width of a line's text, for sizing. */
 const lineWidth = (l: Line): number => l.row.reduce((n, g) => n + width(g.t), 0);
 
-export function render(st: ListState, size: Size, theme: Theme): View {
+export function render(full: ListState, size: Size, theme: Theme): View {
   const bg = bgOf(theme);
-  const status = statusRow(st, theme, size.w);
+  const status = statusRow(full, theme, size.w);
   const bodyH = Math.max(1, size.h - (status ? 1 : 0));
-  const query = st.nav.query;
+  // under a filter the rows drawn are the ones that match, and the matched letters are the filter's
+  const st = shownState(full);
+  const query = isFilter(full.spec) ? filterText(full) : st.nav.query;
   const secs = sectionsOf(st.spec);
   const intro = secs.filter((s) => s.intro);
   const list = secs.filter((s) => !s.intro);

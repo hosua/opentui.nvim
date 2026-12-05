@@ -271,8 +271,17 @@
         "multi": {
           "type": "boolean"
         },
+        "free_keys": {
+          "type": "array",
+          "items": {
+            "enum": ["p", "g"]
+          }
+        },
         "search": {
           "type": "boolean"
+        },
+        "search_mode": {
+          "enum": ["filter"]
         },
         "start": {
           "type": "string",
@@ -309,6 +318,9 @@
               },
               "subtitle": {
                 "type": "string"
+              },
+              "hide_count": {
+                "type": "boolean"
               },
               "groups": {
                 "type": "array",
@@ -406,11 +418,20 @@
         "multi": {
           "type": "boolean"
         },
+        "free_keys": {
+          "type": "array",
+          "items": {
+            "enum": ["p", "g"]
+          }
+        },
         "search": {
           "type": "boolean"
         },
         "empty": {
           "type": "string"
+        },
+        "intro": {
+          "$ref": "#/defs/intro"
         },
         "keys": {
           "type": "array",
@@ -477,6 +498,12 @@
         },
         "multi": {
           "type": "boolean"
+        },
+        "free_keys": {
+          "type": "array",
+          "items": {
+            "enum": ["p", "g"]
+          }
         },
         "search": {
           "type": "boolean"
@@ -902,6 +929,9 @@
         },
         "has_on_preview": {
           "type": "boolean"
+        },
+        "body_first": {
+          "type": "boolean"
         }
       }
     },
@@ -914,7 +944,7 @@
           "minLength": 1
         },
         "kind": {
-          "enum": ["lines", "diff", "code", "error", "empty", "loading"]
+          "enum": ["lines", "diff", "code", "markdown", "styled", "error", "empty", "loading"]
         },
         "lines": {
           "type": "array",
@@ -924,6 +954,25 @@
         },
         "lang": {
           "type": "string"
+        },
+        "segs": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["t"],
+              "properties": {
+                "t": {
+                  "type": "string"
+                },
+                "hl": {
+                  "type": "string"
+                }
+              }
+            }
+          }
         },
         "message": {
           "type": "string"
@@ -989,6 +1038,46 @@
       },
       "required": ["id", "label"]
     },
+    "intro": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["segs"],
+            "properties": {
+              "segs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["t"],
+                  "properties": {
+                    "t": {
+                      "type": "string"
+                    },
+                    "hl": {
+                      "type": "string"
+                    },
+                    "sep": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              },
+              "hang": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        ]
+      }
+    },
     "tableRow": {
       "type": "object",
       "additionalProperties": false,
@@ -1014,6 +1103,18 @@
         },
         "kind": {
           "type": "string"
+        },
+        "cell_hl": {
+          "type": "object"
+        },
+        "expanded": {
+          "type": "boolean"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/defs/tableRow"
+          }
         }
       },
       "required": ["id", "cells"]

@@ -1,6 +1,6 @@
 import type { Kind } from "../kind.ts";
 import { SEARCH_LEGEND as SEARCH } from "../section_list/keytable.ts";
-import { bindings, initState, reduce, rowList, type TableAction, type TableSpec, type TableState } from "./model.ts";
+import { bindings, initState, reduce, rowList, type TableAction, type TableSpec, type TableState, visible } from "./model.ts";
 import { naturalWidth, render } from "./view.ts";
 
 export const tableKind: Kind<TableState> = {
@@ -13,9 +13,13 @@ export const tableKind: Kind<TableState> = {
     const view = render(s, size, theme);
     return {
       rows: view.rows,
-      hit(line) {
+      hit(line, x) {
         const id = view.ids[line];
-        return id === undefined ? null : { type: "click", row: id, select: s.cursor === id };
+        if (id === undefined) return null;
+        // a press on the chevron of a row that folds folds it; a second press on the row selects
+        const v = visible(s).find((n) => n.row.id === id);
+        const chev = 2 + (s.spec.multi ? 2 : 0) + 2 * (v?.depth ?? 0);
+        return { type: "click", row: id, select: s.cursor === id, fold: v?.kids === true && x >= chev && x < chev + 2 };
       },
     };
   },

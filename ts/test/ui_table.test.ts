@@ -124,6 +124,6 @@ describe("table view", () => {
   test("click moves the cursor, a second click selects", () => {
     const v = tableKind.render(init(), SIZE, theme);
     expect(v.hit(0, 3)).toBeNull();
-    expect(v.hit(2, 3)).toEqual({ type: "click", row: "p48213", select: false });
+    expect(v.hit(2, 3)).toEqual({ type: "click", row: "p48213", select: false, fold: false });
   });
 });

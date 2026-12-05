@@ -148,3 +148,36 @@ describe("keys on a dialog", () => {
     expect(withKeys(legend, [])).toBe(legend);
   });
 });
+
+describe("rules.centered_title", () => {
+  const top = (centered?: boolean) =>
+    rowText(
+      chrome([], {
+        w: 30,
+        h: 2,
+        title: "Title",
+        legend,
+        theme: themes.catppuccin as (typeof themes)[string] & object,
+        legendStyle: { ...DEFAULT_LEGEND_STYLE, ...(centered === undefined ? {} : { centered }) },
+      })[0] as Row,
+    );
+
+  test("the title is centred by default", () => {
+    expect(top()).toBe(`╭${"─".repeat(10)} Title ${"─".repeat(11)}╮`);
+  });
+
+  test("off alone: it starts at the left corner, the rest of the frame is unchanged", () => {
+    expect(top(false)).toBe(`╭ Title ${"─".repeat(21)}╮`);
+  });
+
+  test("a mount carries it in settings.rules", () => {
+    expect(legendStyleFromMount(undefined, { centered_title: false }).centered).toBe(false);
+    expect(legendStyleFromMount(undefined, { centered_title: true }).centered).toBeUndefined();
+    expect(legendStyleFromMount(undefined, undefined)).toEqual(DEFAULT_LEGEND_STYLE);
+    expect(legendStyleFromMount({ position: "none" }, { centered_title: false })).toEqual({
+      ...DEFAULT_LEGEND_STYLE,
+      position: "none",
+      centered: false,
+    });
+  });
+});

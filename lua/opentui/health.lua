@@ -29,17 +29,21 @@ local function renderer_section()
       vim.tbl_count(r.tokens)
     )
   )
-  if #r.adjusted == 0 then
+  if require("opentui.settings").min_contrast() == 0 then
+    h.info "contrast: the guard is off (rules.contrast_guard = false): windows use the theme's own colours"
+  elseif #r.adjusted == 0 then
     h.ok(
       ("contrast: key, desc and fg reach %.1f:1 against the background"):format(
-        require("opentui.config").get().ui.min_contrast
+        require("opentui.settings").min_contrast()
       )
     )
   end
   for _, a in ipairs(r.adjusted) do
     h.warn(
       ("contrast: %s %s had %.1f:1, blended to %s (%.1f:1)"):format(a.token, a.from, a.before, a.to, a.after),
-      { "set ui.min_contrast = 0 to turn the guard off, or define the highlight group yourself" }
+      {
+        "set rules.contrast_guard = false (or :OpenTUI settings) to turn the guard off, or define the highlight group yourself",
+      }
     )
   end
 end

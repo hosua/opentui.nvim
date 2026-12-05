@@ -163,6 +163,7 @@ function M.open(opts)
     title = title0,
     footer = chunks,
     footer_pos = "center",
+    title_pos = require("opentui.settings").title_pos(),
     filetype = "opentui",
     zindex = 60,
     wo = { winfixbuf = true },
@@ -177,7 +178,7 @@ function M.open(opts)
     end
     local r = rect()
     local t, foot = borders(r.width)
-    float.configure(f, r, t, foot, { footer_pos = "center" })
+    float.configure(f, r, t, foot, { footer_pos = "center", title_pos = require("opentui.settings").title_pos() })
   end
   local legend_file = vim.fn.tempname()
   local unsubscribe

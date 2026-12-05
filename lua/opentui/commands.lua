@@ -79,6 +79,21 @@ M.subcommands = {
       vim.notify("opentui: usage: :OpenTUI messages on|off|status", vim.log.levels.ERROR)
     end
   end,
+  --- :OpenTUI settings [reset]  the eight toggles in a form (saved as you change them); `reset` deletes the saved file
+  settings = function(args)
+    local sub = args[1]
+    if sub == nil or sub == "" then
+      return require("opentui.settings_ui").open()
+    end
+    if sub == "reset" then
+      require("opentui.settings").reset()
+      return vim.notify(
+        "opentui: settings reset (" .. require("opentui.settings").path() .. " removed)",
+        vim.log.levels.INFO
+      )
+    end
+    vim.notify("opentui: usage: :OpenTUI settings [reset]", vim.log.levels.ERROR)
+  end,
   --- :OpenTUI md <file>  view a markdown file in a float
   md = function(args)
     local file = args[1]
@@ -99,6 +114,7 @@ M.args = {
   demo = { "confirm", "input", "form", "tabs", "table", "tree", "preview", "app", "popup" },
   theme = { "dump" },
   messages = { "on", "off", "status" },
+  settings = { "reset" },
 }
 
 --- @param fargs string[]

@@ -92,6 +92,11 @@ export interface MountPayload {
   capabilities: { truecolor: boolean };
   /** `setup({ legend })`: how the legend is drawn (see `LegendStyle`). Absent: the default. */
   legend?: { position?: "bottom" | "top" | "none"; separator?: string; icons?: boolean };
+  /**
+   * The resolved settings (05-rpc-protocol.md): `legend` as above and `rules`, the eight toggles
+   * (`legend_position` is a value). The TUI never reads the settings file; Lua resolves it.
+   */
+  settings?: { legend?: MountPayload["legend"]; rules?: Record<string, boolean | string> };
   /** `setup({ icons })`: the glyph in front of a level's title (`warn`, `danger`, `info`, `ok`). */
   icons?: Record<string, string>;
 }

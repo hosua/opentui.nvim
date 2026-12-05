@@ -38,11 +38,16 @@ local TO_ICON = {
   backspace = "⌫",
 }
 
---- The legend settings in effect: the config's, filled with the defaults.
+--- The legend settings in effect: the config's, filled with the defaults. `position` and `icons` are the
+--- rules `legend_position` and `icons` (opentui.settings): `setup({ legend })` overrides them, the saved
+--- settings override both.
 --- @return { position: string, separator: string, icons: boolean }
 function M.get()
   local cfg = require("opentui.config").get()
-  return vim.tbl_extend("force", vim.deepcopy(require("opentui.config").defaults.legend), cfg.legend or {})
+  local out = vim.tbl_extend("force", vim.deepcopy(require("opentui.config").defaults.legend), cfg.legend or {})
+  local rules = require("opentui.settings").legend()
+  out.position, out.icons = rules.position, rules.icons
+  return out
 end
 
 --- One key as the legend shows it. Pure.

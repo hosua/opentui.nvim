@@ -64,7 +64,6 @@ describe("messages model: kinds", function()
       "quickfix",
       "verbose",
       "progress",
-      "wildlist",
       "",
       "mykind",
       "search_cmd",
@@ -326,12 +325,60 @@ describe("messages model: the command line", function()
     eq({}, names(st))
   end)
 
-  it("a line longer than the screen scrolls so the cursor stays visible", function()
-    local st = new { columns = 20 }
-    model.apply(st, "cmdline_show", { { 0, string.rep("x", 50), 0 } }, 50, ":", "", 0, 1)
+  it("a line longer than the screen wraps over rows like Vim, nothing is cut", function()
+    local st = new { columns = 20, lines = 24 }
+    local text = string.rep("abcdefghij", 38) -- 380 characters
+    model.apply(st, "cmdline_show", { { 0, text, 0 } }, #text, ":", "", 0, 1)
     local l = model.layers(st).cmdline
-    ok(vim.fn.strdisplaywidth(l.lines[1]) <= 20)
-    eq(#l.lines[1] - 1, l.cursor.col)
+    eq(":" .. text .. " ", table.concat(l.lines))
+    eq(20, #l.lines, "380 characters plus the prompt and the cursor take 20 rows of 20")
+    for _, row in ipairs(l.lines) do
+      ok(vim.fn.strdisplaywidth(row) <= 20, row)
+    end
+    eq(23, l.rect.row + l.rect.height - 1, "the last row is the command line row")
+    eq(#l.lines - 1, l.cursor.row)
+    eq(4, l.rect.row, "it grows upward from the last row")
+  end)
+
+  it("the cursor in the middle of a wrapped line is on its own row", function()
+    local st = new { columns = 10 }
+    model.apply(st, "cmdline_show", { { 0, string.rep("x", 25), 0 } }, 12, ":", "", 0, 1)
+    local l = model.layers(st).cmdline
+    eq({ row = 1, col = 3, len = 1 }, l.cursor)
+  end)
+
+  it("the completion list (wildlist) sits above the command line and goes with it", function()
+    local st = new { columns = 40 }
+    model.apply(st, "cmdline_show", { { 0, "e fil", 0 } }, 5, ":", "", 0, 1)
+    model.apply(
+      st,
+      "msg_show",
+      "wildlist",
+      { { 0, "file1.txt file2.txt file3.txt file4.txt file5.txt\n", 0 } },
+      false,
+      false,
+      false,
+      1
+    )
+    local layers = model.layers(st)
+    ok(layers.wildlist, "drawn")
+    eq(2, #layers.wildlist.lines, "wrapped at the screen width")
+    ok(layers.wildlist.lines[1]:find "file1.txt", layers.wildlist.lines[1])
+    eq(layers.cmdline.rect.row, layers.wildlist.rect.row + layers.wildlist.rect.height)
+    ok(not model.is_modal(st), "it never waits for a key")
+    model.apply(st, "msg_show", "empty", {})
+    eq(nil, model.layers(st).wildlist)
+    model.apply(st, "msg_show", "wildlist", { { 0, "a b\n", 0 } }, false, false, false, 1)
+    model.apply(st, "cmdline_hide", 1, false)
+    eq({}, names(st))
+  end)
+
+  it("a pending special character and a block sit above a wrapped line", function()
+    local st = new { columns = 10 }
+    model.apply(st, "cmdline_show", { { 0, string.rep("y", 15), 0 } }, 15, ":", "", 0, 1)
+    model.apply(st, "cmdline_block_show", { { { 0, "for x in y", 0 } } })
+    local layers = model.layers(st)
+    eq(layers.cmdline.rect.row, layers.cmdblock.rect.row + layers.cmdblock.rect.height)
   end)
 
   it("wide characters are measured in cells", function()
@@ -364,6 +411,29 @@ describe("messages model: mode, showcmd, ruler", function()
     eq(nil, model.layers(st).mode)
     model.apply(st, "cmdline_show", { { 0, "", 0 } }, 0, ":", "", 0, 1)
     eq({ "cmdline" }, names(st))
+  end)
+
+  it("a change of mode replaces the one-line message at once (INSERT, VISUAL, recording)", function()
+    for _, text in ipairs { "-- INSERT --", "-- VISUAL --", "recording @a" } do
+      local st = new()
+      show(st, "echo", "old message")
+      model.apply(st, "msg_showmode", { { 0, text, 0 } })
+      local layers = model.layers(st)
+      eq(text, layers.mode and layers.mode.lines[1])
+      eq(nil, layers.msg)
+    end
+  end)
+
+  it("an unchanged or empty mode event leaves the message alone, showcmd never replaces it", function()
+    local st = new()
+    model.apply(st, "msg_showmode", { { 0, "-- INSERT --", 0 } })
+    show(st, "echo", "new message")
+    model.apply(st, "msg_showmode", { { 0, "-- INSERT --", 0 } })
+    ok(model.layers(st).msg, "same mode again: the message stays")
+    model.apply(st, "msg_showmode", {})
+    ok(model.layers(st).msg, "empty mode: the message stays")
+    model.apply(st, "msg_showcmd", { { 0, "2d", 0 } })
+    ok(model.layers(st).msg and model.layers(st).right, "showcmd sits beside the message")
   end)
 end)
 
@@ -404,5 +474,49 @@ describe("messages model: level from highlights", function()
     end)
     eq("plain", model.layers(st).modal.level)
     eq("ErrorMsg", st.msgs[1].segs[1].hl)
+  end)
+end)
+
+describe("messages model: prompt text", function()
+  it("labels a choice with its whole phrase, not the rest of the word", function()
+    eq(
+      { { key = "O", desc = "ok" }, { key = "L", desc = "load file" }, { key = "a", desc = "load file and options" } },
+      model.choices "[O]K, (L)oad File, Load File (a)nd Options: "
+    )
+    eq(
+      { "O", "E", "R", "D", "Q", "A" },
+      vim.tbl_map(function(c)
+        return c.key
+      end, model.choices "[O]pen Read-Only, (E)dit anyway, (R)ecover, (D)elete it, (Q)uit, (A)bort:")
+    )
+    eq("open", model.choices("[O]pen Read-Only, (E)dit anyway", true)[1].desc)
+  end)
+
+  it("titles a prompt without choices Input, a question with choices Confirm", function()
+    local st = new()
+    model.apply(st, "cmdline_show", { { 0, "bo", 0 } }, 2, "", "Name? ", 0, 1)
+    eq("Input", model.layers(st).prompt.title)
+    local st2 = new()
+    model.apply(st2, "msg_show", "confirm", { { 0, "Save?", 0 } })
+    model.apply(st2, "cmdline_show", { { 0, "", 0 } }, 0, "", "[Y]es, (N)o, (C)ancel: ", 0, 1)
+    eq("Confirm", model.layers(st2).prompt.title)
+    local st3 = new()
+    model.apply(st3, "cmdline_show", { { 0, "", 0 } }, 0, "", "replace with XX? (y)es/(n)o/(a)ll/(q)uit", 0, 1)
+    eq("Confirm", model.layers(st3).prompt.title)
+  end)
+
+  it("the error that titles a dialog (swap file: E325) joins the question", function()
+    local st = new()
+    model.apply(st, "msg_show", "emsg", { { 0, "E325: ATTENTION", 0 } })
+    model.apply(st, "msg_show", "confirm", { { 0, "Found a swap file", 0 } })
+    eq(0, #st.msgs)
+    eq("E325: ATTENTION\nFound a swap file", st.prompt_q.raw)
+  end)
+
+  it("a replayed startup message is an error modal when it holds one", function()
+    local st = new()
+    model.apply(st, "msg_show", "replay", { { 0, "E5108: Error executing lua\nsecond line", 0 } })
+    model.prepare(st, function() end)
+    eq("danger", model.layers(st).modal.level)
   end)
 end)

@@ -129,6 +129,7 @@ M.handlers = H
 function H.msg_show(st, kind, content, replace_last, _, append, id)
   kind = kind or ""
   if kind == "empty" then
+    st.wild = nil
     st.msgs = vim.tbl_filter(function(m)
       return m.modal
     end, st.msgs)
@@ -151,6 +152,10 @@ function H.msg_show(st, kind, content, replace_last, _, append, id)
     return
   end
   local raw = flat(content)
+  if kind == "wildlist" then
+    st.wild = raw
+    return
+  end
   local key
   if kind == "search_cmd" or kind == "search_count" then
     key = "search"
@@ -165,7 +170,7 @@ function H.msg_show(st, kind, content, replace_last, _, append, id)
     tick = st.tick,
     resolved = false,
   }
-  if M.ERROR_KINDS[kind] then
+  if M.ERROR_KINDS[kind] or (kind == "replay" and raw:find "E%d+:") then
     e.level = "danger"
   elseif M.WARN_KINDS[kind] then
     e.level = "warn"
@@ -206,8 +211,20 @@ function H.msg_show(st, kind, content, replace_last, _, append, id)
   end
 end
 
+--- The mode is drawn over the message line, as in Vim: a change to a non-empty text replaces the
+--- one-line message at once instead of hiding behind it. (showcmd has its own cells on the right.)
+local function drop_line_messages(st)
+  st.msgs = vim.tbl_filter(function(m)
+    return m.modal
+  end, st.msgs)
+end
+
 function H.msg_showmode(st, content)
-  st.mode = flat(content)
+  local text = flat(content)
+  if text ~= "" and text ~= st.mode then
+    drop_line_messages(st)
+  end
+  st.mode = text
 end
 
 function H.msg_showcmd(st, content)
@@ -219,6 +236,7 @@ function H.msg_ruler(st, content)
 end
 
 function H.msg_clear(st)
+  st.wild = nil
   st.msgs = vim.tbl_filter(function(m)
     return m.modal
   end, st.msgs)
@@ -262,6 +280,7 @@ function H.cmdline_hide(st, level)
   st.cmds[level or 1] = nil
   if next(st.cmds) == nil then
     st.prompt_q = nil
+    st.wild = nil
   end
 end
 
@@ -572,26 +591,38 @@ function M.legend_width(entries)
   return w + 1
 end
 
---- Choices of a built-in prompt, from the text Neovim sends: `[Y]es, (N)o, (C)ancel` and
---- `(y)es/(n)o/(a)ll/(q)uit/(l)ast/scroll up(^E)/down(^Y)`, `&Yes`.
+--- Choices of a built-in prompt, from the text Neovim sends: `[Y]es, (N)o, (C)ancel`,
+--- `[O]K, (L)oad File, Load File (a)nd Options`, `(y)es/(n)o/(a)ll/(q)uit/(l)ast/scroll up(^E)/down(^Y)`,
+--- `&Yes`. A label is its phrase with the marker taken out. `short` keeps the first word only.
 --- @param prompt string
+--- @param short boolean|nil
 --- @return { key: string, desc: string }[]
-function M.choices(prompt)
+function M.choices(prompt, short)
   local out, seen = {}, {}
   local function add(key, desc)
-    if not seen[key] then
+    desc = vim.trim(desc):lower()
+    if short then
+      desc = desc:match "^%S+" or desc
+    end
+    if key ~= "" and not seen[key] then
       seen[key] = true
       out[#out + 1] = { key = key, desc = desc }
     end
   end
-  for key, rest in prompt:gmatch "[%[%(](%a)[%]%)](%a*)" do
-    add(key, (key .. rest):lower())
-  end
-  for key, rest in prompt:gmatch "&(%a)(%a*)" do
-    add(key, (key .. rest):lower())
-  end
-  for label in prompt:gmatch "%((%^%a)%)" do
-    add(label, label == "^E" and "scroll up" or label == "^Y" and "scroll down" or "key")
+  local body = prompt:gsub("%s*:%s*$", "")
+  for seg in (body .. ","):gmatch "%s*([^,/]-)%s*[,/]" do
+    local ctrl = seg:match "%((%^%a)%)"
+    if ctrl then
+      add(ctrl, ctrl == "^E" and "scroll up" or ctrl == "^Y" and "scroll down" or "key")
+    else
+      local key = seg:match "%[(%a)%]" or seg:match "%((%a)%)" or seg:match "&(%a)"
+      if key then
+        local label = seg:gsub("%[(%a)%]", "%1"):gsub("%((%a)%)", "%1"):gsub("&(%a)", "%1")
+        -- "replace with XX? yes": the question is not part of the choice
+        label = label:match ".*[?:]%s+(.*)$" or label
+        add(key, label)
+      end
+    end
   end
   return out
 end
@@ -634,6 +665,48 @@ function M.cmdline_text(c, columns)
     cursor = cursor - #table.concat(cs, "", 1, drop)
   end
   return line, cursor, cur_ch
+end
+
+--- The command line wrapped over rows of `columns` cells, as Vim does: the rows and where the
+--- cursor is (row 0-based, byte column in that row, byte length of the cell).
+--- @param c table
+--- @param columns integer
+--- @return string[] lines, { row: integer, col: integer, len: integer } cursor
+function M.cmdline_rows(c, columns)
+  local prefix = cmd_prefix(c) .. string.rep(" ", c.indent or 0)
+  local body = c.text
+  local pos = math.min(c.pos or #body, #body)
+  local before, after = body:sub(1, pos), body:sub(pos + 1)
+  if c.special then
+    before = before .. c.special.ch
+  end
+  local line = prefix .. before .. after
+  local at = #prefix + #before
+  local rows, row, w, rowbytes, b = {}, {}, 0, 0, 0
+  local cur
+  for _, ch in ipairs(chars(line)) do
+    local cw = dw(ch)
+    if w + cw > columns and #row > 0 then
+      rows[#rows + 1] = table.concat(row)
+      row, w, rowbytes = {}, 0, 0
+    end
+    if b == at then
+      cur = { row = #rows, col = rowbytes, len = #ch }
+    end
+    row[#row + 1] = ch
+    w, rowbytes, b = w + cw, rowbytes + #ch, b + #ch
+  end
+  if not cur then
+    -- the cursor is after the last character: it needs a cell of its own
+    if w + 1 > columns then
+      rows[#rows + 1] = table.concat(row)
+      row, rowbytes = {}, 0
+    end
+    cur = { row = #rows, col = rowbytes, len = 1 }
+    row[#row + 1] = " "
+  end
+  rows[#rows + 1] = table.concat(row)
+  return rows, cur
 end
 
 --- Layers: name -> { lines, spans, rect, level, title, footer_entries, focusable, border, cursor }.
@@ -718,7 +791,11 @@ function M.layers(st)
       lines[#lines + 1] = text
       cursor_col = cur_col
       choices = M.choices(cmd.prompt)
+      if M.legend_width(choices) > maxw then
+        choices = M.choices(cmd.prompt, true)
+      end
     end
+    local is_input = not st.prompt_q and (not choices or #choices == 0)
     if not choices or #choices == 0 then
       choices = cmd and { { key = "⏎", desc = "accept" }, { key = "Esc", desc = "cancel" } } or {}
     end
@@ -754,7 +831,7 @@ function M.layers(st)
       lines = out_lines,
       spans = spans,
       level = "plain",
-      title = "Confirm",
+      title = is_input and "Input" or "Confirm",
       legend = choices,
       border = true,
       focusable = false,
@@ -769,32 +846,51 @@ function M.layers(st)
     }
   elseif cmd then
     -- ── the command line: `:`, `/`, `?`, `=` ──
-    local text, cursor, cur_ch = M.cmdline_text(cmd, env.columns)
+    local rows, cur = M.cmdline_rows(cmd, env.columns)
+    local h = math.min(#rows, max_h)
+    local first = math.max(1, math.min(#rows - h + 1, cur.row + 1 - h + 1))
+    local shown = vim.list_slice(rows, first, first + h - 1)
+    cur.row = cur.row - (first - 1)
+    local top = line_row - (h - 1)
     layers.cmdline = {
-      lines = { text },
+      lines = shown,
       spans = {},
       border = false,
       focusable = false,
       zindex = 270,
-      cursor = { row = 0, col = cursor, len = #cur_ch },
-      rect = { row = line_row, col = 0, width = env.columns, height = 1 },
+      cursor = cur,
+      rect = { row = math.max(0, top), col = 0, width = env.columns, height = h },
     }
+    if st.wild and st.wild ~= "" then
+      -- the completion list (`wildmode=list`, `<C-d>`) sits above the command line
+      local wrows = M.wrap({ { { text = M.clean(st.wild):gsub("%s+$", "") } } }, env.columns)
+      local wl = M.flatten(wrows)
+      local wh = math.min(#wl, math.max(1, max_h - h))
+      wl = vim.list_slice(wl, 1, wh)
+      layers.wildlist = {
+        lines = wl,
+        spans = {},
+        border = false,
+        focusable = false,
+        zindex = 268,
+        rect = { row = math.max(0, top - wh), col = 0, width = env.columns, height = wh },
+      }
+      top = top - wh
+    end
     if st.block and #st.block > 0 then
       local bl = {}
-      local bw = 1
       for _, l in ipairs(st.block) do
         bl[#bl + 1] = l
-        bw = math.max(bw, dw(l))
       end
-      local h = math.min(#bl, max_h)
-      bl = vim.list_slice(bl, #bl - h + 1)
+      local bh = math.min(#bl, max_h)
+      bl = vim.list_slice(bl, #bl - bh + 1)
       layers.cmdblock = {
         lines = bl,
         spans = {},
         border = false,
         focusable = false,
         zindex = 269,
-        rect = { row = math.max(0, line_row - h), col = 0, width = env.columns, height = h },
+        rect = { row = math.max(0, top - bh), col = 0, width = env.columns, height = bh },
       }
     end
   end

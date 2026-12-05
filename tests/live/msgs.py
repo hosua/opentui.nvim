@@ -94,7 +94,7 @@ class Sess:
 
     def keys(self, *ks):
         for k in ks:
-            if k in ("Enter", "Escape", "Tab", "Space", "BSpace", "C-l", "C-r", "C-c", "C-n", "C-p", "C-e", "C-y"):
+            if k in ("Enter", "Escape", "Tab", "Space", "BSpace", "Up", "Down", "Left", "Right") or re.fullmatch(r"[CM]-\w", k):
                 sh(TM + ["send-keys", "-t", self.name, k])
             else:
                 sh(TM + ["send-keys", "-t", self.name, "-l", k])

@@ -226,7 +226,7 @@ describe("messages model: dismissal state", function()
 
   it("a prompt is not modal: its keys are Neovim's", function()
     local st = new()
-    model.apply(st, "msg_show", "confirm", { { 0, "Save changes to \"a.txt\"?", 0 } })
+    model.apply(st, "msg_show", "confirm", { { 0, 'Save changes to "a.txt"?', 0 } })
     model.apply(st, "cmdline_show", { { 0, "", 0 } }, 0, "", "[Y]es, (N)o, (C)ancel: ", 0, 1)
     ok(model.has_prompt(st))
     model.apply(st, "cmdline_hide", 1, false)
@@ -244,26 +244,38 @@ end)
 
 describe("messages model: prompts", function()
   it("parses choices from what Neovim sends", function()
-    eq({ { key = "Y", desc = "yes" }, { key = "N", desc = "no" }, { key = "C", desc = "cancel" } }, model.choices "[Y]es, (N)o, (C)ancel: ")
     eq(
-      { { key = "y", desc = "yes" }, { key = "n", desc = "no" }, { key = "a", desc = "all" }, { key = "q", desc = "quit" }, { key = "l", desc = "last" } },
+      { { key = "Y", desc = "yes" }, { key = "N", desc = "no" }, { key = "C", desc = "cancel" } },
+      model.choices "[Y]es, (N)o, (C)ancel: "
+    )
+    eq(
+      {
+        { key = "y", desc = "yes" },
+        { key = "n", desc = "no" },
+        { key = "a", desc = "all" },
+        { key = "q", desc = "quit" },
+        { key = "l", desc = "last" },
+      },
       vim.list_slice(model.choices "replace with XX? (y)es/(n)o/(a)ll/(q)uit/(l)ast/scroll up(^E)/down(^Y)", 1, 5)
     )
   end)
 
   it("draws the question, the prompt and the typed text in a float that never takes focus", function()
     local st = new()
-    model.apply(st, "msg_show", "confirm", { { 0, "Save changes to \"a.txt\"?", 0 } })
+    model.apply(st, "msg_show", "confirm", { { 0, 'Save changes to "a.txt"?', 0 } })
     model.apply(st, "cmdline_show", { { 0, "", 0 } }, 0, "", "[Y]es, (N)o, (C)ancel: ", 0, 1)
     model.prepare(st, function() end)
     local p = model.layers(st).prompt
     ok(p, "prompt layer")
     eq(false, p.focusable)
-    eq("Save changes to \"a.txt\"?", p.lines[1])
+    eq('Save changes to "a.txt"?', p.lines[1])
     ok(p.lines[2]:find("[Y]es, (N)o, (C)ancel:", 1, true))
-    eq({ "Y", "N", "C" }, vim.tbl_map(function(c)
-      return c.key
-    end, p.legend))
+    eq(
+      { "Y", "N", "C" },
+      vim.tbl_map(function(c)
+        return c.key
+      end, p.legend)
+    )
   end)
 
   it("input() has no choices: the legend says how to answer", function()
@@ -271,9 +283,12 @@ describe("messages model: prompts", function()
     model.apply(st, "cmdline_show", { { 0, "bo", 0 } }, 2, "", "Name? ", 0, 1)
     local p = model.layers(st).prompt
     eq("Name? bo ", p.lines[1])
-    eq({ "⏎", "Esc" }, vim.tbl_map(function(c)
-      return c.key
-    end, p.legend))
+    eq(
+      { "⏎", "Esc" },
+      vim.tbl_map(function(c)
+        return c.key
+      end, p.legend)
+    )
     eq(6 + 2, p.cursor.col)
   end)
 end)

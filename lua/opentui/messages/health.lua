@@ -11,13 +11,10 @@ function M.check()
   if have == pin then
     h.ok("Neovim " .. have .. " (the version the message takeover was tested on)")
   else
-    h.warn(
-      ("Neovim %s: the message takeover was tested on %s"):format(have, pin),
-      {
-        "ext_messages is experimental and changes between versions",
-        "replay design/spikes scenarios before turning it on",
-      }
-    )
+    h.warn(("Neovim %s: the message takeover was tested on %s"):format(have, pin), {
+      "ext_messages is experimental and changes between versions",
+      "replay design/spikes scenarios before turning it on",
+    })
   end
   local enabled = require("opentui.config").get().messages.enabled
   h.info(("messages.enabled = %s"):format(tostring(enabled)))

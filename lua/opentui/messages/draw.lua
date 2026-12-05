@@ -38,9 +38,16 @@ local LEGEND_HL = { key_hl = "OpenTUILegendKey", desc_hl = "OpenTUILegendDesc" }
 -- theme's Search colours (2.9:1 on one_light). A message is not a match.
 local NO_SEARCH = "Search:NormalFloat,CurSearch:NormalFloat,IncSearch:NormalFloat"
 
+-- Control characters (`^@` in :digraphs) and `list` marks are drawn by Neovim with these groups, not by
+-- a span: the window gets guarded copies of them.
+local WINDOW_GROUPS = { "SpecialKey", "NonText", "Whitespace" }
+
 local function winhl_of(layer)
   -- the pager is a buffer you search (`/`): its matches stay painted
   local nosearch = layer.searchable and "" or ("," .. NO_SEARCH)
+  for _, g in ipairs(WINDOW_GROUPS) do
+    nosearch = nosearch .. "," .. g .. ":" .. M.guard(g, layer.border == true)
+  end
   local base = "NormalFloat:MsgArea" .. nosearch
   if layer.border then
     local highlights = require "popup.highlights"

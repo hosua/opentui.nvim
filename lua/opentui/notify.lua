@@ -386,6 +386,8 @@ local function open_float(lines, o)
   local float = require "popup.float"
   local geometry = require "popup.geometry"
   local style = require "opentui.legend_style"
+  -- our groups (the title and legend colours, the level glyph) exist once the theme is resolved
+  require("opentui.theme").resolve()
   local text = { "" }
   local icon = levels.icon(o.level)
   for i, line in ipairs(lines) do
@@ -424,8 +426,8 @@ local function open_float(lines, o)
     t = title
   end
   local spans = {}
-  if icon ~= "" then
-    spans[1] = { row = 1, col_start = 2, col_end = 2 + #icon, hl = levels.title_group(o.level) }
+  if icon ~= "" and levels.text_group(o.level) then
+    spans[1] = { row = 1, col_start = 2, col_end = 2 + #icon, hl = levels.text_group(o.level) }
   end
   local f = float.open {
     rect = geo,

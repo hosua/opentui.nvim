@@ -19,9 +19,17 @@ cp -r "$LIVE_REAL_DATA/base46" "$LIVE_TMP/data/nvim/base46"
 # The config may already have loaded its own copy of opentui.nvim: drop it so the one under test
 # (first on the runtimepath) is the one the cases use.
 cat > "$LIVE_TMP/cases.lua" <<'LUA'
+local root = "__ROOT__"
 for name in pairs(package.loaded) do
   if name:match "^opentui" then
     package.loaded[name] = nil
+  end
+end
+-- package.preload wins over lazy.nvim's own loader, so every opentui module comes from `root`
+for _, file in ipairs(vim.fn.globpath(root .. "/lua", "opentui/**/*.lua", false, true)) do
+  local name = file:sub(#root + 6, -5):gsub("/", "."):gsub("%.init$", "")
+  package.preload[name] = function(...)
+    return assert(loadfile(file))(name, ...)
   end
 end
 local ui = require "opentui.ui"
@@ -55,6 +63,7 @@ function case.legend(pos)
   require("opentui.config").resolve { auto_build = false, legend = { position = pos } }
 end
 LUA
+sed -i "s|__ROOT__|$root|" "$LIVE_TMP/cases.lua"
 live_nvim 160 44
 srv="$LIVE_TMP/server"
 smoke_keys ":call writefile([v:servername], '$srv')" Enter

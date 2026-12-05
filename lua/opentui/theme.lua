@@ -240,6 +240,12 @@ function M.resolve()
     is_explicit = explicit,
   })
   apply_legend(r.legend)
+  -- meaning colours for text in the body (a level's glyph): the guarded tokens, judged on the page
+  for _, name in ipairs { "danger", "warn", "ok", "info" } do
+    if r.tokens[name] then
+      vim.api.nvim_set_hl(0, require("opentui.levels").text_group(name), { fg = r.tokens[name] })
+    end
+  end
   r.truecolor = vim.o.termguicolors
   return r
 end

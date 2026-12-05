@@ -274,7 +274,13 @@ local function open_confirm(norm, handle, on_closed)
       local upper = #c.key == 1 and c.key:upper() or nil
       if upper and upper ~= c.key and not own[upper] then
         vim.keymap.set("n", upper, function()
-          vim.api.nvim_feedkeys(c.key, "m", false)
+          -- the choice's own mapping on this float (popup.confirm's), run directly
+          local map = vim.api.nvim_buf_call(f.buf, function()
+            return vim.fn.maparg(c.key, "n", false, true)
+          end)
+          if map and map.callback then
+            map.callback()
+          end
         end, { buffer = f.buf, nowait = true, silent = true })
       end
     end

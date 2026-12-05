@@ -435,10 +435,29 @@ require("opentui").setup {
     -- background; below it they are blended toward the text colour. 0 turns the guard off.
     min_contrast = 4.5,
   },
+  -- Takeover of Neovim's messages and command line (design/docs/11-messages.md). Off until turned on.
+  messages = {
+    enabled = false,
+    -- false keeps the user's 'cmdheight'; true lets Neovim set it to 0 while attached.
+    set_cmdheight = false,
+    -- Milliseconds a one-line message and a warn toast stay. 0 keeps a one-line message until cleared.
+    timeout_ms = 4000,
+  },
 }
 ```
 
 `setup()` is optional. Unknown keys produce a warning.
+
+## Messages and the command line
+
+Off by default. `require("opentui").setup { messages = { enabled = true } }` or `:OpenTUI messages on|off|status` takes over Neovim's messages (`vim.ui_attach` with `ext_messages`) and draws them with popup.nvim floats. Neovim 0.12.6 is the tested version; `:checkhealth opentui` warns on any other.
+
+- Errors (`emsg`, `echoerr`, `lua_error`, `rpc_error`, `vim.notify` ERROR) open a modal anchored to the bottom. Any key closes it and is still acted on; `⏎` and `␣` only close it.
+- Warnings become a toast. Ordinary messages use one line at the bottom. Several lines, long text and listings use a bordered float; text that does not fit goes to a scrolling pager (`j/k`, `<C-d>/<C-u>`, `gg/G`, `/` to search, `q`/`Esc` to close).
+- `:messages` opens a `ui.list` with search.
+- The command line (`:`, `/`, `?`), the mode, `showcmd` and the ruler are drawn too, because `ext_messages` takes them with it.
+- Built-in prompts (`:confirm`, `:s///c`, `input()`, `inputlist()`) are shown in a float that never takes focus. Neovim still reads the answer keys.
+- Safety: the callback and every draw run under `pcall`. The first error detaches, the built-in messages return and the lost message is echoed again. It never attaches headless, inside VS Code, or beside Neovim's built-in `ui2` or noice.nvim.
 
 ## Writing a plugin app for `run`
 

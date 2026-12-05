@@ -9,7 +9,11 @@ local M = {}
 
 --- @param opts table|nil user overrides, merged over config.defaults
 function M.setup(opts)
-  require("opentui.config").resolve(opts)
+  local cfg = require("opentui.config").resolve(opts)
+  -- the message code loads only when it is asked for
+  if cfg.messages.enabled then
+    require("opentui.messages").setup()
+  end
 end
 
 --- Pure: argument list for the binary. See opentui.argv.

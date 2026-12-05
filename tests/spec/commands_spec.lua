@@ -8,7 +8,7 @@ describe("commands", function()
   end)
 
   it("completes subcommand names", function()
-    eq({ "md", "modules" }, commands.complete("m", "OpenTUI m", 9))
+    eq({ "md", "messages", "modules" }, commands.complete("m", "OpenTUI m", 9))
   end)
 
   it("complains about an unknown subcommand instead of failing silently", function()

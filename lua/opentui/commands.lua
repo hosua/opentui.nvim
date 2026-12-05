@@ -62,6 +62,23 @@ M.subcommands = {
     end
     print(require("opentui.theme").dump())
   end,
+  --- :OpenTUI messages [on|off|status]  take over Neovim's messages and command line (off by default)
+  messages = function(args)
+    local sub = args[1] or "status"
+    local messages = require "opentui.messages"
+    if sub == "on" then
+      local ok, why = messages.enable()
+      if not ok then
+        vim.notify("opentui: messages stay off: " .. tostring(why), vim.log.levels.WARN)
+      end
+    elseif sub == "off" then
+      messages.disable()
+    elseif sub == "status" then
+      print("opentui messages: " .. messages.status())
+    else
+      vim.notify("opentui: usage: :OpenTUI messages on|off|status", vim.log.levels.ERROR)
+    end
+  end,
   --- :OpenTUI md <file>  view a markdown file in a float
   md = function(args)
     local file = args[1]
@@ -78,8 +95,11 @@ M.subcommands = {
 }
 
 --- @type table<string, string[]> second words per subcommand, for completion
-M.args =
-  { demo = { "confirm", "input", "form", "tabs", "table", "tree", "preview", "app", "popup" }, theme = { "dump" } }
+M.args = {
+  demo = { "confirm", "input", "form", "tabs", "table", "tree", "preview", "app", "popup" },
+  theme = { "dump" },
+  messages = { "on", "off", "status" },
+}
 
 --- @param fargs string[]
 --- @param bang boolean

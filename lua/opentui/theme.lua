@@ -245,6 +245,40 @@ function M.compute(read, o)
   return { tokens = tokens, transparent = transparent, adjusted = adjusted, legend = legend }
 end
 
+--- The window highlight that paints a buffer window's search matches with the derived groups.
+M.SEARCH_WINHL = "Search:OpenTUISearch,CurSearch:OpenTUICurSearch,IncSearch:OpenTUIIncSearch"
+
+local SEARCH_GROUPS = { OpenTUISearch = "Search", OpenTUICurSearch = "CurSearch", OpenTUIIncSearch = "IncSearch" }
+
+--- The derived search groups: the theme's match background, with a text colour that reads on it.
+--- Neovim paints `Search` over the text of a buffer window (the pager, a plugin's list float), in
+--- the theme's own text colour: light text on the yellow match was 2.1:1 on light themes. Pure.
+--- @param get fun(group: string, attr: "fg"|"bg"): integer|nil
+--- @param o { text: string, page: string, min: number }
+--- @return { name: string, source: string, fg: string, bg: string }[]
+function M.search_groups(get, o)
+  local out = {}
+  for _, name in ipairs { "OpenTUISearch", "OpenTUICurSearch", "OpenTUIIncSearch" } do
+    local source = SEARCH_GROUPS[name]
+    local bg, fg = get(source, "bg"), get(source, "fg")
+    if bg then
+      local base = fg and color.from_int(fg) or o.text
+      local fixed = color.on_bg(base, color.from_int(bg), o.text, o.page, o.min + M.GUARD_MARGIN)
+      out[#out + 1] = { name = name, source = source, fg = fixed, bg = color.from_int(bg) }
+    end
+  end
+  return out
+end
+
+local function apply_search(tokens)
+  local min = require("opentui.settings").min_contrast()
+  local page = tokens.bg or (vim.o.background == "light" and "#ffffff" or "#000000")
+  local groups = M.search_groups(attr_of, { text = tokens.fg, page = page, min = min })
+  for _, g in ipairs(groups) do
+    vim.api.nvim_set_hl(0, g.name, { fg = g.fg, bg = g.bg })
+  end
+end
+
 --- The tokens for the current colour scheme, as the `theme` and `mount` messages carry them.
 --- @return { tokens: table<string,string>, transparent: boolean, truecolor: boolean, adjusted: table[] }
 function M.resolve()
@@ -261,6 +295,7 @@ function M.resolve()
     meaning_colors = settings.rule "meaning_colors",
   })
   apply_legend(r.legend)
+  apply_search(r.tokens)
   -- meaning colours for text in the body (a level's glyph): the guarded tokens, judged on the page
   for _, name in ipairs { "danger", "warn", "ok", "info" } do
     if r.tokens[name] then

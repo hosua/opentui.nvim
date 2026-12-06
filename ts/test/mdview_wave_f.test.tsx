@@ -10,7 +10,7 @@ import { act, useState } from "react";
 import type { PriorityItem } from "../src/lib/legend.ts";
 import { MdView, type MdViewApi, type MdViewProps } from "../src/lib/mdview.tsx";
 import { C } from "../src/lib/palette.ts";
-import { contrast, loadThemeFile, ThemeProvider } from "../src/lib/theme.ts";
+import { contrast, loadThemeFile, matchColor, ThemeProvider } from "../src/lib/theme.ts";
 import { paint } from "../src/lib/truecolor.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -396,9 +396,10 @@ describe("md_search", () => {
 
 describe("MdView search highlight in the three themes", () => {
   const dir = join(import.meta.dir, "fixtures/themes");
-  for (const file of readdirSync(dir)) {
-    test(`${file}: the match is the theme's match token, and it reads on the page at 4.5:1`, async () => {
-      const theme = loadThemeFile(join(dir, file));
+  const files = [...readdirSync(dir).map((f) => join(dir, f)), join(import.meta.dir, "fixtures/theme_latte_raw.json")];
+  for (const file of files) {
+    test(`${file.split("/").pop()}: the match is the theme's match colour, and it reads on the page at 4.5:1`, async () => {
+      const theme = loadThemeFile(file);
       const setup = await testRender(
         <ThemeProvider theme={theme}>
           <MdView content={PAGE} title="T" legend={false} truecolor themed header={false} onQuit={() => {}} />
@@ -432,8 +433,8 @@ describe("MdView search highlight in the three themes", () => {
         .lines.flatMap((l) => l.spans)
         .find((x) => x.text.includes("needle"));
       expect(span).toBeDefined();
-      expect(hex((span as NonNullable<typeof span>).fg)).toBe(paint(theme.tokens.match, true).toLowerCase());
-      expect(contrast(theme.tokens.match, theme.tokens.bg)).toBeGreaterThanOrEqual(4.5);
+      expect(hex((span as NonNullable<typeof span>).fg)).toBe(paint(matchColor(theme), true).toLowerCase());
+      expect(contrast(matchColor(theme), theme.tokens.bg)).toBeGreaterThanOrEqual(4.5);
     });
   }
 });

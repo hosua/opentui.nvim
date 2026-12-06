@@ -4,7 +4,7 @@
 import { score } from "../../fuzzy.ts";
 import { balance, GUTTER, MIN_DESC, ncols, type Size, scrollTop } from "../../layout.ts";
 import { clip, fit, pad, type Row, rowText, type Seg, width } from "../../rows.ts";
-import { contrast, DEFAULT_THEME, mix, type Theme, tokenColor } from "../../theme.ts";
+import { contrast, DEFAULT_THEME, matchColor, mix, type Theme, tokenColor } from "../../theme.ts";
 import { bandRow } from "../common.ts";
 import { wrapIntro } from "./intro.ts";
 import {
@@ -120,7 +120,7 @@ function rowSegs(r: RowSpec, st: ListState, t: Theme, c: Cols, query: string, av
   const k = t.tokens;
   const marked = st.marked.includes(r.id);
   const hit = query !== "" && score(query, [r.mode, r.lhs, r.label, r.hint].filter(Boolean).join(" ")) !== null;
-  const label = r.disabled ? k.dim : r.hl ? tokenColor(t, r.hl) : hit ? k.match : k.label;
+  const label = r.disabled ? k.dim : r.hl ? tokenColor(t, r.hl) : hit ? matchColor(t) : k.label;
   const segs: Seg[] = [{ t: "  " }];
   if (marked) segs.push({ t: "● ", fg: k.ok, meaning: true });
   else if (!c.keyed && !st.spec.multi) segs.push({ t: "• ", fg: k.bullet });

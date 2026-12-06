@@ -23,7 +23,7 @@ import { highlightSpans, smartCase } from "./md_search.ts";
 import { initNav, type Nav, navKey } from "./nav.ts";
 import { C } from "./palette.ts";
 import type { Row } from "./rows.ts";
-import { type Tokens, useTheme } from "./theme.ts";
+import { matchColor, readable, type Tokens, useTheme } from "./theme.ts";
 import { paint } from "./truecolor.ts";
 import { Legend, Line, TooSmall } from "./ui.tsx";
 
@@ -96,7 +96,7 @@ function themedStyle(tc: boolean, owner: unknown, k: Tokens): SyntaxStyle {
       "markup.link": fg(k.info, { underline: true }),
       "markup.link.label": fg(k.info, { underline: true }),
       "markup.link.url": fg(k.desc),
-      "markup.raw": fg(k.match),
+      "markup.raw": fg(readable(k.match, k.bg, k)),
       "markup.list": fg(k.bullet),
       "markup.quote": fg(k.desc, { italic: true }),
       keyword: fg(k.mode, { bold: true }),
@@ -265,7 +265,7 @@ export function MdView(p: MdViewProps) {
         page: theme.transparent ? undefined : theme.tokens.bg,
         text: theme.tokens.fg,
         dim: theme.tokens.desc,
-        match: theme.tokens.match,
+        match: matchColor(theme),
         warn: theme.tokens.warn,
         bar: theme.transparent ? undefined : theme.tokens.bg,
       }

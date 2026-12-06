@@ -191,6 +191,8 @@ describe("docs/api", function()
       "handle.close",
       "handle.is_open",
       "handle.focus",
+      "handle.blur",
+      "ui.focus",
       -- the base module
       "opentui.argv",
       "opentui.run",
@@ -251,7 +253,7 @@ describe("docs/api", function()
         seen = seen + 1
       end
     end
-    eq(15, seen, "handle pages")
+    eq(16, seen, "handle pages")
   end)
 end)
 

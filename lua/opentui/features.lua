@@ -106,6 +106,8 @@ M.table = {
 
   -- core requests, wave F
   ensure_why = true, -- opentui.ensure(cb): cb(ok, why)
+  app_position = true, -- ui.app { position = "center"|"right"|"left"|"bottom", size }
+  app_modal = true, -- ui.app { modal = false, focus_key }: no cursor on open; h:blur(), ui.focus(id), :OpenTUI focus
   app_script_emit = true, -- `opentui-nvim app --script`: the step { emit = name, payload = … } plays h:emit
 
   -- tables

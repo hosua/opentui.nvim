@@ -339,9 +339,19 @@ function Session:track_focus()
     if focused ~= self.focused then
       self.focused = focused
       self:send("focus", { focused = focused })
+      -- a window that is not modal is entered with `<C-w>w` or a click: that lands in normal mode
+      -- of a terminal buffer, and the app wants the keys
+      if focused and self.norm.modal == false and vim.bo[vim.api.nvim_win_get_buf(win)].buftype == "terminal" then
+        vim.cmd "startinsert"
+      end
     end
   end
-  self.focused = true
+  -- a window that is not modal opened without the cursor: the app (which starts out focused) is
+  -- told once it has drawn its first frame
+  self.focused = vim.api.nvim_get_current_win() == win
+  if not self.focused then
+    self:later("focus", { focused = false })
+  end
   vim.api.nvim_create_autocmd({ "WinEnter", "WinLeave" }, {
     group = group,
     callback = function()
@@ -536,6 +546,9 @@ function M.new(norm, o)
     width = width,
     height = height,
     explicit_width = norm.width ~= nil or nil,
+    position = norm.position,
+    size = norm.size,
+    modal = norm.modal,
     on_exit = function(code, tail)
       session:exited(code, tail)
     end,

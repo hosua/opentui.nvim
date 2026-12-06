@@ -10,7 +10,23 @@ afterEach(() => open?.renderer.destroy());
 
 const filler = (tag: string) => Array.from({ length: 20 }, (_, i) => `${tag} filler ${i + 1}.\n`);
 const page = (tail: string) =>
-  ["# Top", "", "intro text", "", "## Mid", "", ...filler("mid"), "## Deep", "", "keptneedle lives here.", "", ...filler("deep"), "## End", "", tail].join("\n");
+  [
+    "# Top",
+    "",
+    "intro text",
+    "",
+    "## Mid",
+    "",
+    ...filler("mid"),
+    "## Deep",
+    "",
+    "keptneedle lives here.",
+    "",
+    ...filler("deep"),
+    "## End",
+    "",
+    tail,
+  ].join("\n");
 
 function Swap(p: { set: (fn: (c: string) => void) => void; first: string; viewRef: { current: MdViewApi | null } }) {
   const [content, setContent] = useState(p.first);

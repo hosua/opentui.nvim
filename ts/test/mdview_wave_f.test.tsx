@@ -1,5 +1,7 @@
 // MdView, wave F: `active`, `renderBlock`, the search match highlight, and the heading api.
 import { afterEach, describe, expect, test } from "bun:test";
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
 import { TextRenderable } from "@opentui/core";
 import type { KeyInput } from "@opentui/core/testing";
 import { useRenderer } from "@opentui/react";
@@ -8,6 +10,7 @@ import { act, useState } from "react";
 import type { PriorityItem } from "../src/lib/legend.ts";
 import { MdView, type MdViewApi, type MdViewProps } from "../src/lib/mdview.tsx";
 import { C } from "../src/lib/palette.ts";
+import { contrast, loadThemeFile, ThemeProvider } from "../src/lib/theme.ts";
 import { paint } from "../src/lib/truecolor.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -323,4 +326,48 @@ describe("md_search", () => {
     expect(out[4]).toBe(spans[1]);
     expect(highlightSpans(spans, "", fg, 8)).toBe(spans);
   });
+});
+
+describe("MdView search highlight in the three themes", () => {
+  const dir = join(import.meta.dir, "fixtures/themes");
+  for (const file of readdirSync(dir)) {
+    test(`${file}: the match is the theme's match token, and it reads on the page at 4.5:1`, async () => {
+      const theme = loadThemeFile(join(dir, file));
+      const setup = await testRender(
+        <ThemeProvider theme={theme}>
+          <MdView content={PAGE} title="T" legend={false} truecolor themed header={false} onQuit={() => {}} />
+        </ThemeProvider>,
+        { width: 80, height: 14 },
+      );
+      open = setup;
+      const settle = async (n = 3) => {
+        for (let i = 0; i < n; i++)
+          await act(async () => {
+            await setup.renderOnce();
+          });
+      };
+      await settle();
+      for (const k of ["/", "n", "e", "e", "d", "l", "e", "return"])
+        await act(async () => {
+          if (k === "return") setup.mockInput.pressKey("RETURN");
+          else setup.mockInput.pressKey(k);
+        });
+      await settle();
+      const hex = (c: { r: number; g: number; b: number }) =>
+        `#${[c.r, c.g, c.b]
+          .map((v) =>
+            Math.round(v * 255)
+              .toString(16)
+              .padStart(2, "0"),
+          )
+          .join("")}`;
+      const span = setup
+        .captureSpans()
+        .lines.flatMap((l) => l.spans)
+        .find((x) => x.text.includes("needle"));
+      expect(span).toBeDefined();
+      expect(hex((span as NonNullable<typeof span>).fg)).toBe(paint(theme.tokens.match, true).toLowerCase());
+      expect(contrast(theme.tokens.match, theme.tokens.bg)).toBeGreaterThanOrEqual(4.5);
+    });
+  }
 });

@@ -109,17 +109,27 @@ local function open_menu(spec)
     local plain = menu.HL.label
     spec.hl = { error = plain, warn = plain, ok = plain, info = plain, mark = plain }
   end
+  local style = require "opentui.legend_style"
+  local legend = style.get()
+  -- A popup.nvim that styles its own legend (legend position, separator, icons, title_pos) is asked to;
+  -- an older one draws the default and the border is rewritten below.
+  local native = menu.LEGEND_OPTIONS == true
+  if native then
+    spec.legend = { position = legend.position, separator = legend.separator, icons = legend.icons }
+    spec.title_pos = require("opentui.settings").title_pos()
+  end
   local f = menu.open(spec)
   if not f then
     return nil
   end
-  local style = require "opentui.legend_style"
-  local legend = style.get()
   if
-    legend.position ~= "bottom"
-    or not legend.icons
-    or legend.separator ~= "  "
-    or settings.title_pos() ~= "center"
+    not native
+    and (
+      legend.position ~= "bottom"
+      or not legend.icons
+      or legend.separator ~= "  "
+      or settings.title_pos() ~= "center"
+    )
   then
     -- Consume popup's own footer, including dismiss and plugin keys. Only key chunks are
     -- rewritten; e.g. a description containing the text "Enter" must not become a glyph.

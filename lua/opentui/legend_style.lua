@@ -88,9 +88,24 @@ function M.entries(entries, icons)
   return out
 end
 
+--- Whether popup.nvim's `hints.chunks` takes `opts.sep` (an older one only reads its `SEP` field).
+--- @return boolean
+local function native_sep()
+  local ok, chunks = pcall(require("popup.hints").chunks, { { "a", "b" }, { "c", "d" } }, 80, { sep = "|" })
+  if not ok then
+    return false
+  end
+  for _, c in ipairs(chunks) do
+    if c[1]:find("|", 1, true) then
+      return true
+    end
+  end
+  return false
+end
+
 --- Footer chunks (`{ text, hl }`) of `entries` that fit `width` cells, with the style's separator.
 --- The last entry is never dropped; `drop` names keys (as in `entries`) that go first. popup.nvim's
---- `hints.chunks` does the fit; its separator is a module field, set for the call.
+--- `hints.chunks` does the fit with `opts.sep`; one without it gets its `SEP` field set for the call.
 --- @param entries table[] `{ key, desc }` pairs, keys already as they are to be shown
 --- @param width integer cells the chunks (with their padding) may use
 --- @param o { key_hl: string, desc_hl: string, drop: string[]|nil, separator: string|nil }
@@ -101,15 +116,18 @@ function M.chunks(entries, width, o)
   end
   local hints_mod = require "popup.hints"
   local sep = o.separator or M.get().separator
+  local native = native_sep()
   local hints = {}
   for i, e in ipairs(entries) do
     hints[i] = { e[1], e[2], keep = i == #entries or nil }
   end
   local old = hints_mod.SEP
-  hints_mod.SEP = sep
+  if not native then
+    hints_mod.SEP = sep
+  end
   local ok, chunks = pcall(function()
     local function fits(list)
-      return dw(" " .. hints_mod.text(list) .. " ") <= width
+      return dw(" " .. hints_mod.text(list, sep) .. " ") <= width
     end
     for _, key in ipairs(o.drop or {}) do
       if fits(hints) then
@@ -122,7 +140,7 @@ function M.chunks(entries, width, o)
         end
       end
     end
-    return hints_mod.chunks(hints, width, { key_hl = o.key_hl, action_hl = o.desc_hl })
+    return hints_mod.chunks(hints, width, { key_hl = o.key_hl, action_hl = o.desc_hl, sep = native and sep or nil })
   end)
   hints_mod.SEP = old
   if not ok then

@@ -23,6 +23,7 @@ Options:
   -h, --help             show this help
 
 Script steps: {"key":"j"} {"keys":["j","j"]} {"wait":"idle"} {"resize":[60,20]} {"click":[x,y]} {"frame":"name"}
+  {"patch":[{"path":"preview","value":...}]}  what Lua would answer: a patch message (preview, rows, ...)
 Key names: j, J, C-d, S-down, return, escape, tab, space, up, down, backspace.
 Exit codes: 0 ok, 1 runtime failure, 2 bad usage.
 `;

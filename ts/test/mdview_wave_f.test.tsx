@@ -294,6 +294,72 @@ describe("MdView heading api", () => {
   });
 });
 
+/** An MdView whose `content` the test replaces. */
+function Swap(p: { set: (fn: (c: string) => void) => void; first: string; viewRef: { current: MdViewApi | null } }) {
+  const [content, setContent] = useState(p.first);
+  p.set(setContent);
+  return <MdView content={content} title="T" legend={false} truecolor onQuit={() => {}} viewRef={p.viewRef} />;
+}
+
+describe("MdView heading api after a content change", () => {
+  async function swapped(first: string, next: string) {
+    const ref: { current: MdViewApi | null } = { current: null };
+    let set: (c: string) => void = () => {};
+    const setup: Setup = await testRender(<Swap first={first} set={(f) => (set = f)} viewRef={ref} />, { width: 80, height: 14 });
+    open = setup;
+    const render = async (n = 3) => {
+      for (let i = 0; i < n; i++)
+        await act(async () => {
+          await setup.renderOnce();
+        });
+    };
+    await render();
+    const before = ref.current?.headings().map((h) => h.text) ?? [];
+    await act(async () => set(next));
+    await render(4);
+    return { before, after: ref.current?.headings() ?? [], ref, render };
+  }
+
+  test("a heading kept while only later text changes is still listed", async () => {
+    const a = "# Title\n\nOne.\n\n## Alpha\n\nTwo.\n";
+    const b = "# Title\n\nOne.\n\n## Alpha\n\nTwo, changed.\n";
+    const { before, after } = await swapped(a, b);
+    expect(before).toEqual(["Title", "Alpha"]);
+    expect(after.map((h) => h.text)).toEqual(["Title", "Alpha"]);
+  });
+
+  test("a heading added at the end is listed with the kept ones", async () => {
+    const a = "# Title\n\nOne.\n";
+    const b = "# Title\n\nOne.\n\n## Added\n\nTwo.\n";
+    const { after } = await swapped(a, b);
+    expect(after.map((h) => h.text)).toEqual(["Title", "Added"]);
+  });
+
+  test("a heading removed is no longer listed, and one inserted before kept blocks is", async () => {
+    const a = "# Title\n\nOne.\n\n## Alpha\n\nTwo.\n";
+    const gone = await swapped(a, "# Title\n\nOne.\n");
+    expect(gone.after.map((h) => h.text)).toEqual(["Title"]);
+    const ins = await swapped(a, "# Zero\n\n# Title\n\nOne.\n\n## Alpha\n\nTwo.\n");
+    expect(ins.after.map((h) => h.text)).toEqual(["Zero", "Title", "Alpha"]);
+  });
+
+  test("a heading whose text changes shows the new text, and scrollToHeading finds it", async () => {
+    const a = "# Title\n\nOne.\n\n## Alpha\n\nTwo.\n";
+    const b = "# Title\n\nOne.\n\n## Omega\n\nTwo.\n";
+    const { after, ref } = await swapped(a, b);
+    expect(after.map((h) => h.text)).toEqual(["Title", "Omega"]);
+    expect(ref.current?.scrollToHeading("alpha")).toBe(false);
+    expect(ref.current?.scrollToHeading("omega")).toBe(true);
+  });
+
+  test("a heading kept while a paragraph below it changes keeps its text", async () => {
+    const a = "# Needle title\n\nOne.\n";
+    const b = "# Needle title\n\nOne, changed.\n";
+    const { after } = await swapped(a, b);
+    expect(after.map((h) => h.text)).toEqual(["Needle title"]);
+  });
+});
+
 describe("md_search", () => {
   test("matchRanges is smart case and does not overlap", async () => {
     const { matchRanges } = await import("../src/lib/md_search.ts");

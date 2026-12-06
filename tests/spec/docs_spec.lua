@@ -220,6 +220,9 @@ describe("docs/api", function()
       "popup-fallback",
       "colours-and-contrast",
       "rule-07-legends",
+      "commands.settings",
+      "settings-window",
+      "opentui.rules",
     }
     for _, name in ipairs(expected) do
       ok(known[name], "no page " .. name .. ".md")
@@ -249,5 +252,65 @@ describe("docs/api", function()
       end
     end
     eq(15, seen, "handle pages")
+  end)
+end)
+
+describe("docs coverage", function()
+  local function surface(over)
+    return vim.tbl_extend("force", { ui = {}, handle = {}, subcommands = {}, setup_keys = {} }, over or {})
+  end
+  local function dir_with(files)
+    local d = tmpdir()
+    for name, text in pairs(files) do
+      lib.write(d .. "/" .. name, text)
+    end
+    return d
+  end
+  local function joined(problems)
+    return table.concat(problems, "\n")
+  end
+
+  it("the real public surface is covered by docs/api", function()
+    eq({}, lib.coverage(lib.surface(root), dir))
+  end)
+
+  it("sees the constructors, handle methods, subcommands and setup keys of the code", function()
+    local s = lib.surface(root)
+    ok(vim.tbl_contains(s.ui, "toast") and vim.tbl_contains(s.ui, "has_ui"), "ui: " .. vim.inspect(s.ui))
+    ok(vim.tbl_contains(s.handle, "busy") and not vim.tbl_contains(s.handle, "_apply"), "handle")
+    ok(vim.tbl_contains(s.subcommands, "settings"), "subcommands")
+    ok(vim.tbl_contains(s.setup_keys, "rules") and vim.tbl_contains(s.setup_keys, "bin"), "setup keys")
+  end)
+
+  it("names a ui constructor, handle method, subcommand and setup key without a page", function()
+    local d = dir_with { ["commands.md"] = "`:OpenTUI build`", ["opentui.setup.md"] = "- `float = {}`" }
+    local out = joined(lib.coverage(
+      surface {
+        ui = { "gizmo" },
+        handle = { "wobble" },
+        subcommands = { "build", "frob" },
+        setup_keys = { "float", "zzz" },
+      },
+      d
+    ))
+    ok(out:find("ui.gizmo has no page", 1, true), out)
+    ok(out:find("handle method wobble", 1, true), out)
+    ok(out:find(":OpenTUI frob", 1, true), out)
+    ok(not out:find(":OpenTUI build", 1, true), out)
+    ok(out:find("setup key `zzz`", 1, true), out)
+    ok(not out:find("`float`", 1, true), out)
+  end)
+
+  it("accepts a page, and skips the internal allowlist", function()
+    local d = dir_with { ["ui.gizmo.md"] = "x", ["handle.wobble.md"] = "x" }
+    eq({}, lib.coverage(surface { ui = { "gizmo", "has_ui", "launch", "open_lists" }, handle = { "wobble" } }, d))
+  end)
+
+  it("fails check on a copy of docs/api that lost a page", function()
+    local copy = tmpdir()
+    vim.fn.system { "cp", "-r", root .. "/docs/api/.", copy }
+    vim.fn.delete(copy .. "/ui.toast.md")
+    local out = joined(lib.coverage(lib.surface(root), copy))
+    ok(out:find("ui.toast has no page", 1, true), out)
   end)
 end)

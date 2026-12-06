@@ -11,6 +11,7 @@
 - `:OpenTUI log`: the tail of the log apps write to (`stdpath("state")/opentui.log`). `q` closes.
 - `:OpenTUI theme dump`: print the colour tokens windows are drawn with, as JSON.
 - `:OpenTUI messages [on|off|status]`: see [messages](messages.md).
+- `:OpenTUI settings [reset]`: the eight rules in a form, saved as you change them; `reset` deletes the saved file. See [commands.settings](commands.settings.md).
 - An unknown subcommand lists the ones that exist.
 
 ## Examples
@@ -23,7 +24,7 @@ return names
 ```
 
 ```output
-{ "build", "demo", "log", "md", "messages", "modules", "theme" }
+{ "build", "demo", "log", "md", "messages", "modules", "settings", "theme" }
 ```
 
 ```lua value

@@ -11,6 +11,7 @@
 - `ui.min_contrast` (default 4.5): the smallest contrast ratio of text, key and description colours against the window background. 0 turns the guard off.
 - `messages = { enabled = false, set_cmdheight = false, timeout_ms = 4000 }`: see [messages](messages.md).
 - `legend = { position, separator, icons }`: see [legend](legend.md).
+- `rules = { legend_position, icons, contrast_guard, danger_confirm, centered_title, meaning_colors, error_modal, dialog_takeover }`: the eight toggles, see [opentui.rules](opentui.rules.md). `:OpenTUI settings` saves over them.
 - `icons = { warn = "⚠", danger = "✖", info = "", ok = "" }`: see [levels](levels.md).
 - An unknown top-level key warns. An unknown key in `legend` or `icons`, or a wrong type, raises with the field path.
 

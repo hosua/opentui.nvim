@@ -66,6 +66,72 @@ describe("app.normalize", function()
   end)
 end)
 
+describe("app.normalize: placement and modal", function()
+  it("keeps position, size, modal and focus_key, and none of them reaches the wire", function()
+    local path = entry()
+    local norm = app.normalize {
+      id = "x",
+      entry = path,
+      position = "right",
+      size = 0.4,
+      modal = false,
+      focus_key = "<C-w>m",
+    }
+    eq("right", norm.position)
+    eq(0.4, norm.size)
+    eq(false, norm.modal)
+    eq("<C-w>m", norm.focus_key)
+    eq({}, schema_lib.validate(schema, schema.specs.app, app.wire(norm), "$.spec"))
+    eq(nil, app.wire(norm).position)
+  end)
+
+  it("a plain spec is a centred, modal window", function()
+    local norm = app.normalize { id = "x", entry = entry() }
+    eq(nil, norm.position)
+    eq(nil, norm.modal)
+    eq(nil, norm.size)
+  end)
+
+  it("rejects an unknown position and names the four", function()
+    local path = entry()
+    bad({ id = "x", entry = path, position = "top" }, 'spec.position: expected "center", "right", "left" or "bottom"')
+    bad({ id = "x", entry = path, position = 3 }, "spec.position: expected")
+  end)
+
+  it("size is a number above 0, and only for a window at an edge", function()
+    local path = entry()
+    bad({ id = "x", entry = path, position = "right", size = 0 }, "spec.size: expected a number > 0")
+    bad({ id = "x", entry = path, position = "right", size = "wide" }, "spec.size: expected a number > 0")
+    bad({ id = "x", entry = path, size = 40 }, "spec.size: only with position")
+    bad({ id = "x", entry = path, position = "center", size = 40 }, "spec.size: only with position")
+  end)
+
+  it("an edge window is sized by `size`, not width and height", function()
+    local path = entry()
+    bad(
+      { id = "x", entry = path, position = "left", width = 40 },
+      "spec.width: a window at the left edge is sized by `size`"
+    )
+    bad(
+      { id = "x", entry = path, position = "bottom", height = 10 },
+      "spec.height: a window at the bottom edge is sized by `size`"
+    )
+    app.normalize { id = "x", entry = path, position = "center", width = 40, height = 12 }
+  end)
+
+  it("focus_key is a non-empty string and needs modal = false", function()
+    local path = entry()
+    bad({ id = "x", entry = path, modal = false, focus_key = "" }, "spec.focus_key: expected a non-empty key")
+    bad({ id = "x", entry = path, modal = false, focus_key = 3 }, "spec.focus_key: expected a non-empty key")
+    bad({ id = "x", entry = path, focus_key = "<C-w>m" }, "spec.focus_key: only with modal = false")
+    bad({ id = "x", entry = path, modal = true, focus_key = "<C-w>m" }, "spec.focus_key: only with modal = false")
+  end)
+
+  it("modal must be a boolean", function()
+    bad({ id = "x", entry = entry(), modal = "no" }, "spec.modal: expected boolean")
+  end)
+end)
+
 describe("app.call", function()
   local norm
   local function make()

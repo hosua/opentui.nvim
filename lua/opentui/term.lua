@@ -100,7 +100,9 @@ end
 --- @field stop fun() stop the job
 --- @field close_float fun() close the float (safe to call twice)
 
---- @param opts { args: string[], title: string, danger: boolean|nil, level: string|nil, legend: table[]|nil, width: number|nil, height: number|nil, explicit_width: boolean|nil, env: table<string,string>|nil, on_exit: fun(code: integer, tail: string[])|nil }
+--- `position` ("right", "left" or "bottom") pins the float to an edge of the editor and `size` is its
+--- width or height (see opentui.placement); `modal = false` opens it without taking the cursor.
+--- @param opts { args: string[], title: string, danger: boolean|nil, level: string|nil, legend: table[]|nil, width: number|nil, height: number|nil, explicit_width: boolean|nil, position: string|nil, size: number|nil, modal: boolean|nil, env: table<string,string>|nil, on_exit: fun(code: integer, tail: string[])|nil }
 --- @return PopupFloat|nil nil when popup.nvim is too old (the user was told why)
 --- @return OpenTUITerm|nil
 function M.open(opts)
@@ -127,10 +129,18 @@ function M.open(opts)
   -- The size the window wants: the opening size until `ctl.resize` changes it (in cells).
   local want_w, want_h = opts.width, opts.height
   -- An explicit width (the spec's `width`) wins: the legend is trimmed to it instead of widening the window.
-  local fixed_w = opts.explicit_width == true
+  local placement = require "opentui.placement"
+  local axis = placement.axis(opts.position)
+  local fixed_w = opts.explicit_width == true or axis ~= nil
+  local modal = opts.modal ~= false
+  -- the size along the edge's axis, until `ctl.resize` changes it
+  local placed_size = opts.size
   --- Window rectangle for the current legend: wide enough for the whole legend when the screen
-  --- allows (auto width only), never wider than the screen.
+  --- allows (auto width only), never wider than the screen. A window at an edge is placed instead.
   local function rect()
+    if axis then
+      return placement.rect(opts.position, placed_size, geometry.env())
+    end
     local r = geometry.fractional(geometry.env(), want_w or cfg.float.width, want_h or cfg.float.height)
     if entries and not fixed_w and style.get().position ~= "none" then
       local legend_w = style.width(style.entries(entries))
@@ -165,6 +175,8 @@ function M.open(opts)
     footer_pos = "center",
     title_pos = require("opentui.settings").title_pos(),
     filetype = "opentui",
+    -- a window that is not modal does not take the cursor: the editor stays where it was
+    enter = modal,
     zindex = 60,
     wo = { winfixbuf = true },
     -- A level colours the title: danger as popup.confirm does, warn, ok and info likewise. Any other
@@ -214,7 +226,16 @@ function M.open(opts)
       end)
     end,
   }
-  local job = vim.fn.jobstart(vim.list_extend({ require("opentui.build").bin() }, opts.args), job_opts)
+  local cmd = vim.list_extend({ require("opentui.build").bin() }, opts.args)
+  local job
+  if modal then
+    job = vim.fn.jobstart(cmd, job_opts)
+  else
+    -- `term = true` makes the current buffer the terminal: the float is not current, so go there for the call
+    job = vim.api.nvim_buf_call(f.buf, function()
+      return vim.fn.jobstart(cmd, job_opts)
+    end)
+  end
   if job <= 0 then
     float.close(f)
     vim.notify(
@@ -227,7 +248,9 @@ function M.open(opts)
     unsubscribe = theme.subscribe(theme.resolve)
   end
   float.on_resize(f, refresh)
-  vim.cmd "startinsert"
+  if modal then
+    vim.cmd "startinsert"
+  end
   local ctl = {
     float = f,
     job = job,
@@ -265,7 +288,11 @@ function M.open(opts)
     end,
     --- Ask for another inner size in cells (the caller has clamped it to the screen).
     resize = function(width, height)
-      want_w, want_h = width, height
+      if axis then
+        placed_size = axis == "width" and width or height
+      else
+        want_w, want_h = width, height
+      end
       refresh()
     end,
     size = function()

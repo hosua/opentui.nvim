@@ -101,8 +101,18 @@ M.table = {
   app_danger_title = true, -- h:set_title(text, { danger = true }), and an app's setTitle(text, { danger })
   app_log = true, -- the app's log lines and :OpenTUI log
   app_mdview = true, -- "opentui-nvim": MdView (onLink, keys, history, onLegend), syntaxStyle, extractLinks
+  mdview_active = true, -- MdView { active }: false binds no keys and lists none
+  mdview_render_block = true, -- MdView { renderBlock(block, ctx) }
+  mdview_search_highlight = true, -- a committed search colours its matches with the `match` token
+  mdview_headings = true, -- MdViewApi headings() and scrollToHeading(), and MdView { viewRef }
   app_tree = true, -- "opentui-nvim": Tree, the tree window body as an app component
   app_section_list = true, -- "opentui-nvim": SectionList and Widget as app components
+
+  -- core requests, wave F
+  ensure_why = true, -- opentui.ensure(cb): cb(ok, why)
+  app_position = true, -- ui.app { position = "center"|"right"|"left"|"bottom", size }
+  app_modal = true, -- ui.app { modal = false, focus_key }: no cursor on open; h:blur(), ui.focus(id), :OpenTUI focus
+  app_script_emit = true, -- `opentui-nvim app --script`: the step { emit = name, payload = … } plays h:emit
 
   -- tables
   table_cell_hl = true, -- row.cell_hl = { [column id] = meaning }: one cell in its own colour

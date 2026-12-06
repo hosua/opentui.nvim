@@ -110,7 +110,10 @@ function M.build(cb, why)
 end
 
 --- Make sure a fresh binary exists, building when needed.
---- @param cb fun(ok: boolean)
+--- `cb(ok, why)`: `ok` says whether a binary can run; `why` is the reason when it cannot (the build
+--- output, or "<reason>. Run :OpenTUI build"), and for a stale binary that still runs, why it is stale.
+--- A fresh binary calls back with `(true)`.
+--- @param cb fun(ok: boolean, why: string|nil)
 function M.ensure(cb)
   local cfg = require("opentui.config").get()
   local why = M.reason()
@@ -119,13 +122,17 @@ function M.ensure(cb)
   end
   if not cfg.auto_build or cfg.bin then
     if mtime(M.bin()) then
-      return cb(true) -- stale but usable
+      return cb(true, why) -- stale but usable
     end
-    vim.notify(("opentui: %s. Run :OpenTUI build"):format(why), vim.log.levels.ERROR)
-    return cb(false)
+    local msg = ("%s. Run :OpenTUI build"):format(why)
+    vim.notify(("opentui: %s"):format(msg), vim.log.levels.ERROR)
+    return cb(false, msg)
   end
-  M.build(function(ok)
-    cb(ok)
+  M.build(function(ok, out)
+    if ok then
+      return cb(true)
+    end
+    cb(false, out ~= "" and out or why)
   end, why)
 end
 

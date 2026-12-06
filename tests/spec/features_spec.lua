@@ -177,6 +177,13 @@ local PROBES = {
   form_toggle = function()
     dialog.normalize("form", { id = "f", fields = { { id = "n", label = "N", type = "toggle", value = true } } })
   end,
+  app_position = function()
+    require("opentui.app").normalize { id = "p", entry = entry(), position = "right", size = 0.4 }
+  end,
+  app_modal = function()
+    require("opentui.app").normalize { id = "p", entry = entry(), modal = false, focus_key = "<C-w>m" }
+    ok(type(require("opentui.ui").focus) == "function", "ui.focus")
+  end,
   app_handlers = function()
     require("opentui.app").normalize { id = "a", entry = entry(), handlers = { x = function() end } }
   end,
@@ -256,6 +263,8 @@ describe("ui.features", function()
       toast_stack = true,
       notice_wait = true,
       notice_on_close = true,
+      ensure_why = true, -- tests/spec/build_spec.lua
+      app_script_emit = true, -- ts/test/driver_emit.test.tsx
       app_emit = true,
       app_resize = true,
       app_danger_title = true,
@@ -268,6 +277,10 @@ describe("ui.features", function()
       empty_patch = true, -- ts/test/ui_table_tree.test.ts and the patch ops in tests/spec/pane_spec.lua
       marks_read = true, -- the handle methods below
       app_mdview = true, -- "the app library exports" below
+      mdview_active = true, -- ditto: checked against ts/src/lib/mdview.tsx; behaviour in ts/test/mdview_wave_f.test.tsx
+      mdview_render_block = true,
+      mdview_search_highlight = true,
+      mdview_headings = true,
       app_tree = true,
       app_section_list = true,
       busy = true,
@@ -308,7 +321,7 @@ describe("ui.features", function()
     rec.done()
   end)
 
-  it("the app library exports what app_mdview, app_tree and app_section_list say", function()
+  it("the app library exports what app_mdview, the mdview_* flags, app_tree and app_section_list say", function()
     local root = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h:h")
     local lib = table.concat(vim.fn.readfile(root .. "/ts/src/lib/index.ts"), "\n")
     local ui_tsx = table.concat(vim.fn.readfile(root .. "/ts/src/lib/ui.tsx"), "\n")
@@ -317,6 +330,10 @@ describe("ui.features", function()
       app_mdview = lib:find('"./mdview.tsx"', 1, true)
         and mdview:find("export function MdView", 1, true)
         and mdview:find("export function syntaxStyle", 1, true),
+      mdview_active = mdview:find("active?: boolean", 1, true),
+      mdview_render_block = mdview:find("renderBlock?: MdRenderBlock", 1, true),
+      mdview_search_highlight = mdview:find("highlightSpans", 1, true),
+      mdview_headings = mdview:find("scrollToHeading(target", 1, true) and mdview:find("viewRef?:", 1, true),
       app_tree = lib:find('"./tree.tsx"', 1, true),
       app_section_list = ui_tsx:find("SectionList", 1, true) and lib:find('"./ui/Widget.tsx"', 1, true),
     } do

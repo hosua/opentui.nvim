@@ -1,7 +1,17 @@
 // The markdown viewer (`md view`, and `MdView` for plugin apps): a vim-like page. OpenTUI's Markdown component draws
 // the document (tree-sitter highlights the fenced code); the keys come from lib/nav.ts so
 // they match every other opentui-nvim app.
-import { type MarkdownRenderable, RGBA, type ScrollBoxRenderable, SyntaxStyle } from "@opentui/core";
+import {
+  type MarkdownBlock,
+  type MarkdownInlineHook,
+  type MarkdownOptions,
+  type MarkdownRenderable,
+  type RenderNodeContext,
+  RGBA,
+  type ScrollBoxRenderable,
+  SyntaxStyle,
+  TextAttributes,
+} from "@opentui/core";
 import { useKeyboard, useRenderer, useTerminalDimensions } from "@opentui/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useOptionalApp } from "./app.tsx";
@@ -9,6 +19,7 @@ import * as c from "./colors.ts";
 import { keyName } from "./keys.ts";
 import { type LegendItem, NAV, type PriorityItem } from "./legend.ts";
 import { extractLinks, type MdLink, stepLink } from "./md_links.ts";
+import { highlightSpans, smartCase } from "./md_search.ts";
 import { initNav, type Nav, navKey } from "./nav.ts";
 import { C } from "./palette.ts";
 import type { Row } from "./rows.ts";
@@ -108,11 +119,37 @@ function themedStyle(tc: boolean, owner: unknown, k: Tokens): SyntaxStyle {
   );
 }
 
+/** One heading of the page, as `MdViewApi.headings()` reports it. */
+export interface MdHeading {
+  /** Its place among the page's headings, from 0 (what `scrollToHeading(n)` takes). */
+  index: number;
+  /** 1 to 6. */
+  level: number;
+  /** The heading as shown (no `#`, no markup). */
+  text: string;
+  /** The row of the page it sits on: what `scrollTo` takes, and what `scrollTop()` reads when it is the first line. */
+  row: number;
+}
+
+/** A custom renderer of one block: return a Renderable to show instead, or nothing (or `ctx.defaultRender()`) for the default. */
+export type MdRenderBlock = NonNullable<MarkdownOptions["renderBlock"]>;
+export type { MarkdownBlock, RenderNodeContext };
+
 export interface MdViewApi {
   /** The first visible line of the document (what a history entry stores). */
   scrollTop(): number;
-  /** Scroll so line `n` of the document is the first visible one. */
+  /** Scroll so line `n` of the document (a row of the page) is the first visible one. */
   scrollTo(n: number): void;
+  /**
+   * The page's top-level headings in reading order, each with the row it sits on. Empty until the
+   * page has been drawn once. A heading inside a quote or a list is not listed.
+   */
+  headings(): MdHeading[];
+  /**
+   * Scroll to a heading: by its position in `headings()`, or by its text (case does not matter).
+   * Returns `false` when there is no such heading; the page does not move then.
+   */
+  scrollToHeading(target: number | string): boolean;
   /** Every link of the page, in reading order. */
   links: readonly MdLink[];
   /** The link the cursor is on (Tab and S-Tab move it), if any. */
@@ -167,14 +204,26 @@ export interface MdViewProps {
   themed?: boolean;
   /** Draw the title bar. Default true; an app turns it off because the float's border has the title. */
   header?: boolean;
+  /**
+   * Whether the view takes keys. Default true. While false it binds none, and its legend is empty: a
+   * view that is not the one the user is in (a side preview, a page behind a dialog) has no keys to list.
+   */
+  active?: boolean;
+  /**
+   * Draw a block yourself: called for each top-level block and each code block, as OpenTUI's
+   * `<markdown renderBlock>`. `ctx.syntaxStyle` is the viewer's own (the theme's colours), so a code
+   * block you draw keeps them. Keep the function stable (`useCallback`): a new one redraws the page.
+   * Search and the heading api see the block either way.
+   */
+  renderBlock?: MdRenderBlock;
+  /** Filled with the view's api while it is shown (read `headings()` and scroll without a key callback). */
+  viewRef?: { current: MdViewApi | null };
 }
 
 /** What `n` and `/` can find: the markdown source of each block, with where it sits. */
 interface Hit {
   offset: number;
 }
-
-const smartCase = (q: string) => (q === q.toLowerCase() ? (s: string) => s.toLowerCase().includes(q) : (s: string) => s.includes(q));
 
 /** The legend of the viewer: its own keys, then the link and history keys that are live, then the plugin's. */
 export function mdLegend(o: { links: boolean; selected?: boolean; history?: MdHistory; keys?: readonly MdKey[] }): PriorityItem[] {
@@ -191,6 +240,7 @@ export function mdLegend(o: { links: boolean; selected?: boolean; history?: MdHi
 
 export function MdView(p: MdViewProps) {
   const { content, title, legend, truecolor: tc, onQuit, onLink, keys, history, header = true } = p;
+  const active = p.active !== false;
   const term = useTerminalDimensions();
   const width = p.size?.w ?? term.width;
   const height = p.size?.h ?? term.height;
@@ -198,6 +248,7 @@ export function MdView(p: MdViewProps) {
   const sb = useRef<ScrollBoxRenderable>(null);
   const md = useRef<MarkdownRenderable>(null);
   const raws = useRef(new Map<number, string>());
+  const heads = useRef(new Map<number, { level: number; text: string }>());
   const [nav, setNav] = useState<Nav>(initNav());
   const navRef = useRef(nav);
   const [, tick] = useState(0);
@@ -221,11 +272,18 @@ export function MdView(p: MdViewProps) {
   const linkRef = useRef(-1);
   linkRef.current = linkAt;
 
+  // What the blocks recorded belongs to one page: a new `content` clears it while rendering, before
+  // the markdown builds the new blocks (an effect would clear what they have just recorded).
+  const recordedFor = useRef(content);
+  if (recordedFor.current !== content) {
+    recordedFor.current = content;
+    raws.current = new Map();
+    heads.current = new Map();
+  }
   // A new page starts with no link chosen and, when asked, at its saved position.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a new page resets
   useEffect(() => {
     setLinkAt(-1);
-    raws.current = new Map();
     setNav(initNav());
     navRef.current = initNav();
     const at = p.initialScroll;
@@ -236,8 +294,8 @@ export function MdView(p: MdViewProps) {
   }, [content]);
 
   const items = useMemo(
-    () => mdLegend({ links: links.length > 0, selected: linkAt >= 0, history, keys }),
-    [links.length, linkAt, history, keys],
+    () => (active ? mdLegend({ links: links.length > 0, selected: linkAt >= 0, history, keys }) : []),
+    [active, links.length, linkAt, history, keys],
   );
   const legendKey = JSON.stringify(items);
   // biome-ignore lint/correctness/useExhaustiveDependencies: legendKey is the content of items
@@ -287,15 +345,67 @@ export function MdView(p: MdViewProps) {
     return undefined;
   };
 
+  /** The page's top-level headings with their rows: what the viewer's own `renderBlock` recorded, placed by the layout. */
+  const headingList = (): MdHeading[] => {
+    const m = md.current;
+    if (!m) return [];
+    const out: MdHeading[] = [];
+    m.blocks.forEach((b, i) => {
+      const h = heads.current.get(i);
+      if (b.kind === "heading" && b.renderable && h)
+        out.push({ index: out.length, level: h.level, text: h.text, row: b.renderable.y - m.y });
+    });
+    return out;
+  };
+  const scrollTo = (n: number) => sb.current?.scrollTo(Math.max(0, Math.min(n, maxScroll())));
   const api: MdViewApi = {
     scrollTop: () => sb.current?.scrollTop ?? 0,
-    scrollTo: (n) => sb.current?.scrollTo(Math.max(0, Math.min(n, maxScroll()))),
+    scrollTo,
+    headings: headingList,
+    scrollToHeading: (target) => {
+      const list = headingList();
+      const h = typeof target === "number" ? list[target] : list.find((x) => x.text.toLowerCase() === target.toLowerCase());
+      if (!h) return false;
+      scrollTo(h.row);
+      return true;
+    },
     links,
     link: () => links[linkRef.current],
     quit: onQuit,
   };
+  // The api is rebuilt each render but reads only refs: the ref holds the latest, and goes when the view does.
+  const viewRef = p.viewRef;
+  useEffect(() => {
+    if (viewRef) viewRef.current = api;
+  });
+  useEffect(
+    () => () => {
+      if (viewRef) viewRef.current = null;
+    },
+    [viewRef],
+  );
+
+  // What the viewer records for search and the heading api, then the plugin's own block renderer (or the default).
+  const userRender = p.renderBlock;
+  const renderBlock = useMemo<MdRenderBlock>(
+    () => (block, ctx) => {
+      raws.current.set(block.index, block.raw);
+      if (block.kind === "heading") heads.current.set(block.index, { level: block.level ?? 1, text: block.text });
+      return userRender?.(block, ctx) ?? ctx.defaultRender();
+    },
+    [userRender],
+  );
+  // The committed search colours its matches inside the paragraphs, headings and table cells.
+  const matchHex = pal.match;
+  const inlineHook = useMemo<MarkdownInlineHook | undefined>(() => {
+    if (nav.query === "") return undefined;
+    const fg = RGBA.fromHex(paint(matchHex, tc));
+    const attrs = TextAttributes.BOLD | TextAttributes.UNDERLINE;
+    return (spans) => highlightSpans(spans, nav.query, fg, attrs);
+  }, [nav.query, matchHex, tc]);
 
   useKeyboard((e) => {
+    if (!active) return;
     const key = keyName(e);
     const box = sb.current;
     if (!key || !box) return;
@@ -375,10 +485,8 @@ export function MdView(p: MdViewProps) {
           conceal
           fg={paint(pal.text, tc)}
           paddingX={1}
-          renderBlock={(block, ctx) => {
-            raws.current.set(block.index, block.raw);
-            return ctx.defaultRender();
-          }}
+          renderBlock={renderBlock}
+          inlineHook={inlineHook}
         />
       </scrollbox>
       {bar(status)}

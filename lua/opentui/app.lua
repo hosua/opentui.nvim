@@ -20,6 +20,9 @@ local TOP = {
   width = true,
   height = true,
   modal = true,
+  position = true,
+  size = true,
+  focus_key = true,
   renderer = true,
   keys = true,
   on_action = true,
@@ -100,6 +103,35 @@ function M.normalize(spec)
   if spec.modal ~= nil and type(spec.modal) ~= "boolean" then
     fail("spec.modal", "expected boolean, got " .. typename(spec.modal))
   end
+  -- placement: `position` pins the window to an edge, `size` is its width (left, right) or height (bottom)
+  local placement = require "opentui.placement"
+  if spec.position ~= nil and not placement.valid(spec.position) then
+    fail("spec.position", ('expected "center", "right", "left" or "bottom", got %s'):format(vim.inspect(spec.position)))
+  end
+  local edge = placement.axis(spec.position)
+  if spec.size ~= nil then
+    if type(spec.size) ~= "number" or spec.size <= 0 then
+      fail("spec.size", "expected a number > 0, got " .. vim.inspect(spec.size))
+    end
+    if not edge then
+      fail("spec.size", 'only with position "right", "left" or "bottom" (a centred window takes width and height)')
+    end
+  end
+  if edge then
+    for _, k in ipairs { "width", "height" } do
+      if spec[k] ~= nil then
+        fail("spec." .. k, ("a window at the %s edge is sized by `size`, not width and height"):format(spec.position))
+      end
+    end
+  end
+  if spec.focus_key ~= nil then
+    if type(spec.focus_key) ~= "string" or spec.focus_key == "" then
+      fail("spec.focus_key", 'expected a non-empty key such as "<C-w>m", got ' .. vim.inspect(spec.focus_key))
+    end
+    if spec.modal ~= false then
+      fail("spec.focus_key", "only with modal = false (a modal window already has the keyboard)")
+    end
+  end
   if spec.on_close ~= nil and type(spec.on_close) ~= "function" then
     fail("spec.on_close", "expected function, got " .. typename(spec.on_close))
   end
@@ -158,6 +190,9 @@ function M.normalize(spec)
     width = spec.width,
     height = spec.height,
     modal = spec.modal,
+    position = spec.position,
+    size = spec.size,
+    focus_key = spec.focus_key,
     renderer = spec.renderer,
   }
 end

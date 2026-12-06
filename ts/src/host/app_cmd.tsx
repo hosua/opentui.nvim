@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import type { AppMain } from "../lib/app.tsx";
-import { noRpc, openRpc } from "../lib/rpc.ts";
+import { openRpc } from "../lib/rpc.ts";
 import { DEFAULT_THEME, loadThemeFile } from "../lib/theme.ts";
 import { installRuntime } from "../runtime.ts";
 
@@ -31,6 +31,7 @@ Options:
 
 Script (keys.json): a JSON array of steps, run in order:
   {"key":"j"}  {"keys":["j","j"]}  {"wait":"idle"}  {"resize":[60,20]}  {"click":[x,y]}  {"frame":"name"}
+  {"emit":"files","payload":{"count":3}}   what Lua's h:emit("files", {count = 3}) sends (payload optional)
 Key names: a printable character, C-d, S-down, S-up, return, escape, tab, space, up, down, left,
 right, backspace, home, end, delete. A "frame" step writes <frames>/<name>.txt; effects.json
 records how the window ended.
@@ -114,8 +115,8 @@ export async function runApp(argv: string[]): Promise<number> {
     const size = { w: Number(m[1]), h: Number(m[2]) };
     const script = JSON.parse(readFileSync(values.script, "utf8")) as never[];
     await runScript({
-      node: (onExit) => (
-        <AppHost rpc={noRpc()} main={main} args={args ?? {}} title={values.title ?? ""} theme={theme} size={size} onExit={onExit} />
+      node: (onExit, rpc) => (
+        <AppHost rpc={rpc} main={main} args={args ?? {}} title={values.title ?? ""} theme={theme} size={size} onExit={onExit} />
       ),
       script,
       framesDir: values.frames,

@@ -8,7 +8,8 @@
 - Windows: `list`, `table`, `tree`, `tabs`, `preview`, `confirm`, `input`, `form`, `app`, `toast`, `notice`.
 - List fields: `esc`, `start`, `search`, `search_filter`, `multi`, `groups`, `select_desc`, `preview_pane`.
 - Dialogs: `levels`, `confirm_sync`, `confirm_yn`, `keys_all`, `dismiss_on`.
-- Apps: `app_emit`, `app_danger_title`, `app_mdview`.
+- Apps: `app_emit`, `app_script_emit`, `app_position`, `app_modal`, `app_danger_title`, `app_mdview`, `mdview_active`, `mdview_render_block`, `mdview_search_highlight`, `mdview_headings`.
+- Core: `ensure_why`.
 - Handle: `marks_read`, `on_marks`, `tabs_dynamic`.
 - `require("opentui.features").list()` returns every flag with its value.
 - A flag that is false is a field the design names that is not built yet; setting it raises `unknown field`.

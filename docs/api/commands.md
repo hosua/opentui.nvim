@@ -8,6 +8,7 @@
 - `:OpenTUI modules`: import every bundled package and report ok or fail.
 - `:OpenTUI md {file}`: view a markdown file in a float.
 - `:OpenTUI demo [confirm|input|form|tabs|table|tree|preview|app] [popup]`: a window declared from Lua. `popup` forces the fallback.
+- `:OpenTUI focus [id]`: move the cursor into an app opened with `modal = false`: the latest, or the one with `id`. See [ui.focus](ui.focus.md).
 - `:OpenTUI log`: the tail of the log apps write to (`stdpath("state")/opentui.log`). `q` closes.
 - `:OpenTUI theme dump`: print the colour tokens windows are drawn with, as JSON.
 - `:OpenTUI messages [on|off|status]`: see [messages](messages.md).
@@ -24,7 +25,7 @@ return names
 ```
 
 ```output
-{ "build", "demo", "log", "md", "messages", "modules", "settings", "theme" }
+{ "build", "demo", "focus", "log", "md", "messages", "modules", "settings", "theme" }
 ```
 
 ```lua value

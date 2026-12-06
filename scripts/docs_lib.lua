@@ -305,6 +305,90 @@ function M.index(dir)
   return table.concat(out, "\n") .. "\n", problems
 end
 
+-- Coverage -------------------------------------------------------------------------------------
+
+--- What the plugin exposes and is not documented as a public item: helpers `ui` and the handle
+--- hold for the plugin itself. Anything else public needs a page.
+M.INTERNAL = {
+  ui = { "has_ui", "launch", "open_lists", "wire", "choose" },
+  handle = {},
+}
+
+local function sorted(set)
+  local out = vim.tbl_keys(set)
+  table.sort(out)
+  return out
+end
+
+--- The public surface, read from the code: `ui.*` constructors and functions, handle methods
+--- (`function Handle:name` in ui.lua), `:OpenTUI` subcommands, top-level `setup()` keys.
+--- @param root string plugin root, already on the runtimepath
+--- @return { ui: string[], handle: string[], subcommands: string[], setup_keys: string[] }
+function M.surface(root)
+  local ui = {}
+  for k, v in pairs(require "opentui.ui") do
+    local callable = type(v) == "function" or (type(v) == "table" and getmetatable(v) and getmetatable(v).__call)
+    if callable or k == "features" then
+      ui[k] = true
+    end
+  end
+  local handle = {}
+  for name in read(root .. "/lua/opentui/ui.lua"):gmatch "\nfunction Handle:([%a][%w_]*)" do
+    handle[name] = true
+  end
+  local sub = {}
+  for k in pairs(require("opentui.commands").subcommands) do
+    sub[k] = true
+  end
+  local keys = {}
+  for k in pairs(require("opentui.config").defaults) do
+    keys[k] = true
+  end
+  keys.bin = true
+  return { ui = sorted(ui), handle = sorted(handle), subcommands = sorted(sub), setup_keys = sorted(keys) }
+end
+
+--- Problems for every public item of `surface` that has no page in `dir`: `ui.<name>.md`,
+--- `handle.<name>.md`, a `:OpenTUI <sub>` line in commands.md, a `<key>` mention in opentui.setup.md.
+--- @param surface table see surface
+--- @param dir string
+--- @return string[] problems
+function M.coverage(surface, dir)
+  local problems = {}
+  local function has(file)
+    return vim.uv.fs_stat(dir .. "/" .. file) ~= nil
+  end
+  local function skip(group, name)
+    return vim.tbl_contains(M.INTERNAL[group] or {}, name)
+  end
+  for _, n in ipairs(surface.ui) do
+    if not skip("ui", n) and not has("ui." .. n .. ".md") then
+      problems[#problems + 1] = ("coverage: ui.%s has no page (ui.%s.md); an internal helper goes in INTERNAL.ui"):format(
+        n,
+        n
+      )
+    end
+  end
+  for _, n in ipairs(surface.handle) do
+    if not skip("handle", n) and not has("handle." .. n .. ".md") then
+      problems[#problems + 1] = ("coverage: handle method %s has no page (handle.%s.md)"):format(n, n)
+    end
+  end
+  local commands = has "commands.md" and read(dir .. "/commands.md") or ""
+  for _, n in ipairs(surface.subcommands) do
+    if not commands:find(":OpenTUI " .. n, 1, true) then
+      problems[#problems + 1] = ("coverage: :OpenTUI %s is not described in commands.md"):format(n)
+    end
+  end
+  local setup = has "opentui.setup.md" and read(dir .. "/opentui.setup.md") or ""
+  for _, k in ipairs(surface.setup_keys) do
+    if not setup:find("`" .. k .. "[%s`=.%[]") then
+      problems[#problems + 1] = ("coverage: setup key `%s` is not documented in opentui.setup.md"):format(k)
+    end
+  end
+  return problems
+end
+
 -- Running examples -----------------------------------------------------------------------------
 
 local function tidy(text)

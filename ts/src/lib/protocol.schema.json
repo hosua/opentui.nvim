@@ -889,6 +889,43 @@
             "type": "string"
           }
         },
+        "settings": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "legend": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "position": {
+                  "enum": ["bottom", "top", "none"]
+                },
+                "separator": {
+                  "type": "string"
+                },
+                "icons": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "rules": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "legend_position": {
+                  "enum": ["bottom", "top", "none"]
+                },
+                "icons": { "type": "boolean" },
+                "contrast_guard": { "type": "boolean" },
+                "danger_confirm": { "type": "boolean" },
+                "centered_title": { "type": "boolean" },
+                "meaning_colors": { "type": "boolean" },
+                "error_modal": { "type": "boolean" },
+                "dialog_takeover": { "type": "boolean" }
+              }
+            }
+          }
+        },
         "capabilities": {
           "type": "object",
           "required": ["truecolor"],

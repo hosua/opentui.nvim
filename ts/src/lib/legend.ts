@@ -128,18 +128,26 @@ export interface LegendStyle {
   position: "bottom" | "top" | "none";
   separator: string;
   icons: boolean;
+  /** `rules.centered_title`: false draws the title at the left of the top border. Absent: centred. */
+  centered?: boolean;
 }
 export const DEFAULT_LEGEND_STYLE: LegendStyle = { position: "bottom", separator: "  ", icons: true };
 
-/** The legend style a `mount` message carries; anything missing or invalid is the default. */
-export function legendStyleFromMount(v: unknown): LegendStyle {
+/**
+ * The legend style a `mount` message carries; anything missing or invalid is the default. `rules` is
+ * `settings.rules` of the same message: `centered_title = false` turns the title to the left.
+ */
+export function legendStyleFromMount(v: unknown, rules?: unknown): LegendStyle {
   const m = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
   const position = m.position === "top" || m.position === "none" || m.position === "bottom" ? m.position : DEFAULT_LEGEND_STYLE.position;
-  return {
+  const style: LegendStyle = {
     position,
     separator: typeof m.separator === "string" ? m.separator : DEFAULT_LEGEND_STYLE.separator,
     icons: typeof m.icons === "boolean" ? m.icons : DEFAULT_LEGEND_STYLE.icons,
   };
+  const r = (rules && typeof rules === "object" ? rules : {}) as Record<string, unknown>;
+  if (r.centered_title === false) style.centered = false;
+  return style;
 }
 
 const NAMES: ReadonlyArray<readonly [string, string]> = [

@@ -136,7 +136,7 @@ end
 
 --- Pure given an `attr(group, attr) -> integer|nil` reader: tokens from groups.
 --- @param read fun(group: string, attr: string): integer|nil
---- @param o { background: string, min_contrast: number, is_explicit: (fun(group: string): boolean)|nil }
+--- @param o { background: string, min_contrast: number, is_explicit: (fun(group: string): boolean)|nil, meaning_colors: boolean|nil }
 --- @return { tokens: table<string,string>, transparent: boolean, adjusted: table[], legend: table }
 function M.compute(read, o)
   -- The guard aims a little above the limit, so a colour that lands on it does not read 4.49 once
@@ -166,6 +166,8 @@ function M.compute(read, o)
   end
   tokens.label = tokens.label or text
   tokens.title = tokens.title or text
+  -- `meaning_colors` off: a level or an `hl` meaning colours nothing, it is drawn in the text colour
+  local plain_meaning = o.meaning_colors == false
   for _, name in ipairs {
     "border",
     "dim",
@@ -185,6 +187,11 @@ function M.compute(read, o)
   for token, from in pairs(M.FALLBACKS) do
     tokens[token] = tokens[token] or tokens[from]
   end
+  if plain_meaning then
+    for _, name in ipairs { "danger", "warn", "ok", "info" } do
+      tokens[name] = tokens.label
+    end
+  end
   tokens.select_fg = tokens.select_fg or text
   tokens.select_bg = tokens.select_bg or color.blend(page, text, 0.15)
 
@@ -203,6 +210,10 @@ function M.compute(read, o)
     local guard = KEEP_HUE[token] and color.guard_hue or color.guard
     local fg, changed = guard(tokens[token], on, text, floor)
     legend[name] = changed and not (o.is_explicit and o.is_explicit(source)) and { fg = fg } or { link = source }
+    if plain_meaning and KEEP_HUE[token] then
+      -- the group of a meaning (PopupError ...) is red; the title must not follow it
+      legend[name] = { fg = fg }
+    end
   end
 
   local adjusted = {}
@@ -237,13 +248,17 @@ end
 --- The tokens for the current colour scheme, as the `theme` and `mount` messages carry them.
 --- @return { tokens: table<string,string>, transparent: boolean, truecolor: boolean, adjusted: table[] }
 function M.resolve()
-  require("popup.highlights").apply()
+  local settings = require "opentui.settings"
+  local min = settings.min_contrast()
+  local highlights = require "popup.highlights"
+  highlights.MIN_CONTRAST = min -- popup also reapplies its guard on float open and theme changes
+  highlights.apply()
   M.define_groups()
-  local cfg = require("opentui.config").get()
   local r = M.compute(attr_of, {
     background = vim.o.background,
-    min_contrast = cfg.ui.min_contrast,
+    min_contrast = min,
     is_explicit = explicit,
+    meaning_colors = settings.rule "meaning_colors",
   })
   apply_legend(r.legend)
   -- meaning colours for text in the body (a level's glyph): the guarded tokens, judged on the page
@@ -264,7 +279,7 @@ function M.message()
     tokens = r.tokens,
     transparent = r.transparent,
     truecolor = r.truecolor,
-    min_contrast = require("opentui.config").get().ui.min_contrast,
+    min_contrast = require("opentui.settings").min_contrast(),
   }
 end
 
@@ -307,6 +322,11 @@ function M.subscribe(fn)
       pcall(vim.api.nvim_del_augroup_by_name, GROUP)
     end
   end
+end
+
+--- Tell open windows the colours may have changed (a rule that changes them was switched).
+function M.refresh()
+  notify()
 end
 
 --- @return integer

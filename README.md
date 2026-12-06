@@ -207,7 +207,7 @@ n:close()                                          -- also closes it; reason "qu
 
 `ui.tabs{ keys, on_action }` takes the table for the whole window: every tab's legend shows it, a tab's own key on the same key wins, and a key the tab's body owns (`s` in a table) is left out of that tab. A press runs the window's `on_action(action, ctx)` with `ctx.tab`; the tab's own `on_action` keeps its own actions, even of the same name. A form tab takes none.
 
-**Fallbacks.** With `renderer = "popup"` a confirm's footer lists the choices, `j/k move`, `⏎ pick`, your keys and `q/Esc cancel`, written per `setup({ legend })` (bottom, top, none, separator, icons); its keys are bound. An input's chord keys are mapped in the command line while the prompt is open (not when another plugin replaces `vim.ui.input`). A form's keys join its list. A list's legend is `popup.list_menu`'s own and ignores `legend`.
+**Fallbacks.** With `renderer = "popup"` a confirm's footer lists the choices, `j/k move`, `⏎ pick`, your keys and `q/Esc cancel`, written per `setup({ legend })` (bottom, top, none, separator, icons); its keys are bound. An input's chord keys are mapped in the command line while the prompt is open (not when another plugin replaces `vim.ui.input`). A form's keys join its list. Lists, forms and flattened table/tree/tab/preview menus use `popup.list_menu`'s bindings. Their borders follow the same legend and title settings; with `meaning_colors = false`, level labels use the ordinary label colour.
 
 - `confirm`: a choice's key answers at once, `⏎` answers the selected one, `j` `k` move, `Esc` and `q` cancel. A danger dialog is titled in the danger colour and draws the choices that are not the default as danger. The default choice starts selected.
 - `input`: `validate` puts its message under the field as you type and refuses `⏎` while it stands; `⇥` cycles the candidates of `complete`; `secret` masks the text with bullets.
@@ -482,12 +482,36 @@ require("opentui").setup {
     separator = "  ",
     icons = true,        -- ⏎ ␣ ⇥ ⌫ instead of Enter Space Tab BS
   },
+  -- The eight toggles: the house style is the default of each, and each can be turned off.
+  rules = {
+    legend_position = "bottom", -- "bottom" | "top" | "none" (the one that is a value)
+    icons = true,               -- key icons (⏎ ␣) instead of names (Enter Space)
+    contrast_guard = true,      -- the 4.5:1 guard on muted text; false = the theme's own colours
+    danger_confirm = true,      -- a `danger` key asks first
+    centered_title = true,      -- false: the title sits at the left of the top border
+    meaning_colors = true,      -- levels and `hl` tokens colour the text; false: the text colour
+    error_modal = true,         -- an error is a modal that waits for a key (needs messages.enabled)
+    dialog_takeover = true,     -- built-in prompts as a dialog (needs messages.enabled)
+  },
   -- Glyph in front of a level's title (ui.notice, ui.toast, ui.confirm). "" draws none.
   icons = { warn = "⚠", danger = "✖", info = "", ok = "" },
 }
 ```
 
-`setup()` is optional. Unknown top-level keys produce a warning; an unknown key in `legend` or `icons` and a wrong type raise with the field path (`legend.position: expected "bottom", "top" or "none"`).
+`setup()` is optional. Unknown top-level keys produce a warning; an unknown key in `legend`, `rules` or `icons` and a wrong type raise with the field path (`legend.position: expected "bottom", "top" or "none"`, `rules.icons: expected boolean, got string`).
+
+### The eight toggles and `:OpenTUI settings`
+
+The house style is the default of each toggle, not a rule: any of them can be switched off, and a plugin that only calls `ui.list` loads nothing of the rest.
+
+- `:OpenTUI settings` opens a `ui.form` with the eight. A change applies at once (the theme is resolved again, open windows hear a theme change, the message takeover attaches or detaches) and is saved to `stdpath("state") .. "/opentui/settings.json"` by writing a temporary file and renaming it. Only overrides are saved. Returning a rule to the value it would have without the file removes that override; removing the last override deletes the file. If saving fails, the choice still applies in memory and you get one warning until a save succeeds.
+- A saved value overrides `setup()`. `:OpenTUI settings reset` deletes the file. A file that is not valid JSON is ignored with a warning; one field with a wrong type or an unknown name is dropped with a warning and the rest is kept.
+- `legend_position` and `icons` also exist as `legend.position` and `legend.icons`. Order of precedence: the saved file, then `setup({ legend })`, then `setup({ rules })`, then the house style.
+- `contrast_guard = false` means the theme's own colours: muted text may read below 4.5:1 (`:checkhealth opentui` says the guard is off).
+- `meaning_colors = false` draws `danger`, `warn`, `ok` and `info` (titles, glyphs, `hl`, key colours) in the text colour in both renderers.
+- `danger_confirm = false` runs a `danger` key at once. A `ui.confirm` you open yourself still asks.
+- `error_modal = false` draws an error as a toast in the danger colours that goes by on its own. `dialog_takeover = false` draws a built-in prompt as plain lines at the bottom, not a dialog. They only matter when `messages.enabled` is true (it is off by default); with both off `vim.ui_attach` is never called.
+- `centered_title = false` is `title_pos = "left"` in the Lua floats; the TUI's own border does the same through `mount`.
 
 ## Messages and the command line
 

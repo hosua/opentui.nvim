@@ -37,6 +37,21 @@ M.defaults = {
     -- Keys as icons (⏎ ␣ ⇥ ⌫) instead of names (Enter Space Tab BS).
     icons = true,
   },
+  -- The eight toggles (design/docs/07-ui-guidelines.md). The house style is the default of each; a user turns
+  -- any of them off, here or in `:OpenTUI settings` (which saves to stdpath("state")/opentui/settings.json
+  -- and wins over this table). `legend_position` is a value: "bottom", "top" or "none". `legend = { position,
+  -- icons }` above overrides the first two from here. `error_modal` and `dialog_takeover` only matter once
+  -- `messages.enabled` is true; with both off the takeover never calls vim.ui_attach.
+  rules = {
+    legend_position = "bottom",
+    icons = true,
+    contrast_guard = true,
+    danger_confirm = true,
+    centered_title = true,
+    meaning_colors = true,
+    error_modal = true,
+    dialog_takeover = true,
+  },
   -- Level glyphs of ui.notice, ui.toast and ui.confirm (`level = "warn"` and `"danger"`). A user
   -- without a wide-glyph font changes them; "" draws none.
   icons = {
@@ -50,6 +65,9 @@ M.defaults = {
 M.LEGEND_POSITIONS = { "bottom", "top", "none" }
 
 local resolved
+--- The table `setup()` was given: whether `legend.position` or `legend.icons` was written by the user
+--- decides whether it overrides the `rules` of the same name.
+local user = {}
 
 --- Collect "a.b.c" paths present in `user` but absent from `defaults`, so a
 --- typo in the user's opts is reported instead of silently ignored.
@@ -91,6 +109,9 @@ function M.validate(opts)
       fail("legend.icons", "expected boolean, got " .. type(legend.icons))
     end
   end
+  if opts.rules ~= nil then
+    require("opentui.settings").validate(opts.rules)
+  end
   local icons = opts.icons
   if icons ~= nil then
     if type(icons) ~= "table" then
@@ -112,12 +133,23 @@ end
 function M.resolve(opts)
   opts = opts or {}
   M.validate(opts)
+  user = vim.deepcopy(opts)
+  -- the saved settings are read again for the new config
+  if package.loaded["opentui.settings"] then
+    require("opentui.settings").invalidate()
+  end
   local unknown = unknown_keys(opts, M.defaults, "", {})
   resolved = vim.tbl_deep_extend("force", vim.deepcopy(M.defaults), opts)
   if #unknown > 0 then
     vim.notify("opentui: unknown config key(s): " .. table.concat(unknown, ", "), vim.log.levels.WARN)
   end
   return resolved, unknown
+end
+
+--- The `legend` fields the user wrote in `setup()`, not the defaults.
+--- @return { position: string|nil, separator: string|nil, icons: boolean|nil }
+function M.user_legend()
+  return type(user.legend) == "table" and user.legend or {}
 end
 
 --- @return OpenTUIConfig

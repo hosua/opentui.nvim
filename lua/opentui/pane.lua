@@ -1600,6 +1600,10 @@ end
 --- @param run fun()
 --- @param marked string[]|nil the names of the marked rows (`marked_names`)
 function M.confirm_then(renderer, key, row, run, marked)
+  -- rules.danger_confirm = false: a danger key acts at once (every caller reaches the question here)
+  if not require("opentui.settings").asks_danger() then
+    return run()
+  end
   local title = key.desc:sub(1, 1):upper() .. key.desc:sub(2)
   require("opentui.ui").confirm {
     title = title,

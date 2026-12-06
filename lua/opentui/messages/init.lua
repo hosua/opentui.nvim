@@ -70,6 +70,12 @@ local function cfg()
   return require("opentui.config").get().messages
 end
 
+--- The two toggles the model reads (`rules.error_modal`, `rules.dialog_takeover`).
+local function model_rules()
+  local r = require("opentui.settings").get()
+  return { error_modal = r.error_modal ~= false, dialog_takeover = r.dialog_takeover ~= false }
+end
+
 local function hlname(id)
   local n = hl_names[id]
   if n == nil then
@@ -227,6 +233,19 @@ local function do_flush(st)
       })
     end
   end
+  if #st.danger_toasts > 0 then
+    local ui = require "opentui.ui"
+    local list = st.danger_toasts
+    st.danger_toasts = {}
+    for _, t in ipairs(list) do
+      ui.toast(vim.split(t, "\n", { plain = true }), {
+        level = "danger",
+        timeout_ms = cfg().timeout_ms > 0 and cfg().timeout_ms or nil,
+        position = "bottom_right",
+        close_on_activity = false,
+      })
+    end
+  end
   local layers, pager = model.layers(st)
   if pager then
     model.dismiss(st)
@@ -340,6 +359,11 @@ function M.attach(o)
   if M.attached then
     return true
   end
+  if not require("opentui.settings").takeover_wanted() then
+    -- error_modal and dialog_takeover both off: nothing for the takeover to draw, so it never attaches
+    M.refused = "rules.error_modal and rules.dialog_takeover are both off"
+    return false, M.refused
+  end
   local ok, why = M.can_attach()
   if not ok then
     M.refused = why
@@ -347,7 +371,7 @@ function M.attach(o)
   end
   M.refused = nil
   require("opentui.theme").resolve()
-  M.state = model.new(read_env())
+  M.state = model.new(read_env(), model_rules())
   M.attached = true
   if o.replay then
     -- messages sent before the attach went to Neovim's own handling: show what it would have shown
@@ -450,8 +474,9 @@ end
 -- ── the public switches ───────────────────────────────────────────────────────
 
 --- Called by `opentui.setup` when `messages.enabled`. Attaches now, or when the UI starts.
+--- Nothing happens (no `vim.ui_attach`, no autocmd) while both `error_modal` and `dialog_takeover` are off.
 function M.setup()
-  if not cfg().enabled then
+  if not cfg().enabled or not require("opentui.settings").takeover_wanted() then
     return
   end
   if M._has_ui() then
@@ -469,6 +494,25 @@ function M.setup()
       end
     end,
   })
+end
+
+--- A rule changed (`:OpenTUI settings`): re-read the two toggles, attach or detach as they ask, and draw
+--- the colours again.
+function M.rules_changed()
+  draw.invalidate()
+  local wanted = cfg().enabled and require("opentui.settings").takeover_wanted()
+  if M.attached and not wanted then
+    M.detach "both rules.error_modal and rules.dialog_takeover are off"
+    return
+  end
+  if not M.attached and wanted then
+    M.setup()
+    return
+  end
+  if M.state then
+    M.state.rules = model_rules()
+    schedule_flush(M.state)
+  end
 end
 
 --- `:OpenTUI messages on`

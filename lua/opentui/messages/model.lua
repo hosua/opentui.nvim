@@ -682,8 +682,8 @@ function M.bottom(env)
   return env.lines - ls, env.lines - ls - 1
 end
 
---- The lowest row (exclusive) a prompt float may reach: Neovim's own prompt is drawn in the message area,
---- below the statusline, so the float stays above that row too.
+--- The lowest row (exclusive) a float (prompt or modal) may reach: Neovim's own prompt is drawn in the message
+--- area, below the statusline, so the float stays above that row too.
 --- @param env OpenTUIMsgEnv
 --- @return integer
 function M.prompt_edge(env)
@@ -836,9 +836,10 @@ function M.layers(st)
   local env = st.env
   local layers = {}
   local pager
-  local edge, line_row = M.bottom(env)
+  local bedge, line_row = M.bottom(env)
+  local edge = M.prompt_edge(env)
   local maxw = math.max(1, env.columns - 2)
-  local max_h = math.max(1, edge - 3)
+  local max_h = math.max(1, bedge - 3)
 
   local cmd = M.active_cmd(st)
   local prompting = M.has_prompt(st)
@@ -934,7 +935,6 @@ function M.layers(st)
     end
     -- the cursor sits on the last line, wrapped lines or not
     local outer_h = #out_lines + 2
-    local pedge = M.prompt_edge(env)
     local crow = #out_lines - 1
     local ccol = cursor_col or 0
     if cmd and #wrapped > #rows then
@@ -957,7 +957,7 @@ function M.layers(st)
       zindex = 260,
       cursor = cur,
       rect = {
-        row = math.max(0, pedge - outer_h),
+        row = math.max(0, edge - outer_h),
         col = math.max(0, math.floor((env.columns - width - 2) / 2)),
         width = width,
         height = #out_lines,

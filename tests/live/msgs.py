@@ -625,6 +625,25 @@ def prompt_above_statusline():
 
 
 @scenario
+def error_modal_above_statusline():
+    cases = (("ch1-ls2", dict(cmdheight=1, laststatus=2), 12), ("ch1-ls3", dict(cmdheight=1, laststatus=3), 12),
+             ("ch2-ls2", dict(cmdheight=2, laststatus=2), 11), ("ch0-ls2", dict(cmdheight=0, laststatus=2), 13))
+    for cname, kw, strow in cases:
+        for ename, keys, rx in (("emsg", [":foobar", "Enter"], r"E492"),
+                                ("swap-like", ["ixx", "Escape", ":confirm q", "Enter", "c", ":q", "Enter"], r"E37.*E162")):
+            s = Sess(f"errstl-{cname}-{ename}", True, rows=14, pre=STL, **kw)
+            try:
+                s.keys(*keys)
+                check(f"{cname} {ename}: modal drawn", s.see(rx), "\n" + s.screen())
+                rows = grid(s)
+                stl = rows[strow]
+                check(f"{cname} {ename}: the statusline row is untouched", "a.txt" in stl and not BOX.search(stl), repr(stl) + "\n" + s.screen())
+                check(f"{cname} {ename}: the border ends right above it", "╯" in rows[strow - 1], repr(rows[strow - 1]) + "\n" + s.screen())
+            finally:
+                s.kill()
+
+
+@scenario
 def mode_not_stuck_at_confirm():
     # NvChad shows mode() "r?" as CONFIRM: Neovim's hit-enter prompt must not stay unanswered behind the modal
     s = Sess("mode-stuck", True, rows=14, pre=STL)

@@ -478,4 +478,21 @@ describe("the guard's margin", function()
     ok(g and g.fg, "the warn title group was adjusted")
     ok(color.contrast(g.fg, "#ffffff") >= 4.6, g.fg)
   end)
+
+  describe("search groups", function()
+    it("derives the Search groups so text on the match background reads", function()
+      local groups = { Search = { fg = 0xfafafa, bg = 0xe5c07b }, CurSearch = { fg = 0xffffff, bg = 0xd19a66 } }
+      local out = theme.search_groups(reader(groups), { text = "#383a42", page = "#fafafa", min = 4.5 })
+      eq("OpenTUISearch", out[1].name)
+      for _, g in ipairs(out) do
+        ok(color.contrast(g.fg, g.bg) >= 4.5, g.name .. " reads: " .. g.fg .. " on " .. g.bg)
+      end
+      eq("#e5c07b", out[1].bg, "the match background is the theme's")
+    end)
+
+    it("names the window highlight that maps Search to them", function()
+      ok(theme.SEARCH_WINHL:find("Search:OpenTUISearch", 1, true))
+      ok(theme.SEARCH_WINHL:find("CurSearch:OpenTUICurSearch", 1, true))
+    end)
+  end)
 end)

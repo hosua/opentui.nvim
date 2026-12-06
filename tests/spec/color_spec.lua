@@ -123,4 +123,25 @@ describe("color.guard_hue", function()
     eq(true, changed)
     ok(color.contrast(c, "#808080") >= 4.5 or c == "#ffffff" or c == "#000000", c)
   end)
+
+  describe("on_bg", function()
+    it("keeps a foreground that already reads on the background", function()
+      local c, changed = color.on_bg("#000000", "#ffff00", "#101010", "#ffffff", 4.5)
+      eq("#000000", c)
+      eq(false, changed)
+    end)
+
+    it("moves light text off a yellow match background (one_light Search: 2.1:1)", function()
+      local bg = "#e5c07b"
+      local c, changed = color.on_bg("#fafafa", bg, "#383a42", "#fafafa", 4.5)
+      eq(true, changed)
+      ok(color.contrast(c, bg) >= 4.5, "reads: " .. c)
+    end)
+
+    it("falls back to the theme's text or page when no lightness of the hue reads", function()
+      local bg = "#808080"
+      local c = color.on_bg("#8a8a8a", bg, "#000000", "#ffffff", 7)
+      ok(color.contrast(c, bg) >= color.contrast("#8a8a8a", bg), "never worse than the input")
+    end)
+  end)
 end)

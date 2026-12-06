@@ -247,8 +247,11 @@ export function MdView(p: MdViewProps) {
   const renderer = useRenderer();
   const sb = useRef<ScrollBoxRenderable>(null);
   const md = useRef<MarkdownRenderable>(null);
-  const raws = useRef(new Map<number, string>());
-  const heads = useRef(new Map<number, { level: number; text: string }>());
+  // What the viewer records for search and the heading api is kept by the renderable that shows the block: the
+  // markdown keeps a block's renderable (and does not call renderBlock again) while its text is unchanged, even
+  // when a new page moves its id, and a changed block is recorded again over the old entry.
+  const raws = useRef(new WeakMap<object, string>());
+  const heads = useRef(new WeakMap<object, { level: number; text: string }>());
   const [nav, setNav] = useState<Nav>(initNav());
   const navRef = useRef(nav);
   const [, tick] = useState(0);
@@ -272,14 +275,6 @@ export function MdView(p: MdViewProps) {
   const linkRef = useRef(-1);
   linkRef.current = linkAt;
 
-  // What the blocks recorded belongs to one page: a new `content` clears it while rendering, before
-  // the markdown builds the new blocks (an effect would clear what they have just recorded).
-  const recordedFor = useRef(content);
-  if (recordedFor.current !== content) {
-    recordedFor.current = content;
-    raws.current = new Map();
-    heads.current = new Map();
-  }
   // A new page starts with no link chosen and, when asked, at its saved position.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a new page resets
   useEffect(() => {
@@ -313,8 +308,8 @@ export function MdView(p: MdViewProps) {
     if (!m || q === "") return [];
     const has = smartCase(q);
     const out: Hit[] = [];
-    m.blocks.forEach((b, i) => {
-      const raw = raws.current.get(i);
+    m.blocks.forEach((b) => {
+      const raw = b.renderable ? raws.current.get(b.renderable) : undefined;
       if (raw !== undefined && has(raw) && b.renderable) out.push({ offset: b.renderable.y - m.y });
     });
     return [...new Set(out.map((h) => h.offset))].sort((a, b) => a - b);
@@ -335,12 +330,11 @@ export function MdView(p: MdViewProps) {
     // Links in one block share it: the n-th link of a block is the n-th one before it, so count back.
     const before = links.slice(0, idx).filter((l) => l.href === link.href && l.text === link.text).length;
     let seen = 0;
-    for (let i = 0; i < m.blocks.length; i++) {
-      const raw = raws.current.get(i);
+    for (const b of m.blocks) {
+      const raw = b.renderable ? raws.current.get(b.renderable) : undefined;
       if (!hasLink(raw)) continue;
       if (seen++ < before) continue;
-      const r = m.blocks[i]?.renderable;
-      return r ? r.y - m.y : undefined;
+      return b.renderable ? b.renderable.y - m.y : undefined;
     }
     return undefined;
   };
@@ -350,8 +344,8 @@ export function MdView(p: MdViewProps) {
     const m = md.current;
     if (!m) return [];
     const out: MdHeading[] = [];
-    m.blocks.forEach((b, i) => {
-      const h = heads.current.get(i);
+    m.blocks.forEach((b) => {
+      const h = b.renderable ? heads.current.get(b.renderable) : undefined;
       if (b.kind === "heading" && b.renderable && h)
         out.push({ index: out.length, level: h.level, text: h.text, row: b.renderable.y - m.y });
     });
@@ -389,9 +383,11 @@ export function MdView(p: MdViewProps) {
   const userRender = p.renderBlock;
   const renderBlock = useMemo<MdRenderBlock>(
     () => (block, ctx) => {
-      raws.current.set(block.index, block.raw);
-      if (block.kind === "heading") heads.current.set(block.index, { level: block.level ?? 1, text: block.text });
-      return userRender?.(block, ctx) ?? ctx.defaultRender();
+      const shown = userRender?.(block, ctx) ?? ctx.defaultRender();
+      if (!shown) return shown;
+      raws.current.set(shown, block.raw);
+      if (block.kind === "heading") heads.current.set(shown, { level: block.level ?? 1, text: block.text });
+      return shown;
     },
     [userRender],
   );

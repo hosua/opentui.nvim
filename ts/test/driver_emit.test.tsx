@@ -49,3 +49,17 @@ test("an event nobody listens for does nothing", async () => {
   const f = await frames([{ emit: "other", payload: 1 }]);
   expect(f).toContain("heard: nothing");
 });
+
+test("an unknown script step fails the run and says which step", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "otn-emit-"));
+  dirs.push(dir);
+  writeFileSync(join(dir, "script.json"), JSON.stringify([{ bogus: 1 }, { frame: "f" }]));
+  const p = Bun.spawn([BIN, "app", ENTRY, `--script=${join(dir, "script.json")}`, `--frames=${join(dir, "frames")}`, "--size=40x6"], {
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const [err, code] = await Promise.all([new Response(p.stderr).text(), p.exited]);
+  expect(code).not.toBe(0);
+  expect(err).toContain('unknown script step: {"bogus":1}');
+  expect(existsSync(join(dir, "frames/f.txt"))).toBe(false);
+});

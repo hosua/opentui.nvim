@@ -101,6 +101,10 @@ M.table = {
   app_danger_title = true, -- h:set_title(text, { danger = true }), and an app's setTitle(text, { danger })
   app_log = true, -- the app's log lines and :OpenTUI log
   app_mdview = true, -- "opentui-nvim": MdView (onLink, keys, history, onLegend), syntaxStyle, extractLinks
+  mdview_active = true, -- MdView { active }: false binds no keys and lists none
+  mdview_render_block = true, -- MdView { renderBlock(block, ctx) }
+  mdview_search_highlight = true, -- a committed search colours its matches with the `match` token
+  mdview_headings = true, -- MdViewApi headings() and scrollToHeading(), and MdView { viewRef }
   app_tree = true, -- "opentui-nvim": Tree, the tree window body as an app component
   app_section_list = true, -- "opentui-nvim": SectionList and Widget as app components
 

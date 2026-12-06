@@ -25,6 +25,9 @@ M.WAIT_KINDS = { list_cmd = true, shell_cmd = true, shell_out = true, shell_err 
 M.ERROR_GROUPS = { ErrorMsg = true, DiagnosticError = true }
 M.WARN_GROUPS = { WarningMsg = true, DiagnosticWarn = true }
 
+--- What the modal says when Neovim waits for a key and has nothing else to show (a blank message).
+M.HIT_TEXT = "Press any key to continue"
+
 M.LEGEND_MODAL = { { key = "any key", desc = "dismiss" }, { key = "⏎ ␣", desc = "only dismiss" } }
 
 --- @class OpenTUIMsgEnv
@@ -32,6 +35,8 @@ M.LEGEND_MODAL = { { key = "any key", desc = "dismiss" }, { key = "⏎ ␣", des
 --- @field columns integer
 --- @field cmdheight integer
 --- @field laststatus integer
+--- @field statusline boolean|nil a statusline row sits right above the message area (read from the windows;
+---   when nil, `laststatus` >= 2 says so)
 
 --- @return OpenTUIMsgEnv
 function M.default_env()
@@ -161,6 +166,14 @@ function H.msg_show(st, kind, content, replace_last, _, append, id)
     return
   end
   local raw = flat(content)
+  if st.pager_open and M.ERROR_KINDS[kind] then
+    -- a failed `/zzz` in the pager: the error is the pager's own note, not a modal hidden behind it
+    st.pager_note = (raw:gsub("[\r\n]+$", ""):gsub("[\r\n]+", " "))
+    st.msgs = vim.tbl_filter(function(m)
+      return m.key ~= "search"
+    end, st.msgs)
+    return
+  end
   if kind == "wildlist" then
     st.wild = raw
     return
@@ -265,10 +278,43 @@ function H.cmdline_show(st, content, pos, firstc, prompt, indent, level)
   local c = st.cmds[level] or {}
   c.text, c.pos, c.firstc, c.prompt, c.indent = flat(content), pos or 0, firstc or "", prompt or "", indent or 0
   c.special = nil
-  -- Neovim's own "Press any key to continue" (what hit-enter became): the message that waits is
-  -- the prompt, so it is not drawn as a second one
+  -- Neovim's own "Press any key to continue" (what hit-enter became): the message that waits is the
+  -- prompt, so it is not drawn as a second one
+  local was_hit = c.hit
   c.hit = c.prompt:find "^Press .- to continue" ~= nil
+  if not (was_hit and c.hit) then
+    c.hit_done = nil
+  end
   st.cmds[level] = c
+  if c.hit then
+    -- Neovim waits for a key: what it just said waits with it. A blank line (the swap-file prompt ends
+    -- with one) is not a message, so then the wait itself is drawn.
+    local keep, waits = {}, false
+    for _, m in ipairs(st.msgs) do
+      if m.modal then
+        keep[#keep + 1] = m
+        waits = waits or m.level ~= "danger" or st.rules.error_modal
+      elseif m.tick == st.tick and vim.trim(m.raw or "") ~= "" then
+        m.modal = true
+        keep[#keep + 1] = m
+        waits = true
+      end
+    end
+    if not waits and st.rules.error_modal and not st.pager_open then
+      st.seq = st.seq + 1
+      keep[#keep + 1] = {
+        kind = "hit",
+        chunks = { { 0, M.HIT_TEXT, 0 } },
+        raw = M.HIT_TEXT,
+        tick = st.tick,
+        resolved = false,
+        modal = true,
+        seq = st.seq,
+      }
+    end
+    st.msgs = keep
+    return
+  end
   -- typing a command replaces what the message area said
   st.msgs = vim.tbl_filter(function(m)
     return m.modal
@@ -348,6 +394,41 @@ function M.is_modal(st)
     end
   end
   return same_tick_lines(st) > 1
+end
+
+--- Neovim itself waits for a key (its hit-enter prompt) and nobody has answered it yet. The key that
+--- ends it is Neovim's: it swallows ⏎ and ␣ by itself.
+--- @return boolean
+function M.hit_waiting(st)
+  for _, c in pairs(st.cmds) do
+    if c.hit and not c.hit_done then
+      return true
+    end
+  end
+  return false
+end
+
+--- A hit-enter prompt that is still on screen as far as the events say (answered or not).
+--- @return boolean
+function M.hit_open(st)
+  for _, c in pairs(st.cmds) do
+    if c.hit then
+      return true
+    end
+  end
+  return false
+end
+
+--- The key that is about to be read answers Neovim's hit-enter prompt (if one waits).
+--- @return boolean waited whether Neovim itself was waiting
+function M.answer_hit(st)
+  local waited = M.hit_waiting(st)
+  for _, c in pairs(st.cmds) do
+    if c.hit then
+      c.hit_done = true
+    end
+  end
+  return waited
 end
 
 --- Forget what waited for a key. Pure state: the drawing side closes the windows afterwards.
@@ -601,6 +682,22 @@ function M.bottom(env)
   return env.lines - ls, env.lines - ls - 1
 end
 
+--- The lowest row (exclusive) a prompt float may reach: Neovim's own prompt is drawn in the message area,
+--- below the statusline, so the float stays above that row too.
+--- @param env OpenTUIMsgEnv
+--- @return integer
+function M.prompt_edge(env)
+  local edge = M.bottom(env)
+  if env.cmdheight < 1 then
+    return edge -- no message row: `bottom` already stops at the statusline
+  end
+  local status = env.statusline
+  if status == nil then
+    status = env.laststatus >= 2
+  end
+  return status and edge - 1 or edge
+end
+
 --- Cells the footer legend of `entries` needs.
 --- @param entries { key: string, desc: string }[]
 --- @return integer
@@ -837,6 +934,7 @@ function M.layers(st)
     end
     -- the cursor sits on the last line, wrapped lines or not
     local outer_h = #out_lines + 2
+    local pedge = M.prompt_edge(env)
     local crow = #out_lines - 1
     local ccol = cursor_col or 0
     if cmd and #wrapped > #rows then
@@ -859,7 +957,7 @@ function M.layers(st)
       zindex = 260,
       cursor = cur,
       rect = {
-        row = math.max(0, edge - outer_h),
+        row = math.max(0, pedge - outer_h),
         col = math.max(0, math.floor((env.columns - width - 2) / 2)),
         width = width,
         height = #out_lines,

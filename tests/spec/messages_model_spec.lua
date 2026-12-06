@@ -531,3 +531,117 @@ describe("messages model: Neovim's own wait prompt", function()
     ok(model.is_modal(st), "a key dismisses it")
   end)
 end)
+
+describe("messages model: prompts stay above the statusline", function()
+  local function prompt_rows(env)
+    local st = new(env)
+    model.apply(st, "cmdline_show", { { 0, "", 0 } }, 0, "", "replace with XX? (y)es/(n)o/(a)ll/(q)uit/(l)ast", 0, 1)
+    local p = model.layers(st).prompt
+    return p.rect.row, p.rect.row + p.rect.height + 1 -- first and last outer row
+  end
+
+  it("ends one row above the statusline (cmdheight 1, laststatus 2 and 3)", function()
+    for _, ls in ipairs { 2, 3 } do
+      local env = { lines = 30, cmdheight = 1, laststatus = ls }
+      local _, last = prompt_rows(env)
+      eq(30 - 1 - 1 - 1, last, "row 27 is the last row above the statusline (row 28), laststatus=" .. ls)
+    end
+  end)
+
+  it("keeps the old edge when there is no statusline", function()
+    local _, last = prompt_rows { lines = 30, cmdheight = 1, laststatus = 0 }
+    eq(28, last, "laststatus=0: the row just above the message line")
+    local _, last1 = prompt_rows { lines = 30, cmdheight = 1, laststatus = 1, statusline = false }
+    eq(28, last1, "laststatus=1 with one window")
+    local _, last2 = prompt_rows { lines = 30, cmdheight = 1, laststatus = 1, statusline = true }
+    eq(27, last2, "laststatus=1 with a split")
+  end)
+
+  it("cmdheight 0: the statusline is the last row, the float stops above it", function()
+    local _, last = prompt_rows { lines = 30, cmdheight = 0, laststatus = 2 }
+    eq(28, last)
+    local _, none = prompt_rows { lines = 30, cmdheight = 0, laststatus = 0 }
+    eq(29, none)
+  end)
+
+  it("a taller cmdheight moves the edge with it", function()
+    local _, last = prompt_rows { lines = 30, cmdheight = 2, laststatus = 2 }
+    eq(30 - 2 - 1 - 1, last)
+  end)
+end)
+
+describe("messages model: Neovim's hit-enter prompt", function()
+  local function hit(st)
+    model.apply(st, "cmdline_show", { { 0, "", 0 } }, 0, "", "Press any key to continue", 0, 1, 10)
+  end
+
+  it("after the swap prompt's blank message the wait is drawn and the key answers it", function()
+    local st = new()
+    model.apply(st, "cmdline_hide", 1, true)
+    model.apply(st, "msg_show", "", { { 0, "\n", 0 } }, false, false, false, 3, "")
+    hit(st)
+    model.prepare(st, function() end)
+    local layers = model.layers(st)
+    ok(layers.modal, "the waiting message is drawn")
+    eq("Press any key to continue", text_of(layers.modal))
+    ok(model.is_modal(st))
+    ok(model.hit_waiting(st), "Neovim's own prompt waits")
+    ok(model.answer_hit(st), "a key (ours or the user's) answers it")
+    ok(not model.hit_waiting(st))
+    model.dismiss(st)
+    eq({}, names(st))
+  end)
+
+  it("keeps the text that waits: an error stays itself, one line is promoted to the modal", function()
+    local st = new()
+    show(st, "emsg", "E37: No write since last change")
+    hit(st)
+    eq("E37: No write since last change", text_of(model.layers(st).modal))
+    local st2 = new()
+    show(st2, "echomsg", "two words")
+    show(st2, "echomsg", "second line")
+    hit(st2)
+    model.prepare(st2, function() end)
+    eq("two words\nsecond line", text_of(model.layers(st2).modal))
+  end)
+
+  it("draws nothing extra when errors are toasts (rules.error_modal off), but still answers the prompt", function()
+    local st = model.new(model.default_env(), { error_modal = false })
+    model.apply(st, "msg_show", "", { { 0, "\n", 0 } }, false, false, false, 3, "")
+    hit(st)
+    eq({}, names(st))
+    ok(model.hit_waiting(st))
+  end)
+
+  it("a hit-enter that was answered is not drawn again", function()
+    local st = new()
+    show(st, "emsg", "E1: boom")
+    hit(st)
+    model.answer_hit(st)
+    model.dismiss(st)
+    model.apply(st, "cmdline_hide", 1, false)
+    eq({}, names(st))
+    ok(not model.hit_open(st))
+  end)
+end)
+
+describe("messages model: errors while the pager is open", function()
+  it("a failed pager search is a note, not a modal hidden behind the pager", function()
+    local st = new()
+    st.pager_open = true
+    model.apply(st, "msg_show", "search_cmd", { { 0, "/zzz   ", 0 } }, false, false, false, 2, "")
+    model.apply(st, "msg_show", "emsg", { { 25, "E486: Pattern not found: zzz", 6 } }, false, true, false, 3, "")
+    model.prepare(st, function() end)
+    eq("E486: Pattern not found: zzz", st.pager_note)
+    eq({}, names(st))
+    ok(not model.is_modal(st))
+    eq(0, #st.msgs, "the echoed pattern goes with it")
+  end)
+
+  it("without a pager an error is still the modal", function()
+    local st = new()
+    show(st, "emsg", "E486: Pattern not found: zzz")
+    ok(model.layers(st).modal)
+    eq(nil, st.pager_note)
+  end)
+end)

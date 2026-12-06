@@ -270,6 +270,35 @@ local PAGER_LEGEND = {
   { key = "q/Esc", desc = "close" },
 }
 
+--- Show `text` (or nothing) in the pager's bottom border instead of its key legend: a failed `/` search.
+--- @param text string|nil
+function M.pager_note(text)
+  local p = M.pager
+  local float = require "popup.float"
+  if not p or not float.is_open(p.f) or p.note == text then
+    return
+  end
+  p.note = text
+  local footer
+  if text then
+    local room = vim.api.nvim_win_get_width(p.f.win) - 2
+    local t = " " .. text .. " "
+    if vim.fn.strdisplaywidth(t) > room then
+      t = vim.fn.strcharpart(t, 0, math.max(1, room - 2)) .. "… "
+    end
+    footer = { { t, "OpenTUITitleDanger" } }
+  else
+    footer = footer_of { legend = PAGER_LEGEND }
+  end
+  M.writes = M.writes + 1
+  local cfg = vim.api.nvim_win_get_config(p.f.win)
+  local rect = { row = cfg.row, col = cfg.col, width = cfg.width, height = cfg.height }
+  float.configure(p.f, rect, " " .. p.title .. " ", footer, {
+    footer_pos = "center",
+    title_pos = require("opentui.settings").title_pos(),
+  })
+end
+
 function M.close_pager()
   local p = M.pager
   M.pager = nil
@@ -328,7 +357,7 @@ function M.open_pager(req, model, on_close)
     keys = keys,
     wo = { wrap = true, cursorline = false },
   }
-  M.pager = { f = f, prev = prev }
+  M.pager = { f = f, prev = prev, title = req.title }
   close_and_cb = function()
     M.close_pager()
     if on_close then

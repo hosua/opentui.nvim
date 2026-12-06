@@ -25,8 +25,9 @@ function M.bin()
   return require("opentui.build").bin()
 end
 
---- Build the binary when it is missing or stale, then call `cb(ok)`.
---- @param cb fun(ok: boolean)
+--- Build the binary when it is missing or stale, then call `cb(ok, why)`: `why` says what is wrong
+--- when `ok` is false (and why a usable binary is stale, when it is).
+--- @param cb fun(ok: boolean, why: string|nil)
 function M.ensure(cb)
   require("opentui.build").ensure(cb)
 end

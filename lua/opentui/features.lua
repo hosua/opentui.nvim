@@ -104,6 +104,10 @@ M.table = {
   app_tree = true, -- "opentui-nvim": Tree, the tree window body as an app component
   app_section_list = true, -- "opentui-nvim": SectionList and Widget as app components
 
+  -- core requests, wave F
+  ensure_why = true, -- opentui.ensure(cb): cb(ok, why)
+  app_script_emit = true, -- `opentui-nvim app --script`: the step { emit = name, payload = … } plays h:emit
+
   -- tables
   table_cell_hl = true, -- row.cell_hl = { [column id] = meaning }: one cell in its own colour
   table_tree = true, -- row.children / row.expanded: rows that fold, siblings sorted inside their parent

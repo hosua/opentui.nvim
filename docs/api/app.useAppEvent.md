@@ -7,7 +7,7 @@
 - `name`: the event name, a non-empty string.
 - `fn(payload)`: gets the JSON payload.
 - Events sent before the first frame wait and arrive in order.
-- `useApp().bus.fire(name, payload)` fires the same event inside the app, which is how the examples here trigger one.
+- `useApp().bus.fire(name, payload)` fires the same event inside the app. In a test script, `{"emit": name, "payload": ...}` sends it the way `h:emit` does (the examples here use `keys=emit:name=json`).
 
 ## Examples
 
@@ -32,15 +32,14 @@ export default function main() {
 ╰────────────── q close ───────────────╯
 ```
 
-```tsx frame size=40x6 keys=p,wait
+```tsx frame size=40x6 keys=emit:files={"count":3}
 import { useState } from "react";
-import { AppWindow, useApp, useAppEvent, useAppKeys } from "opentui-nvim/app";
+import { AppWindow, useAppEvent, useAppKeys } from "opentui-nvim/app";
 
 export default function main() {
-  const app = useApp();
   const [last, setLast] = useState("nothing yet");
   useAppEvent<{ count: number }>("files", (p) => setLast(`${p.count} files`));
-  const legend = useAppKeys([{ key: "p", desc: "ping", run: () => app.bus.fire("files", { count: 3 }) }]);
+  const legend = useAppKeys([]);
   return <AppWindow legend={legend}>{() => <text>{`heard: ${last}`}</text>}</AppWindow>;
 }
 ```
@@ -51,7 +50,7 @@ export default function main() {
 │                                      │
 │                                      │
 │                                      │
-╰────────── p ping  q close ───────────╯
+╰────────────── q close ───────────────╯
 ```
 
 ## Errors

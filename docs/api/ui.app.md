@@ -84,4 +84,4 @@ spec.entry: cannot read /no/such/file.tsx
 
 ## Feature flag
 
-- `ui.features.app`, `ui.features.app_emit`, `ui.features.app_danger_title`, `ui.features.app_mdview`.
+- `ui.features.app`, `ui.features.app_emit`, `ui.features.app_script_emit`, `ui.features.app_danger_title`, `ui.features.app_mdview`.

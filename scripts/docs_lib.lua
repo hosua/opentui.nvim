@@ -14,7 +14,8 @@
 ---
 --- An example block's info string: `lua frame size=44x10 keys=j,j`, `lua value`, `tsx frame size=50x8`.
 ---   - `lua frame`: the code opens a window; the real host draws it (host --spec --script) and the
----     frame is the output. `keys=` are driver steps (`j`, `C-d`, `return`, `wait`, `resize:60x20`).
+---     frame is the output. `keys=` are driver steps (`j`, `C-d`, `return`, `wait`, `resize:60x20`,
+---     `emit:name` or `emit:name={"a":1}`: what `h:emit` sends).
 ---   - `lua value`: the code returns a value; the output is that value printed.
 ---   - `lua value popup`: as `value`, with the real renderer choice, so `renderer = "popup"` opens the fallback.
 ---   - `tsx frame`: an app entry run by `opentui-nvim app --script`.
@@ -406,10 +407,15 @@ local function script_of(keys)
   local steps = {}
   for tok in (keys or ""):gmatch "[^,]+" do
     local w, h = tok:match "^resize:(%d+)x(%d+)$"
+    local name, json = tok:match "^emit:([^=]+)=(.+)$"
+    name = name or tok:match "^emit:([^=]+)$"
     if tok == "wait" then
       steps[#steps + 1] = { wait = "idle" }
     elseif w then
       steps[#steps + 1] = { resize = { tonumber(w), tonumber(h) } }
+    elseif name then
+      -- `emit:files` or `emit:files={"count":3}` (no spaces or commas in the payload): h:emit(name, payload)
+      steps[#steps + 1] = { emit = name, payload = json and vim.json.decode(json) or nil }
     else
       steps[#steps + 1] = { key = tok }
     end

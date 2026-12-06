@@ -256,6 +256,8 @@ describe("ui.features", function()
       toast_stack = true,
       notice_wait = true,
       notice_on_close = true,
+      ensure_why = true, -- tests/spec/build_spec.lua
+      app_script_emit = true, -- ts/test/driver_emit.test.tsx
       app_emit = true,
       app_resize = true,
       app_danger_title = true,

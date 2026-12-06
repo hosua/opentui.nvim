@@ -324,103 +324,110 @@ describe("list_menu border settings", function()
   end)
 end)
 
-describe("list fallback follows the legend rules", function()
-  local function list(extra)
-    return ui.list(vim.tbl_extend("force", {
-      id = "fl.list",
-      title = "Things",
-      renderer = "popup",
-      sections = { { id = "a", title = "A", rows = { { id = "r1", label = "one" } } } },
-      keys = { { key = "t", desc = "tag", action = "tag" } },
-      on_action = function() end,
-    }, extra or {}))
-  end
-  local function rows_text(h)
-    return table.concat(vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(h.fallback.win()), 0, -1, false), "\n")
-  end
-
-  it("defaults: the legend in the footer with icons, the title centred", function()
-    local h = list()
-    local win = h.fallback.win()
-    local foot = footer_text(win)
-    ok(foot:find("⏎ select", 1, true), foot)
-    ok(foot:find("t tag", 1, true), foot)
-    ok(foot:find("q/Esc dismiss", 1, true), foot)
-    eq("center", vim.api.nvim_win_get_config(win).title_pos)
-    h:close()
-  end)
-
-  it("legend_position top: the legend follows the title, no footer", function()
-    config.resolve { rules = { legend_position = "top" } }
-    local h = list()
-    local win = h.fallback.win()
-    local t = title_text(win)
-    ok(t:find("Things", 1, true), t)
-    ok(t:find("t tag", 1, true), t)
-    ok(t:find("q/Esc dismiss", 1, true), t)
-    ok(t:find("Things", 1, true) < t:find("t tag", 1, true))
-    eq(nil, footer_text(win))
-    h:close()
-    config.resolve()
-  end)
-
-  it("legend_position none: no legend in either border", function()
-    config.resolve { rules = { legend_position = "none" } }
-    local h = list()
-    local win = h.fallback.win()
-    eq(nil, footer_text(win))
-    ok(not tostring(title_text(win)):find("dismiss", 1, true), tostring(title_text(win)))
-    ok(not rows_text(h):find("dismiss", 1, true), "no legend rows either")
-    h:close()
-    config.resolve()
-  end)
-
-  it("the separator and icons = false are the config's", function()
-    config.resolve { legend = { separator = " | " }, rules = { icons = false } }
-    local h = list()
-    local foot = footer_text(h.fallback.win())
-    ok(foot:find("Enter select | t tag | q/Esc dismiss", 1, true), foot)
-    ok(not foot:find("⏎", 1, true), foot)
-    h:close()
-    config.resolve()
-  end)
-
-  it("centered_title off puts the title at the left", function()
-    config.resolve { rules = { centered_title = false } }
-    local h = list()
-    eq("left", vim.api.nvim_win_get_config(h.fallback.win()).title_pos)
-    h:close()
-    config.resolve()
-  end)
-
-  it("a separator in the top border widens the window to fit it", function()
-    config.resolve { legend = { separator = " | " }, rules = { legend_position = "top" } }
-    local h = list()
-    local win = h.fallback.win()
-    local t = title_text(win)
-    ok(t:find("t tag | q/Esc dismiss", 1, true), t)
-    ok(vim.api.nvim_win_get_config(win).width >= vim.fn.strdisplaywidth(t) - 2, "the window fits title and legend")
-    h:close()
-    config.resolve()
-  end)
-
-  it("popup's own legend options are used when it has them", function()
-    local menu = require "popup.list_menu"
-    if not menu.LEGEND_OPTIONS then
-      return
+if not require("popup.list_menu").LEGEND_OPTIONS then
+  pending(
+    "list fallback follows the legend rules",
+    "popup.nvim without list_menu legend options (needs popup.nvim feature/legend-options)"
+  )
+else
+  describe("list fallback follows the legend rules", function()
+    local function list(extra)
+      return ui.list(vim.tbl_extend("force", {
+        id = "fl.list",
+        title = "Things",
+        renderer = "popup",
+        sections = { { id = "a", title = "A", rows = { { id = "r1", label = "one" } } } },
+        keys = { { key = "t", desc = "tag", action = "tag" } },
+        on_action = function() end,
+      }, extra or {}))
     end
-    config.resolve { legend = { separator = " | " }, rules = { legend_position = "top", centered_title = false } }
-    local seen
-    local real = menu.open
-    menu.open = function(spec)
-      seen = spec
-      return real(spec)
+    local function rows_text(h)
+      return table.concat(vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(h.fallback.win()), 0, -1, false), "\n")
     end
-    local h = list()
-    menu.open = real
-    eq({ position = "top", separator = " | ", icons = true }, seen.legend)
-    eq("left", seen.title_pos)
-    h:close()
-    config.resolve()
+
+    it("defaults: the legend in the footer with icons, the title centred", function()
+      local h = list()
+      local win = h.fallback.win()
+      local foot = footer_text(win)
+      ok(foot:find("⏎ select", 1, true), foot)
+      ok(foot:find("t tag", 1, true), foot)
+      ok(foot:find("q/Esc dismiss", 1, true), foot)
+      eq("center", vim.api.nvim_win_get_config(win).title_pos)
+      h:close()
+    end)
+
+    it("legend_position top: the legend follows the title, no footer", function()
+      config.resolve { rules = { legend_position = "top" } }
+      local h = list()
+      local win = h.fallback.win()
+      local t = title_text(win)
+      ok(t:find("Things", 1, true), t)
+      ok(t:find("t tag", 1, true), t)
+      ok(t:find("q/Esc dismiss", 1, true), t)
+      ok(t:find("Things", 1, true) < t:find("t tag", 1, true))
+      eq(nil, footer_text(win))
+      h:close()
+      config.resolve()
+    end)
+
+    it("legend_position none: no legend in either border", function()
+      config.resolve { rules = { legend_position = "none" } }
+      local h = list()
+      local win = h.fallback.win()
+      eq(nil, footer_text(win))
+      ok(not tostring(title_text(win)):find("dismiss", 1, true), tostring(title_text(win)))
+      ok(not rows_text(h):find("dismiss", 1, true), "no legend rows either")
+      h:close()
+      config.resolve()
+    end)
+
+    it("the separator and icons = false are the config's", function()
+      config.resolve { legend = { separator = " | " }, rules = { icons = false } }
+      local h = list()
+      local foot = footer_text(h.fallback.win())
+      ok(foot:find("Enter select | t tag | q/Esc dismiss", 1, true), foot)
+      ok(not foot:find("⏎", 1, true), foot)
+      h:close()
+      config.resolve()
+    end)
+
+    it("centered_title off puts the title at the left", function()
+      config.resolve { rules = { centered_title = false } }
+      local h = list()
+      eq("left", vim.api.nvim_win_get_config(h.fallback.win()).title_pos)
+      h:close()
+      config.resolve()
+    end)
+
+    it("a separator in the top border widens the window to fit it", function()
+      config.resolve { legend = { separator = " | " }, rules = { legend_position = "top" } }
+      local h = list()
+      local win = h.fallback.win()
+      local t = title_text(win)
+      ok(t:find("t tag | q/Esc dismiss", 1, true), t)
+      ok(vim.api.nvim_win_get_config(win).width >= vim.fn.strdisplaywidth(t) - 2, "the window fits title and legend")
+      h:close()
+      config.resolve()
+    end)
+
+    it("popup's own legend options are used when it has them", function()
+      local menu = require "popup.list_menu"
+      if not menu.LEGEND_OPTIONS then
+        return
+      end
+      config.resolve { legend = { separator = " | " }, rules = { legend_position = "top", centered_title = false } }
+      local seen
+      local real = menu.open
+      menu.open = function(spec)
+        seen = spec
+        return real(spec)
+      end
+      local h = list()
+      menu.open = real
+      eq({ position = "top", separator = " | ", icons = true }, seen.legend)
+      eq("left", seen.title_pos)
+      h:close()
+      config.resolve()
+    end)
   end)
-end)
+end

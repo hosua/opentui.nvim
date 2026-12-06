@@ -272,7 +272,9 @@ end
 
 local function apply_search(tokens)
   local min = require("opentui.settings").min_contrast()
-  for _, g in ipairs(M.search_groups(attr_of, { text = tokens.fg, page = tokens.bg or (vim.o.background == "light" and "#ffffff" or "#000000"), min = min })) do
+  local page = tokens.bg or (vim.o.background == "light" and "#ffffff" or "#000000")
+  local groups = M.search_groups(attr_of, { text = tokens.fg, page = page, min = min })
+  for _, g in ipairs(groups) do
     vim.api.nvim_set_hl(0, g.name, { fg = g.fg, bg = g.bg })
   end
 end

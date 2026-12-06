@@ -114,6 +114,30 @@ export function mix(a: string, b: string, t: number): string {
   return `#${[16, 8, 0].map((sh) => ch(sh).toString(16).padStart(2, "0")).join("")}`;
 }
 
+/**
+ * `fg` where it reads on `on` at `min`; else the nearest colour on the way to the theme's text that does
+ * (keeps some of the hue), else whichever of text, page, black, white reads best. Pure.
+ */
+export function readable(fg: string, on: string, k: Tokens, min = 4.5): string {
+  if (contrast(fg, on) >= min) return fg;
+  for (let i = 1; i <= 10; i++) {
+    const c = mix(fg, k.fg, i / 10);
+    if (contrast(c, on) >= min) return c;
+  }
+  return [k.fg, k.bg, "#000000", "#ffffff"].sort((a, b) => contrast(b, on) - contrast(a, on))[0] as string;
+}
+
+/** The colour search matches are drawn in on `on` (default the page): the `match` token when it reads there. */
+export function matchColor(theme: Theme, on: string = theme.tokens.bg): string {
+  return readable(theme.tokens.match, on, theme.tokens, theme.minContrast);
+}
+
+/** The text colour for cells drawn ON the `match` colour as a background: the theme's text or page, whichever reads. */
+export function onMatch(theme: Theme): string {
+  const k = theme.tokens;
+  return [k.fg, k.bg, "#000000", "#ffffff"].sort((a, b) => contrast(b, k.match) - contrast(a, k.match))[0] as string;
+}
+
 /** A token's colour, or a meaning name (`danger`, `warn`, `ok`, `info`, a row `hl`) resolved to a token. */
 export function tokenColor(theme: Theme, name: string | undefined, fallback: TokenName = "label"): string {
   if (name && (TOKEN_NAMES as readonly string[]).includes(name)) return theme.tokens[name as TokenName];

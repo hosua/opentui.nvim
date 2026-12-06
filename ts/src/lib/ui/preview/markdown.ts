@@ -3,7 +3,7 @@
 // glance, and the pane is one line per source line (long lines are clipped like any other). Colours are
 // theme tokens, so a theme change needs nothing here. Pure.
 import type { Row, Seg } from "../../rows.ts";
-import type { Tokens } from "../../theme.ts";
+import { readable, type Tokens } from "../../theme.ts";
 import { highlight } from "./highlight.ts";
 
 const INLINE = /(\*\*[^*\n]+\*\*|__[^_\n]+__|`[^`\n]+`|\[[^\]\n]+\]\([^)\n]*\)|\*[^*\s][^*\n]*\*|_[^_\s][^_\n]*_)/g;
@@ -16,7 +16,7 @@ export function inline(text: string, k: Tokens, base: string = k.fg, bold = fals
     if (m.index > at) out.push({ t: text.slice(at, m.index), fg: base, bold: bold || undefined });
     const s = m[0];
     if (s.startsWith("**") || s.startsWith("__")) out.push({ t: s.slice(2, -2), fg: base, bold: true });
-    else if (s.startsWith("`")) out.push({ t: s.slice(1, -1), fg: k.match });
+    else if (s.startsWith("`")) out.push({ t: s.slice(1, -1), fg: readable(k.match, k.bg, k) });
     else if (s.startsWith("[")) {
       const close = s.indexOf("](");
       out.push({ t: s.slice(1, close), fg: k.info, underline: true });

@@ -360,6 +360,7 @@ Smaller additions in this wave:
 - A tab whose spec has `fields` is a form: `{ id = "settings", title = "Settings", spec = { fields = { ... }, on_change = function(id, value, ctx) end, on_submit = function(values, ctx) end } }`. `h:update{ tabs = { settings = { values = { auto = true } } } }` sets values.
 - `ui.toast(lines, { position = "top_right" })`; toasts in a corner stack instead of overlapping.
 - Choice keys in `ui.confirm` are shown as written (`Y`, `N`).
+- `ui.app { position = "right", size = 0.4, modal = false, focus_key = "<C-w>m" }` puts the app against an edge of the editor and opens it without the cursor: the editor stays usable, the app ignores keys until it is focused (`h:focus()`, `:OpenTUI focus [id]`, `focus_key`, or `<C-w>w`) and `h:blur()` hands the cursor back. `require("opentui").ensure(cb)` calls `cb(ok, why)`. `opentui-nvim app --script` takes `{"emit": name, "payload": …}` steps. See the API pages for each.
 - `ui.app`: `h:set_title("Delete 3 files?", { danger = true })` (or `app.setTitle(text, { danger: true })` in the app) draws the title in the danger colour until the next plain `set_title`. The contrast guard keeps that title red (it moves the lightness, not toward the text colour), and `dim` and disabled rows reach 4.5:1.
 
 ### Feature detection
@@ -584,7 +585,7 @@ Each module is also a subpath, for example `opentui-nvim/ui`.
 </AppWindow>
 ```
 
-Inside an app it draws with the theme's tokens (`themed`, on by default there); `md view` keeps its own palette. `view` (second argument of every hook) has `scrollTop()`, `scrollTo(n)`, `links`, `link()` and `quit()`. A new `content` starts a fresh page: no link chosen, search cleared. `Tree` and `SectionList` take the same spec as the windows, a size, `onEffect` (an event for Lua, or `{ type: "quit" }`) and `onLegend`; `ts/test/app_components.test.tsx` mounts all three in an `AppWindow`.
+Inside an app it draws with the theme's tokens (`themed`, on by default there); `md view` keeps its own palette. `view` (second argument of every hook) has `scrollTop()`, `scrollTo(row)`, `headings()`, `scrollToHeading(n | text)`, `links`, `link()` and `quit()`. More props: `active={false}` binds no keys and lists none; `renderBlock={(block, ctx) => …}` draws a block yourself (`ctx.syntaxStyle` is the viewer's, so a code block keeps its colours; keep the function in `useCallback`); `viewRef` is filled with `view` so code outside a key callback can read `headings()` and scroll. A committed search colours its matches in the `match` token. A new `content` starts a fresh page: no link chosen, search cleared. `Tree` and `SectionList` take the same spec as the windows, a size, `onEffect` (an event for Lua, or `{ type: "quit" }`) and `onLegend`; `ts/test/app_components.test.tsx` mounts all three in an `AppWindow`.
 
 ## Developing a plugin
 
@@ -634,7 +635,7 @@ The runtime comes from the binary. Typecheck and unit tests run against the libr
 - Solid apps must be precompiled. The React installer is the only one, so the Solid JSX transform is not installed.
 - The binary is about 135 MB. The OpenTUI native library, tree-sitter assets and `three` are inside it.
 - Only glibc is tested. Build with `OPENTUI_NVIM_LIBC=musl` for musl; that path is not tested.
-- `md view` search scrolls to the matching block. It does not highlight the match inside the block.
+- `md view` search scrolls to the matching block and colours the match in paragraphs, headings and table cells. A match inside a code block is found but not coloured, and one that crosses a bold or a link in the middle of a word is not coloured either.
 - A same-host redirect to a soft-404 page looks like a real page.
 
 ## Development

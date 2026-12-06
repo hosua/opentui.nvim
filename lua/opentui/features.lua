@@ -90,6 +90,8 @@ M.table = {
   levels = true, -- level = "plain" | "info" | "warn" | "danger" (and "ok", "error" = "danger") on ui.notice, ui.toast, ui.confirm; glyphs from config `icons`
   confirm_yn = true, -- ui.confirm.yn and ui.confirm.ync
   keys_all = true, -- the `keys` table on every modal kind: notice and toast (focusable), confirm, input, form, app
+  rules = true, -- setup({ rules = { legend_position, icons, contrast_guard, danger_confirm, centered_title, meaning_colors, error_modal, dialog_takeover } })
+  settings_window = true, -- :OpenTUI settings and :OpenTUI settings reset; the saved file stdpath("state")/opentui/settings.json
   legend_config = true, -- setup({ legend = { position, separator, icons } }), read by the Lua floats and sent to the TUI in `mount`
 
   -- apps

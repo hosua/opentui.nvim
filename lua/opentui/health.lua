@@ -29,18 +29,19 @@ local function renderer_section()
       vim.tbl_count(r.tokens)
     )
   )
-  if #r.adjusted == 0 then
+  if require("opentui.settings").min_contrast() == 0 then
+    h.info "contrast: the guard is off (rules.contrast_guard = false): windows use the theme's own colours"
+  elseif #r.adjusted == 0 then
     h.ok(
       ("contrast: key, desc and fg reach %.1f:1 against the background"):format(
-        require("opentui.config").get().ui.min_contrast
+        require("opentui.settings").min_contrast()
       )
     )
   end
   for _, a in ipairs(r.adjusted) do
-    h.warn(
-      ("contrast: %s %s had %.1f:1, blended to %s (%.1f:1)"):format(a.token, a.from, a.before, a.to, a.after),
-      { "set ui.min_contrast = 0 to turn the guard off, or define the highlight group yourself" }
-    )
+    h.warn(("contrast: %s %s had %.1f:1, blended to %s (%.1f:1)"):format(a.token, a.from, a.before, a.to, a.after), {
+      "set rules.contrast_guard = false (or :OpenTUI settings) to turn the guard off, or define the highlight group yourself",
+    })
   end
 end
 
@@ -66,6 +67,20 @@ function M.check()
   -- Which copy is loaded matters when a dev checkout and a lazy clone coexist.
   local src = debug.getinfo(require("opentui").setup, "S").source:gsub("^@", "")
   h.info("loaded from " .. vim.fn.fnamemodify(src, ":~"))
+
+  local settings = require "opentui.settings"
+  local off = {}
+  for id, v in pairs(settings.get()) do
+    if v ~= settings.DEFAULTS[id] then
+      off[#off + 1] = ("%s = %s"):format(id, tostring(v))
+    end
+  end
+  table.sort(off)
+  if #off == 0 then
+    h.ok "rules: the eight toggles are at the house style"
+  else
+    h.info("rules changed from the house style: " .. table.concat(off, ", ") .. " (:OpenTUI settings)")
+  end
 
   require("opentui.messages.health").check()
 

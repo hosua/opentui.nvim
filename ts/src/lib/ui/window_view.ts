@@ -45,10 +45,10 @@ function legendSegs(shown: readonly LegendItem[], t: Theme, separator: string): 
 }
 
 /** Segments centred in a border row of `w` columns, between the corner glyphs. */
-function centred(segs: readonly Seg[], used: number, w: number, corners: readonly [string, string], t: Theme): Row {
+function centred(segs: readonly Seg[], used: number, w: number, corners: readonly [string, string], t: Theme, centre = true): Row {
   const k = t.tokens;
   const inner = Math.max(0, w - 2);
-  const left = Math.max(0, Math.floor((inner - used) / 2));
+  const left = centre ? Math.max(0, Math.floor((inner - used) / 2)) : 0;
   const right = Math.max(0, inner - used - left);
   return [{ t: `${corners[0]}${"─".repeat(left)}`, fg: k.border }, ...segs, { t: `${"─".repeat(right)}${corners[1]}`, fg: k.border }];
 }
@@ -67,11 +67,18 @@ function topBorder(
   if (o.style.position !== "top" || !o.legend || o.legend.length === 0) {
     const inner = Math.max(0, w - 2);
     const tw = Math.min(width(shownTitle), inner);
-    return centred([{ ...titleSeg, t: shownTitle.slice(0, Math.max(0, inner)) }], tw, w, ["╭", "╮"], t);
+    return centred([{ ...titleSeg, t: shownTitle.slice(0, Math.max(0, inner)) }], tw, w, ["╭", "╮"], t, o.style.centered !== false);
   }
   const shown = legendLine(o.legend, w, o.style, width(shownTitle));
   const segs = [titleSeg, ...(shown.length ? legendSegs(shown, t, o.style.separator) : [])];
-  return centred(segs, width(shownTitle) + (shown.length ? footerWidth(shown, o.style.separator) : 0), w, ["╭", "╮"], t);
+  return centred(
+    segs,
+    width(shownTitle) + (shown.length ? footerWidth(shown, o.style.separator) : 0),
+    w,
+    ["╭", "╮"],
+    t,
+    o.style.centered !== false,
+  );
 }
 
 /** The legend line for a window `w` wide: entries that fit, dropped by `legendDropOrder`. */

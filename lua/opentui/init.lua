@@ -10,8 +10,8 @@ local M = {}
 --- @param opts table|nil user overrides, merged over config.defaults
 function M.setup(opts)
   local cfg = require("opentui.config").resolve(opts)
-  -- the message code loads only when it is asked for
-  if cfg.messages.enabled then
+  -- the message code loads only when it is asked for, and not at all while both of its toggles are off
+  if cfg.messages.enabled and require("opentui.settings").takeover_wanted() then
     require("opentui.messages").setup()
   end
 end

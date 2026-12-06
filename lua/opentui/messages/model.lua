@@ -38,11 +38,20 @@ function M.default_env()
   return { lines = 24, columns = 80, cmdheight = 1, laststatus = 2 }
 end
 
+--- The two toggles that shape what the model draws (opentui.settings): `error_modal` off draws an error as a
+--- toast that goes by on its own instead of a modal that waits for a key; `dialog_takeover` off draws a
+--- built-in prompt as a plain line at the bottom instead of a dialog float.
+M.DEFAULT_RULES = { error_modal = true, dialog_takeover = true }
+
 --- @param env OpenTUIMsgEnv|nil
+--- @param rules { error_modal: boolean, dialog_takeover: boolean }|nil
 --- @return table state
-function M.new(env)
+function M.new(env, rules)
   return {
     env = env or M.default_env(),
+    rules = vim.tbl_extend("force", M.DEFAULT_RULES, rules or {}),
+    --- danger messages shown as toasts (error_modal off)
+    danger_toasts = {},
     tick = 0,
     seq = 0,
     msgs = {},
@@ -176,6 +185,9 @@ function H.msg_show(st, kind, content, replace_last, _, append, id)
     e.level = "warn"
   end
   e.modal = e.level == "danger" or M.WAIT_KINDS[kind] == true or multiline(raw) or wider_than(raw, st.env.columns - 1)
+  if e.level == "danger" and not st.rules.error_modal and not M.WAIT_KINDS[kind] then
+    e.modal = false -- a toast: nothing waits, no key is swallowed
+  end
   st.seq = st.seq + 1
   e.seq = st.seq
 
@@ -411,6 +423,9 @@ function M.prepare(st, hlname)
       m.text = table.concat(text)
       local wide = vim.fn.strdisplaywidth((m.text:gsub("\n.*$", ""))) > st.env.columns - 1
       m.modal = m.modal or m.level == "danger" or multiline(m.text) or wide
+      if m.level == "danger" and not st.rules.error_modal and not M.WAIT_KINDS[m.kind] then
+        m.modal = false
+      end
       m.resolved = true
     end
     if m.level == "danger" then
@@ -418,6 +433,9 @@ function M.prepare(st, hlname)
     end
     if m.level == "warn" and not m.modal then
       st.toasts[#st.toasts + 1] = (m.text:gsub("[\r\n]+$", ""))
+    elseif m.level == "danger" and not st.rules.error_modal and not M.WAIT_KINDS[m.kind] then
+      -- rules.error_modal = false: the error goes by like a warning, in the danger colours
+      st.danger_toasts[#st.danger_toasts + 1] = (m.text:gsub("[\r\n]+$", ""))
     else
       keep[#keep + 1] = m
     end
@@ -847,6 +865,18 @@ function M.layers(st)
         height = #out_lines,
       },
     }
+    if not st.rules.dialog_takeover then
+      -- rules.dialog_takeover = false: not a dialog. The question and the prompt are the plain lines at the
+      -- bottom, as Neovim's own cmdline draws them; its keys are still Neovim's.
+      layers.prompt.title, layers.prompt.legend, layers.prompt.border = nil, nil, false
+      layers.prompt.zindex = 270
+      layers.prompt.rect = {
+        row = math.max(0, line_row - (#out_lines - 1)),
+        col = 0,
+        width = env.columns,
+        height = #out_lines,
+      }
+    end
   elseif cmd then
     -- ── the command line: `:`, `/`, `?`, `=` ──
     local rows, cur = M.cmdline_rows(cmd, env.columns)

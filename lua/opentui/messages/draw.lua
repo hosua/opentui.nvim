@@ -105,7 +105,7 @@ function M.guard(name, bordered)
   local h = hl_of(name)
   local result = name
   if h.fg and not h.reverse then
-    local min = require("opentui.config").get().ui.min_contrast
+    local min = require("opentui.settings").min_contrast()
     local bg = h.bg or page_bg(bordered)
     local text = hl_of("Normal").fg or (vim.o.background == "light" and 0x000000 or 0xffffff)
     local fg, changed = color.guard_hue(color.from_int(h.fg), color.from_int(bg), color.from_int(text), min)
@@ -164,6 +164,7 @@ local function open(name, layer)
     title = layer.border and layer.title and (" " .. layer.title .. " ") or nil,
     footer = footer_of(layer),
     footer_pos = "center",
+    title_pos = require("opentui.settings").title_pos(),
     border = border,
     enter = false,
     focusable = false,
@@ -211,6 +212,7 @@ function M.sync(layers)
         if not same_geo or layer.title or layer.legend then
           float.configure(w.f, layer.rect, layer.title and (" " .. layer.title .. " ") or nil, footer_of(layer), {
             footer_pos = "center",
+            title_pos = require("opentui.settings").title_pos(),
           })
         end
         vim.wo[w.f.win].winhighlight = winhl_of(layer)
@@ -316,6 +318,7 @@ function M.open_pager(req, model, on_close)
     title = " " .. req.title .. " ",
     footer = footer_of { legend = PAGER_LEGEND },
     footer_pos = "center",
+    title_pos = require("opentui.settings").title_pos(),
     border = require("popup.borders").default(nil, { none_is_rounded = true }),
     enter = true,
     zindex = 280,

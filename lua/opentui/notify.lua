@@ -464,6 +464,7 @@ local function open_float(lines, o)
     title = t,
     footer = footer,
     footer_pos = "center",
+    title_pos = require("opentui.settings").title_pos(),
     enter = o.focusable,
     focusable = o.focusable,
     noautocmd = not o.focusable,
@@ -498,7 +499,7 @@ local function bind_keys(buf, h, nkeys, on_action)
           end
         end
       end
-      if k.danger and k.confirm ~= false then
+      if k.danger and k.confirm ~= false and require("opentui.settings").asks_danger() then
         require("opentui.ui").confirm.yn(("%s?"):format(k.desc ~= "" and k.desc or k.action), function(choice)
           if choice == "y" then
             run()

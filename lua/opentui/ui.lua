@@ -331,10 +331,55 @@ function Handle:focus()
   end
 end
 
+--- Give the cursor back to the window it came from, when it is in this one. For a window opened with
+--- `modal = false`: the app's own key (an `on_action` of its `keys`) calls this, since the app has the
+--- keys while it is focused and the editor has none of them.
+function Handle:blur()
+  local session = self.session
+  if not (session and session:in_float()) then
+    return
+  end
+  local origin = session.origin
+  vim.cmd "stopinsert"
+  if origin and vim.api.nvim_win_is_valid(origin) then
+    pcall(vim.api.nvim_set_current_win, origin)
+  else
+    pcall(vim.cmd, "wincmd p")
+  end
+end
+
 function Handle:_forget()
   if M.open_lists[self.norm.id] == self then
     M.open_lists[self.norm.id] = nil
   end
+end
+
+--- Move the cursor into an open window: the one with `id`, or with no id the latest app that was
+--- opened with `modal = false`. This is `:OpenTUI focus [id]`.
+--- @param id string|nil
+--- @return boolean ok
+--- @return string|nil why
+function M.focus(id)
+  local h
+  if id ~= nil then
+    h = M.open_lists[id]
+    if not (h and h:is_open()) then
+      return false, ('no open window "%s"'):format(id)
+    end
+  else
+    for _, cand in pairs(M.open_lists) do
+      if cand.norm.kind == "app" and cand.norm.modal == false and cand:is_open() then
+        if not h or (cand.seq or 0) > (h.seq or 0) then
+          h = cand
+        end
+      end
+    end
+    if not h then
+      return false, "no window to focus (an app opened with modal = false is not open)"
+    end
+  end
+  h:focus()
+  return true
 end
 
 --- Which renderer to use. Pure given the environment it is told about.
@@ -367,6 +412,35 @@ local function environment()
   }
 end
 
+local seq = 0
+--- Windows are numbered as they open, so `ui.focus()` knows the latest.
+--- @return integer
+local function next_seq()
+  seq = seq + 1
+  return seq
+end
+
+--- The normal-mode map of an app's `focus_key`: it focuses the window (`h:focus()`). Returns the
+--- function that removes it again, which leaves a map the user or a newer window put there alone.
+--- @param h table
+--- @return fun() unmap
+local function map_focus_key(h)
+  local key = h.norm.focus_key
+  if not key then
+    return function() end
+  end
+  local function run()
+    h:focus()
+  end
+  vim.keymap.set("n", key, run, { desc = "opentui: focus " .. (h.norm.title or h.norm.id), silent = true })
+  return function()
+    local now = vim.fn.maparg(key, "n", false, true)
+    if type(now) == "table" and now.callback == run then
+      pcall(vim.keymap.del, "n", key)
+    end
+  end
+end
+
 local function open_opentui(h)
   local ok, session = pcall(require("opentui.session").new, h.norm, { launch = M.launch })
   if not ok then
@@ -377,9 +451,12 @@ local function open_opentui(h)
     return
   end
   session.api = h
+  h.seq = next_seq()
+  local unmap = map_focus_key(h)
   session.on_closed = function()
     h.closed = true
     h:_forget()
+    unmap()
   end
   h.session = session
   for _, e in ipairs(h.early or {}) do
@@ -417,7 +494,10 @@ local function open_norm(norm)
   local existing = M.open_lists[norm.id]
   if existing and existing:is_open() then
     if vim.deep_equal(M.wire(existing.norm), M.wire(norm)) then
-      existing:focus()
+      -- a window that is not modal never takes the cursor, not even when it is asked for again
+      if existing.norm.modal ~= false then
+        existing:focus()
+      end
       return existing
     end
     existing:close "replaced"

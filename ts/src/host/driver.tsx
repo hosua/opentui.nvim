@@ -6,6 +6,8 @@
 // Script: [{ "key": "j" }, { "keys": ["j", "j"] }, { "wait": "idle" }, { "resize": [60, 20] }, { "frame": "after-move" }]
 // A `patch` step plays the part of Lua answering: `{ "patch": [{ "path": "preview", "value": ... }] }` reaches the
 // window as a `patch` message (the API docs use it to show a preview pane or a lazy node that Lua filled).
+// An `emit` step plays `h:emit(name, payload)`: `{ "emit": "files", "payload": { "count": 3 } }` reaches an app's
+// `useAppEvent("files", ...)`, so an app test needs no hidden key of its own to fire an event.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ReactNode } from "react";
@@ -22,13 +24,14 @@ export type Step =
   | { resize: [number, number] }
   | { frame: string }
   | { click: [number, number] }
-  | { patch: PatchOp[] };
+  | { patch: PatchOp[] }
+  | { emit: string; payload?: unknown };
 
 export interface DriverOptions {
   /** A window spec to draw with the generic host. */
   spec?: AnySpec;
-  /** Or any element (an app's host): given the function that records how the window ended. */
-  node?: (onExit: (reason: string) => void) => ReactNode;
+  /** Or any element (an app's host): given the function that records how the window ended, and the Rpc the script's `patch` and `emit` steps write to. */
+  node?: (onExit: (reason: string) => void, rpc: Rpc) => ReactNode;
   script: Step[];
   framesDir: string;
   theme: Theme;
@@ -80,8 +83,12 @@ export async function runScript(o: DriverOptions): Promise<{ frames: string[]; e
       return () => void set.delete(fn);
     },
   };
+  /** What Lua would send: the window's listeners for `name` hear `payload`. */
+  const deliver = (name: string, payload: Record<string, unknown>) => {
+    for (const fn of handlers.get(name) ?? []) fn(payload, { v: 1, session: "driver", name, payload });
+  };
   const node =
-    o.node?.((r) => (exited = r)) ??
+    o.node?.((r) => (exited = r), rpc) ??
     (o.spec ? (
       <HostApp rpc={rpc} spec={o.spec} theme={o.theme} debounce={0} observe={(e) => effects.push(e)} onExit={(r) => (exited = r)} />
     ) : null);
@@ -128,8 +135,10 @@ export async function runScript(o: DriverOptions): Promise<{ frames: string[]; e
         setup.resize(step.resize[0], step.resize[1]);
         await passes();
       } else if ("patch" in step) {
-        const payload = { ops: step.patch };
-        for (const fn of handlers.get("patch") ?? []) fn(payload, { v: 1, session: "driver", name: "patch", payload });
+        deliver("patch", { ops: step.patch });
+        await passes();
+      } else if ("emit" in step) {
+        deliver("emit", { name: step.emit, payload: step.payload ?? null });
         await passes();
       } else if ("click" in step) {
         await setup.mockMouse.click(step.click[0], step.click[1]);
@@ -139,7 +148,7 @@ export async function runScript(o: DriverOptions): Promise<{ frames: string[]; e
         const text = setup.captureCharFrame().replace(/\n$/, "");
         frames.push(step.frame);
         writeFileSync(join(o.framesDir, `${step.frame}.txt`), `${text}\n`);
-      }
+      } else throw new Error(`unknown script step: ${JSON.stringify(step)}`);
     }
     writeFileSync(join(o.framesDir, "effects.json"), `${JSON.stringify({ exited, effects }, null, 1)}\n`);
   } finally {

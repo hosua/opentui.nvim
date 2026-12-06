@@ -23,8 +23,13 @@ function M.rig()
   ui.launch = function(opts)
     rec.launched = rec.launched + 1
     rec.opts = opts
-    local f =
-      float.open { rect = { row = 1, col = 1, width = 40, height = 10 }, title = " fake ", filetype = "opentui" }
+    local f = float.open {
+      rect = { row = 1, col = 1, width = 40, height = 10 },
+      title = " fake ",
+      filetype = "opentui",
+      -- as opentui.term: a window that is not modal does not take the cursor
+      enter = opts.modal ~= false,
+    }
     rec.float = f
     rec.exit = function(code)
       opts.on_exit(code or 0, {})

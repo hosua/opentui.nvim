@@ -591,6 +591,124 @@ def prompt_float_is_display_only():
         s.kill()
 
 
+# ── takeover cosmetics: statusline, mode field, pager note, hit-enter ─────────
+
+STL = "vim.o.statusline = '%f MODE[%{mode(1)}]'"
+BOX = re.compile(r"[╭╮╰╯│─]")
+
+
+def grid(s):
+    """Every screen row, empty ones included."""
+    return sh(TM + ["capture-pane", "-p", "-t", s.name]).stdout.split("\n")
+
+
+@scenario
+def prompt_above_statusline():
+    cases = (("ch1-ls2", dict(cmdheight=1, laststatus=2), 12), ("ch1-ls3", dict(cmdheight=1, laststatus=3), 12),
+             ("ch2-ls2", dict(cmdheight=2, laststatus=2), 11), ("ch0-ls2", dict(cmdheight=0, laststatus=2), 13))
+    prompts = (("sub/c", [":%s/foo/XX/gc", "Enter"], r"replace with XX"),
+               ("inputlist", [":let g:r = inputlist(['Pick:','1. a','2. b'])", "Enter"], r"Pick:"),
+               ("confirm", ["ixx", "Escape", ":confirm q", "Enter"], r"Save changes"))
+    for cname, kw, strow in cases:
+        for pname, keys, rx in prompts:
+            s = Sess(f"stl-{cname}-{pname.replace('/', '')}", True, rows=14, pre=STL, **kw)
+            try:
+                s.keys(*keys)
+                check(f"{cname} {pname}: prompt drawn", s.see(rx), "\n" + s.screen())
+                rows = grid(s)
+                stl = rows[strow]
+                check(f"{cname} {pname}: the statusline row is untouched", "a.txt" in stl and not BOX.search(stl), repr(stl) + "\n" + s.screen())
+                above = rows[strow - 1]
+                check(f"{cname} {pname}: the float's last row sits right above it", "╯" in above, repr(above) + "\n" + s.screen())
+            finally:
+                s.kill()
+
+
+@scenario
+def mode_not_stuck_at_confirm():
+    # NvChad shows mode() "r?" as CONFIRM: Neovim's hit-enter prompt must not stay unanswered behind the modal
+    s = Sess("mode-stuck", True, rows=14, pre=STL)
+    try:
+        s.keys("ixx", "Escape", ":confirm q", "Enter")
+        s.see(r"Save changes")
+        check("during the prompt the mode is the confirm mode", s.expr("mode(1)") == "r?", s.expr("mode(1)"))
+        s.keys("c")
+        check("after the prompt it is normal again", wait(lambda: s.expr("mode(1)") == "n"), s.expr("mode(1)"))
+        s.cmd("q")
+        check("E37/E162 modal shows", s.see(r"E37.*E162"), "\n" + s.screen())
+        check("while it is up the mode is back to normal", wait(lambda: s.expr("mode(1)") == "n"), s.expr("mode(1)"))
+        check("the statusline says so", s.see(r"MODE\[n\]"), "\n" + s.screen())
+        check("the modal still waits for a key", s.see(r"E37"), "\n" + s.screen())
+        s.keys("Enter")
+        check("Enter closes it", s.gone(r"E37"), "\n" + s.screen())
+        check("Enter did not move the cursor", s.cursor() == "1,2", s.cursor())
+        s.cmd("q")
+        s.see(r"E37")
+        s.keys("j")
+        check("j closes it and acts", s.gone(r"E37") and wait(lambda: s.cursor().startswith("2,")), s.cursor())
+        check("mode is normal after", s.expr("mode(1)") == "n", s.expr("mode(1)"))
+    finally:
+        s.kill()
+    # a startup error modal
+    s = Sess("mode-startup", True, rows=14, pre=STL + "\nvim.api.nvim_echo({{'early error msg'}}, true, {err=true})")
+    try:
+        check("the startup error is drawn", s.see(r"early error msg"), "\n" + s.screen())
+        check("mode is normal behind it", wait(lambda: s.expr("mode(1)") == "n"), s.expr("mode(1)"))
+        s.keys("x")
+        check("a key closes it", s.gone(r"early error msg"), "\n" + s.screen())
+    finally:
+        s.kill()
+
+
+@scenario
+def pager_search_note():
+    s = Sess("pg-note", True, rows=24)
+    try:
+        s.cmd("lua local l = {} for i = 1, 80 do l[i] = ('row %d'):format(i) end vim.api.nvim_echo({{table.concat(l, string.char(10))}}, true, {kind = 'list_cmd'})")
+        s.see(r"first/last")
+        s.keys("/")
+        s.keys("zzz")
+        s.keys("Enter")
+        check("the failure is a note in the pager's border", s.see(r"╰.*E486: Pattern not found: zzz.*╯"), "\n" + s.screen())
+        check("no error modal behind the pager", not re.search(r"Error|any key dismiss", s.screen()), "\n" + s.screen())
+        check("the pager is still there and still has focus", s.see(r"row 1\b") and s.expr("&filetype") == "opentui_messages_pager", s.expr("&filetype"))
+        s.keys("j")
+        check("the next key brings the legend back", s.see(r"first/last") and not re.search(r"E486", s.screen()), "\n" + s.screen())
+        check("and the pager still works", s.see(r"row 1\b"))
+        s.keys("q")
+        check("q closes it", s.gone(r"first/last"))
+    finally:
+        s.kill()
+
+
+@scenario
+def swap_escape_wait_drawn():
+    d = f"{TMP}/swapdir_esc"
+    os.makedirs(d)
+    xd = f"{TMP}/xdg_sw_esc"
+    open(f"{d}/a.txt", "w").write("swap one\nswap two\n")
+    owner = Sess("sw-owner2", False, swap=True, dirname=d, xdg=xd, pre=NOSHORT_A)
+    owner.keys("i", "dirty", "Escape")
+    wait(lambda: owner.buf().startswith("dirtyswap"))
+    owner.run("vim.cmd('preserve')")
+    pid = int(owner.expr("getpid()"))
+    os.kill(pid, 9)
+    wait(lambda: not os.path.exists(f"/proc/{pid}/cmdline") or not open(f"/proc/{pid}/cmdline").read(), 5)
+    s = Sess("sw-esc", True, swap=True, dirname=d, xdg=xd, pre=NOSHORT_A + "\n" + STL, rows=20)
+    try:
+        s.see(r"Swap file|swap file|ATTENTION", 8)
+        s.keys("Escape")
+        check("after Esc the wait is drawn", s.see(r"Message.*Press any key to continue", 6), "\n" + s.screen())
+        check("Neovim is not left in its invisible prompt (mode is normal)", wait(lambda: s.expr("mode(1)") == "n"), s.expr("mode(1)"))
+        s.keys("Enter")
+        check("Enter closes it", s.gone(r"Press any key"), "\n" + s.screen())
+        check("and is not an Enter in the buffer", s.cursor() == "1,1", s.cursor())
+        check("nothing of ours is left", wait(lambda: floats(s) == "0", 4), floats(s))
+    finally:
+        s.kill()
+        owner.kill()
+
+
 # ── history, burst, safety, headless ─────────────────────────────────────────
 
 @scenario

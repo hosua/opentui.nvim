@@ -46,6 +46,10 @@ M._redraw = function(at)
   end
   vim.cmd.redraw()
 end
+--- Answers Neovim's hit-enter prompt (the seam the specs replace).
+M._input = function(keys)
+  return vim.api.nvim_input(keys)
+end
 --- Fault injection for the specs: "callback", "draw" or "redraw".
 M._fault = nil
 
@@ -57,13 +61,39 @@ local keys_on = false
 local last_msg
 
 --- @return OpenTUIMsgEnv
+--- Whether a statusline row sits right above the message area (`laststatus` 2 or 3, or 1 with a split).
+local function has_statusline()
+  local ls = vim.o.laststatus
+  if ls >= 2 then
+    return true
+  end
+  if ls == 0 then
+    return false
+  end
+  local n = 0
+  for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    if vim.api.nvim_win_get_config(w).relative == "" then
+      n = n + 1
+    end
+  end
+  return n > 1
+end
+
+--- @return OpenTUIMsgEnv
 local function read_env()
   return {
     lines = vim.o.lines,
     columns = vim.o.columns,
     cmdheight = vim.o.cmdheight,
     laststatus = vim.o.laststatus,
+    statusline = has_statusline(),
   }
+end
+
+--- The pager went away: its note goes with it.
+local function pager_closed(st)
+  st.pager_open = false
+  st.pager_note = nil
 end
 
 local function cfg()
@@ -206,7 +236,7 @@ local function open_history(st)
         end
         st.pager_open = true
         draw.open_pager({ title = "Message", level = "plain", rows = seg }, model, function()
-          st.pager_open = false
+          pager_closed(st)
         end)
       end)
     end,
@@ -251,13 +281,14 @@ local function do_flush(st)
     model.dismiss(st)
     st.pager_open = true
     draw.open_pager(pager, model, function()
-      st.pager_open = false
+      pager_closed(st)
     end)
   end
   if st.history_req then
     open_history(st)
   end
   local changed = draw.sync(layers)
+  draw.pager_note(st.pager_note)
   arm_ttl(st)
   model.end_tick(st)
   if changed and (next(st.cmds) ~= nil or model.has_prompt(st)) then
@@ -266,6 +297,12 @@ local function do_flush(st)
       error "injected redraw fault"
     end
     M._redraw(draw.cursor_target())
+  end
+  if model.answer_hit(st) then
+    -- Neovim waits in its own (invisible) hit-enter prompt, in a mode ("r?") that statuslines show as
+    -- CONFIRM. What waits is drawn above; answer Neovim's prompt, and the next key dismisses the float.
+    st.hit_fed_key = true
+    pcall(M._input, vim.keycode "<CR>")
   end
 end
 
@@ -326,14 +363,28 @@ local function on_key(key, typed)
     return
   end
   local ok, res = pcall(function()
+    local t = (typed ~= nil and typed ~= "") and typed or key
+    if st.hit_fed_key and t == "\r" then
+      -- our own answer to Neovim's hit-enter prompt: it is not the user's key
+      st.hit_fed_key = false
+      if model.hit_open(st) then
+        return nil
+      end
+      return ""
+    end
+    if st.pager_note then
+      st.pager_note = nil
+      vim.schedule(M.flush)
+    end
+    -- a key that reaches Neovim's own hit-enter prompt answers it (⏎ and ␣ are its own to swallow)
+    local waited = model.answer_hit(st)
     if not model.is_modal(st) or model.has_prompt(st) then
       return nil
     end
-    local t = (typed ~= nil and typed ~= "") and typed or key
     -- flipped here, not in a scheduled callback: a pasted or typed-ahead key must see it
     model.dismiss(st)
     vim.schedule(M.flush)
-    if t == "\r" or t == " " then
+    if not waited and (t == "\r" or t == " ") then
       return ""
     end
     return nil

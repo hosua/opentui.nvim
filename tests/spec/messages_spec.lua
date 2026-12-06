@@ -544,3 +544,107 @@ describe("messages takeover: control characters", function()
     finish()
   end)
 end)
+
+describe("messages takeover: hit-enter and the pager note", function()
+  it("answers Neovim's hit-enter prompt itself once the wait is drawn, and the fed key is not the user's", function()
+    setup()
+    local sent = {}
+    messages._input = function(keys)
+      sent[#sent + 1] = keys
+    end
+    messages.attach()
+    msg("emsg", "E37: No write since last change")
+    emit("cmdline_show", { { 0, "", 0 } }, 0, "", "Press any key to continue", 0, 1, 10)
+    eq({ vim.keycode "<CR>" }, sent, "one ⏎, after the modal is on screen")
+    ok(screen().modal and screen().modal:find "E37", "the modal still waits for the user")
+    ok(model.is_modal(messages.state), "the user's key still dismisses it")
+    emit("cmdline_hide", 1, false)
+    emit "msg_clear"
+    eq({ vim.keycode "<CR>" }, sent, "no second answer")
+    ok(screen().modal, "the modal outlives Neovim's prompt")
+    finish()
+  end)
+
+  it(
+    "the fed ⏎ reaches Neovim's prompt, does not dismiss the modal, and is dropped when the prompt is gone",
+    function()
+      setup()
+      messages._input = function() end
+      messages.attach()
+      local buf = vim.api.nvim_create_buf(false, true)
+      vim.api.nvim_set_current_buf(buf)
+      vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "one", "two", "three" })
+      vim.api.nvim_win_set_cursor(0, { 1, 0 })
+      msg("emsg", "E1: boom")
+      emit("cmdline_show", { { 0, "", 0 } }, 0, "", "Press any key to continue", 0, 1, 10)
+      ok(messages.state.hit_fed_key)
+      vim.api.nvim_feedkeys(vim.keycode "<CR>", "xt", false)
+      ok(not messages.state.hit_fed_key, "consumed")
+      eq(2, vim.api.nvim_win_get_cursor(0)[1], "the prompt was still open: the ⏎ went on to it")
+      ok(model.is_modal(messages.state), "our own ⏎ did not dismiss the modal")
+      -- the user's key answered the prompt first: our ⏎ would act in Normal mode, so it is dropped
+      emit("cmdline_hide", 1, false)
+      messages.state.hit_fed_key = true
+      vim.api.nvim_feedkeys(vim.keycode "<CR>", "xt", false)
+      eq(2, vim.api.nvim_win_get_cursor(0)[1], "dropped")
+      vim.api.nvim_buf_delete(buf, { force = true })
+      finish()
+    end
+  )
+
+  it("with Neovim's prompt waiting, the user's ⏎ is left to Neovim and dismisses the modal", function()
+    setup()
+    messages._input = function() end
+    messages.attach()
+    local buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_set_current_buf(buf)
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "one", "two", "three" })
+    vim.api.nvim_win_set_cursor(0, { 1, 0 })
+    -- the prompt is shown but the flush has not run yet: the user was faster
+    cb("msg_show", "emsg", { { 0, "E1: boom", 0 } }, false, true, false, nil)
+    cb("cmdline_show", { { 0, "", 0 } }, 0, "", "Press any key to continue", 0, 1, 10)
+    vim.api.nvim_feedkeys(vim.keycode "<CR>", "xt", false)
+    eq(2, vim.api.nvim_win_get_cursor(0)[1], "not swallowed here: Neovim's own prompt eats it")
+    ok(not model.is_modal(messages.state))
+    messages.flush()
+    eq(nil, screen().modal)
+    vim.api.nvim_buf_delete(buf, { force = true })
+    finish()
+  end)
+
+  it("a failed search in the pager shows in the pager's border, a key clears it, closing drops it", function()
+    setup()
+    messages.attach()
+    local lines = {}
+    for i = 1, 60 do
+      lines[i] = "row " .. i
+    end
+    msg("list_cmd", table.concat(lines, "\n"))
+    ok(draw.pager, "pager is open")
+    local function footer()
+      local cfg = vim.api.nvim_win_get_config(draw.pager.f.win)
+      local t = {}
+      for _, c in ipairs(cfg.footer or {}) do
+        t[#t + 1] = c[1]
+      end
+      return table.concat(t)
+    end
+    ok(footer():find "first/last", footer())
+    msg("emsg", "E486: Pattern not found: zzz")
+    eq(nil, screen().modal, "no modal behind the pager")
+    ok(footer():find "E486: Pattern not found: zzz", footer())
+    vim.api.nvim_win_call(draw.pager.f.win, function()
+      vim.cmd "normal j"
+    end)
+    vim.api.nvim_feedkeys("j", "xt", false)
+    messages.flush()
+    ok(footer():find "first/last", "the legend is back: " .. footer())
+    msg("emsg", "E486: Pattern not found: again")
+    ok(footer():find "again", footer())
+    vim.api.nvim_win_call(draw.pager.f.win, function()
+      vim.cmd "normal q"
+    end)
+    eq(nil, messages.state.pager_note)
+    finish()
+  end)
+end)

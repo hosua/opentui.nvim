@@ -4,10 +4,13 @@
 // have received) to effects.json. No terminal, no sleeps: `wait: "idle"` renders until quiet.
 //
 // Script: [{ "key": "j" }, { "keys": ["j", "j"] }, { "wait": "idle" }, { "resize": [60, 20] }, { "frame": "after-move" }]
+// A `patch` step plays the part of Lua answering: `{ "patch": [{ "path": "preview", "value": ... }] }` reaches the
+// window as a `patch` message (the API docs use it to show a preview pane or a lazy node that Lua filled).
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ReactNode } from "react";
-import { noRpc } from "../lib/rpc.ts";
+import type { PatchOp } from "../lib/protocol.ts";
+import { type Handler, noRpc, type Rpc } from "../lib/rpc.ts";
 import type { Theme } from "../lib/theme.ts";
 import type { AnyEffect } from "../lib/ui/common.ts";
 import { type AnySpec, HostApp } from "./Host.tsx";
@@ -18,7 +21,8 @@ export type Step =
   | { wait: "idle" }
   | { resize: [number, number] }
   | { frame: string }
-  | { click: [number, number] };
+  | { click: [number, number] }
+  | { patch: PatchOp[] };
 
 export interface DriverOptions {
   /** A window spec to draw with the generic host. */
@@ -65,10 +69,21 @@ export async function runScript(o: DriverOptions): Promise<{ frames: string[]; e
   mkdirSync(o.framesDir, { recursive: true });
   const effects: AnyEffect[] = [];
   let exited: string | null = null;
+  // The host listens for Lua's messages on this; a `patch` step sends one.
+  const handlers = new Map<string, Set<Handler>>();
+  const rpc: Rpc = {
+    ...noRpc(),
+    on(name, fn) {
+      const set = handlers.get(name) ?? new Set<Handler>();
+      handlers.set(name, set);
+      set.add(fn);
+      return () => void set.delete(fn);
+    },
+  };
   const node =
     o.node?.((r) => (exited = r)) ??
     (o.spec ? (
-      <HostApp rpc={noRpc()} spec={o.spec} theme={o.theme} debounce={0} observe={(e) => effects.push(e)} onExit={(r) => (exited = r)} />
+      <HostApp rpc={rpc} spec={o.spec} theme={o.theme} debounce={0} observe={(e) => effects.push(e)} onExit={(r) => (exited = r)} />
     ) : null);
   if (!node) throw new Error("runScript needs a spec or a node");
   const setup = await testRender(node, { width: o.size.w, height: o.size.h });
@@ -111,6 +126,10 @@ export async function runScript(o: DriverOptions): Promise<{ frames: string[]; e
       else if ("wait" in step) await passes(4);
       else if ("resize" in step) {
         setup.resize(step.resize[0], step.resize[1]);
+        await passes();
+      } else if ("patch" in step) {
+        const payload = { ops: step.patch };
+        for (const fn of handlers.get("patch") ?? []) fn(payload, { v: 1, session: "driver", name: "patch", payload });
         await passes();
       } else if ("click" in step) {
         await setup.mockMouse.click(step.click[0], step.click[1]);

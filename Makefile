@@ -1,4 +1,4 @@
-.PHONY: build test spec ts-test integration smoke fmt check
+.PHONY: build test spec ts-test integration smoke fmt check docs docs-check
 
 # Every target runs against a throwaway XDG tree: no user config or plugins on
 # the runtimepath (so CI and local runs see the same thing), and a bug can
@@ -33,5 +33,13 @@ fmt:
 	stylua .
 	cd ts && bunx biome check --write .
 
-check:
+# The API docs (docs/api): every example runs against the real code and the built binary, and its
+# `output` block is written (docs) or compared (check). index.json is rebuilt from the pages.
+docs: build
+	@$(XDG_TMP) nvim --headless -u NONE -l scripts/gen_docs.lua write; rc=$$?; rm -rf $$tmp; exit $$rc
+
+docs-check: build
+	@$(XDG_TMP) nvim --headless -u NONE -l scripts/gen_docs.lua check; rc=$$?; rm -rf $$tmp; exit $$rc
+
+check: docs-check
 	stylua --check .

@@ -65,6 +65,8 @@ Search with `/`, then `n` and `N` for the next and previous match.
 
 ## Declaring a window from Lua
 
+The full API is documented one page per item in [docs/api](docs/api/index.json). Every example there has an output generated from the real code, and `make check` fails when one is stale.
+
 `require("opentui.ui").list(spec)` opens a window of sections and rows. The plugin owns the data and the actions and never draws. The host in the binary draws it, and the float's title and key legend are Neovim's own border text.
 
 ![`:OpenTUI demo` in the dark theme](docs/media/demo.gif)
@@ -642,7 +644,8 @@ make build        # bin/opentui-nvim (needs bun)
 make test         # lua specs, then bun test + tsc + biome in ts/ against the built binary
 make integration  # the Lua launcher against the binary, throwaway XDG tree
 make smoke        # tmux: :OpenTUI md in a real nvim
-make check        # stylua --check
+make check        # the API docs are current (make docs-check), then stylua --check
+make docs         # run every example in docs/api and rewrite its output block and index.json
 ```
 
 - `scripts/tmux-capture.sh` runs a command in a private tmux, presses keys and prints the screen.

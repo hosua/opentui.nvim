@@ -44,7 +44,7 @@ local WINDOW_GROUPS = { "SpecialKey", "NonText", "Whitespace" }
 
 local function winhl_of(layer)
   -- the pager is a buffer you search (`/`): its matches stay painted
-  local nosearch = layer.searchable and "" or ("," .. NO_SEARCH)
+  local nosearch = layer.searchable and ("," .. require("opentui.theme").SEARCH_WINHL) or ("," .. NO_SEARCH)
   for _, g in ipairs(WINDOW_GROUPS) do
     nosearch = nosearch .. "," .. g .. ":" .. M.guard(g, layer.border == true)
   end

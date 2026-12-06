@@ -172,7 +172,8 @@ describe("messages model: error modal shape", function()
     show(st, "emsg", "short")
     local m = model.layers(st).modal
     ok(m.rect.width < 40, "fits the text")
-    eq(env.lines - 1, m.rect.row + m.rect.height + 2, "anchored to the bottom")
+    eq(model.prompt_edge(st.env), m.rect.row + m.rect.height + 2, "anchored to the bottom of the editor area")
+    eq(env.lines - 2, m.rect.row + m.rect.height + 2, "and the border stays above the statusline row")
     local st2 = new(env)
     show(st2, "emsg", string.rep("long error ", 30))
     local m2 = model.layers(st2).modal
@@ -199,7 +200,7 @@ describe("messages model: error modal shape", function()
       local st = new(env)
       show(st, "emsg", "E1: boom")
       local m = model.layers(st).modal
-      local edge = model.bottom(st.env)
+      local edge = model.prompt_edge(st.env)
       eq(edge, m.rect.row + m.rect.height + 2)
       ok(m.rect.col + m.rect.width + 2 <= env.columns)
     end

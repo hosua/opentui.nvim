@@ -223,4 +223,109 @@ describe("term", function()
       end
     end)
   end)
+
+  describe("placement and modal", function()
+    local placement = require "opentui.placement"
+    local geometry = require "popup.geometry"
+
+    --- Open a float running `sleep`, hand its window config and the cursor's state to `fn`, close it.
+    local function with_window(extra, fn)
+      local build = require "opentui.build"
+      local real = build.bin
+      build.bin = function()
+        return "sleep"
+      end
+      local before_win, before_buf = vim.api.nvim_get_current_win(), vim.api.nvim_get_current_buf()
+      local _, ctl = term.open(vim.tbl_extend("force", { args = { "5" }, title = "P" }, extra))
+      build.bin = real
+      ok(ctl, "a float")
+      local state = {
+        ctl = ctl,
+        cfg = vim.api.nvim_win_get_config(ctl.float.win),
+        in_float = vim.api.nvim_get_current_win() == ctl.float.win,
+        same_win = vim.api.nvim_get_current_win() == before_win,
+        same_buf = vim.api.nvim_get_current_buf() == before_buf,
+        mode = vim.api.nvim_get_mode().mode,
+        buftype = vim.bo[ctl.float.buf].buftype,
+        before_buf_type = vim.bo[before_buf].buftype,
+      }
+      local ok_, err = pcall(fn, state)
+      ctl.stop()
+      vim.wait(3000, function()
+        return not require("popup.float").is_open(ctl.float)
+      end)
+      if vim.api.nvim_win_is_valid(before_win) then
+        vim.api.nvim_set_current_win(before_win)
+      end
+      if not ok_ then
+        error(err, 0)
+      end
+    end
+
+    it("a window at the right edge sits where placement says, and a long legend does not widen it", function()
+      local want = placement.rect("right", 30, geometry.env())
+      with_window({
+        position = "right",
+        size = 30,
+        legend = { { "j/k", "move" }, { "x", "a very long action name nobody needs" }, { "q", "close" } },
+      }, function(s)
+        eq(want.width, s.cfg.width)
+        eq(want.height, s.cfg.height)
+        eq(want.col, s.cfg.col)
+        eq(want.row, s.cfg.row)
+      end)
+    end)
+
+    it("left and bottom are placed too", function()
+      for _, pos in ipairs { "left", "bottom" } do
+        local want = placement.rect(pos, nil, geometry.env())
+        with_window({ position = pos }, function(s)
+          eq({ want.row, want.col, want.width, want.height }, { s.cfg.row, s.cfg.col, s.cfg.width, s.cfg.height }, pos)
+        end)
+      end
+    end)
+
+    it("resize changes the size along the edge's axis only", function()
+      with_window({ position = "right", size = 30 }, function(s)
+        s.ctl.resize(40, 9)
+        local cfg = vim.api.nvim_win_get_config(s.ctl.float.win)
+        eq(40, cfg.width)
+        eq(placement.rect("right", 40, geometry.env()).height, cfg.height)
+      end)
+      with_window({ position = "bottom", size = 8 }, function(s)
+        s.ctl.resize(70, 10)
+        eq(10, vim.api.nvim_win_get_config(s.ctl.float.win).height)
+      end)
+    end)
+
+    it("a window without a position keeps the centred geometry", function()
+      local want = geometry.fractional(geometry.env(), 40, 10)
+      with_window({ width = 40, height = 10 }, function(s)
+        eq(want.col, s.cfg.col)
+        eq(want.row, s.cfg.row)
+      end)
+    end)
+
+    it("a modal window (the default) takes the cursor, in terminal mode", function()
+      with_window({}, function(s)
+        eq(true, s.in_float)
+        eq("terminal", s.buftype)
+      end)
+    end)
+
+    it(
+      "modal = false leaves the cursor, the mode and the editor's buffer alone; the job still runs in the float",
+      function()
+        with_window({ modal = false, position = "right", size = 30 }, function(s)
+          eq(true, s.same_win)
+          eq(true, s.same_buf)
+          eq(false, s.in_float)
+          ok(s.mode ~= "t", s.mode)
+          eq("terminal", s.buftype)
+          eq(s.before_buf_type, vim.bo[vim.api.nvim_get_current_buf()].buftype)
+          ok(vim.api.nvim_win_get_config(s.ctl.float.win).focusable ~= false, "the float can still be entered")
+        end)
+      end
+    )
+  end)
 end)

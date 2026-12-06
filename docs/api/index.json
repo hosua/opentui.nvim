@@ -8,6 +8,7 @@
     { "name": "commands", "path": "commands.md", "type": "command" },
     { "name": "commands.settings", "path": "commands.settings.md", "type": "command" },
     { "name": "handle.add_tab", "path": "handle.add_tab.md", "type": "handle" },
+    { "name": "handle.blur", "path": "handle.blur.md", "type": "handle" },
     { "name": "handle.busy", "path": "handle.busy.md", "type": "handle" },
     { "name": "handle.close", "path": "handle.close.md", "type": "handle" },
     { "name": "handle.emit", "path": "handle.emit.md", "type": "handle" },
@@ -49,6 +50,7 @@
     { "name": "ui.confirm.yn", "path": "ui.confirm.yn.md", "type": "function" },
     { "name": "ui.confirm.ync", "path": "ui.confirm.ync.md", "type": "function" },
     { "name": "ui.features", "path": "ui.features.md", "type": "function" },
+    { "name": "ui.focus", "path": "ui.focus.md", "type": "function" },
     { "name": "ui.form", "path": "ui.form.md", "type": "function" },
     { "name": "ui.input", "path": "ui.input.md", "type": "function" },
     { "name": "ui.list", "path": "ui.list.md", "type": "function" },
@@ -60,8 +62,8 @@
     { "name": "ui.tree", "path": "ui.tree.md", "type": "function" }
   ],
   "types": [
-    { "name": "function", "count": 20, "slug": "function" },
-    { "name": "handle", "count": 15, "slug": "handle" },
+    { "name": "function", "count": 21, "slug": "function" },
+    { "name": "handle", "count": 16, "slug": "handle" },
     { "name": "config", "count": 3, "slug": "config" },
     { "name": "concept", "count": 9, "slug": "concept" },
     { "name": "command", "count": 2, "slug": "command" },

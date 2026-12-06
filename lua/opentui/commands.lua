@@ -50,6 +50,13 @@ M.subcommands = {
   demo = function(args)
     require("opentui.demo").open(args)
   end,
+  --- :OpenTUI focus [id]  move the cursor into an app opened with `modal = false` (the latest, or the one with `id`)
+  focus = function(args)
+    local ok, why = require("opentui.ui").focus(args[1])
+    if not ok then
+      vim.notify("opentui: " .. tostring(why), vim.log.levels.WARN)
+    end
+  end,
   --- :OpenTUI log  show the tail of the log apps write to (stdpath("state")/opentui.log)
   log = function()
     require("opentui.theme").resolve()

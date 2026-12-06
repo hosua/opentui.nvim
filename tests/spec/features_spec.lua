@@ -177,6 +177,13 @@ local PROBES = {
   form_toggle = function()
     dialog.normalize("form", { id = "f", fields = { { id = "n", label = "N", type = "toggle", value = true } } })
   end,
+  app_position = function()
+    require("opentui.app").normalize { id = "p", entry = entry(), position = "right", size = 0.4 }
+  end,
+  app_modal = function()
+    require("opentui.app").normalize { id = "p", entry = entry(), modal = false, focus_key = "<C-w>m" }
+    ok(type(require("opentui.ui").focus) == "function", "ui.focus")
+  end,
   app_handlers = function()
     require("opentui.app").normalize { id = "a", entry = entry(), handlers = { x = function() end } }
   end,

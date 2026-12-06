@@ -140,4 +140,38 @@ function M.guard_hue(color, bg, toward, min)
   return M.guard(color, bg, toward, min)
 end
 
+--- Text drawn ON a coloured background (a search match: Neovim paints `Search` over the text of a
+--- buffer window). Keeps `fg` when it reads at `min` on `bg`; else keeps its hue and moves the
+--- lightness (guard_hue); else takes whichever of the text colour, the page colour, black and
+--- white reads best (never worse than `fg`).
+--- @param fg string
+--- @param bg string the colour under the text
+--- @param text string the theme's text colour
+--- @param page string the theme's page colour
+--- @param min number
+--- @return string colour, boolean changed
+function M.on_bg(fg, bg, text, page, min)
+  if min <= 0 or M.contrast(fg, bg) >= min then
+    return fg, false
+  end
+  local best, best_c = fg, M.contrast(fg, bg)
+  local function try(c)
+    local v = M.contrast(c, bg)
+    if v > best_c then
+      best, best_c = c, v
+    end
+    return v >= min
+  end
+  local hued = M.guard_hue(fg, bg, text, min)
+  if try(hued) then
+    return hued, true
+  end
+  for _, c in ipairs { text, page, "#000000", "#ffffff" } do
+    if try(c) then
+      return c, true
+    end
+  end
+  return best, best ~= fg
+end
+
 return M

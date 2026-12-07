@@ -24,7 +24,7 @@ describe("history store", function()
     eq("e105", list[1])
     eq("e6", list[100])
     for name in vim.fs.dir(state_dir()) do
-      ok(not name:find("%.tmp$"), name)
+      ok(not name:find "%.tmp$", name)
     end
   end)
 

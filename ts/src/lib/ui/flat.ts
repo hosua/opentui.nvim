@@ -46,7 +46,10 @@ export function flatBinds(spec: FlatKeys, hasQuery: boolean, middle: Bind[] = []
     binds.push({ label: "esc", desc: "cancel range", priority: 1, keys: {} });
   } else if (spec.multi) {
     binds.push({ label: "space", desc: "mark", priority: 1, keys: { space: "mark" } });
-    if (!userV) binds.push({ label: "V", desc: "range", priority: 6, keys: { V: "range" } });
+    if (!userV)
+      if (!userV)
+        // With fold keys in the legend (a tree) `V` outranks zR/zM; a plain table drops it first.
+        binds.push({ label: "V", desc: "range", priority: middle.some((b) => b.label === "zR/zM") ? 4 : 6, keys: { V: "range" } });
   }
   const filter = spec.search === true && spec.search_mode === "filter";
   if (spec.search) binds.push({ label: "/", desc: filter ? "filter" : "search", priority: 2, keys: { "/": "nav" } });

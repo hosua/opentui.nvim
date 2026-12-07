@@ -90,6 +90,7 @@ export function bindings(
   },
   hasQuery: boolean,
   ranging = false,
+  onRow = true,
 ): Bindings {
   const binds: Bind[] = [
     { label: "j/k", desc: "move", priority: 2, keys: { j: "nav", k: "nav", down: "nav", up: "nav" } },
@@ -117,7 +118,8 @@ export function bindings(
     binds.push({ label: "esc", desc: "cancel range", priority: 1, keys: {} });
   } else if (spec.multi) {
     binds.push({ label: "space", desc: "mark", priority: 1, keys: { space: "mark" } });
-    if (!(spec.keys ?? []).some((k) => k.key === "V")) binds.push({ label: "V", desc: "range", priority: 6, keys: { V: "range" } });
+    if (!(spec.keys ?? []).some((k) => k.key === "V"))
+      binds.push({ label: "V", desc: "range", priority: 6, keys: { V: "range" }, hidden: !onRow });
   }
   const filter = spec.search === true && spec.search_mode === "filter";
   if (spec.search) binds.push({ label: "/", desc: filter ? "filter" : "search", priority: 2, keys: { "/": "nav" } });
@@ -176,7 +178,8 @@ export function listLegend(
   spec: Parameters<typeof bindings>[0],
   nav: { searching: boolean; query: string },
   ranging = false,
+  onRow = true,
 ): PriorityItem[] {
   if (nav.searching) return spec.search === true && spec.search_mode === "filter" ? FILTER_LEGEND : SEARCH_LEGEND;
-  return legendOf(bindings(spec, nav.query !== "", ranging));
+  return legendOf(bindings(spec, nav.query !== "", ranging, onRow));
 }

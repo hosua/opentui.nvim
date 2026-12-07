@@ -9,6 +9,7 @@
 - `validate(text)`: return a message to show under the field and refuse `⏎`, or nil when the text is fine.
 - `complete(text)`: return a list of candidates; `⇥` cycles them.
 - `secret = true`: the text is shown as bullets. A secret is never completed.
+- `history`: `↑` steps back through earlier entries, `↓` forward again and, past the newest, back to what was typed. A string is an id: the entries are kept in `stdpath("state")/opentui/history/<id>.json` (newest first, at most 100, written atomically), and every submitted text is added. A list of strings is used as given and not saved. A secret has no history. The `popup` fallback has none: the command line keeps its own.
 - `keys`, `on_action`: only chords (`<C-x>`, `<A-x>`) are accepted, because a plain key is text. See [keys table](keys.md).
 - `width`, `height`, `renderer`, `modal`, `on_close`.
 
@@ -50,6 +51,24 @@ require("opentui.ui").input({
 ╰────────── ⏎ submit  esc cancel ──────────╯
 ```
 
+```lua frame size=44x6 keys=up,up
+require("opentui.ui").input({
+  title = "Search",
+  prompt = "Find",
+  history = { "newest", "middle", "oldest" },
+  on_submit = function(text) end,
+})
+```
+
+```output
+╭───────────────── Search ─────────────────╮
+│                                          │
+│  Find                                    │
+│  › middle                                │
+│                                          │
+╰─── ⏎ submit  ↑/↓ history  esc cancel ────╯
+```
+
 ```lua value
 local ui = require("opentui.ui")
 local ok, err = pcall(ui.input, { prompt = "Name", default = "one\ntwo", complete = function() end })
@@ -64,9 +83,10 @@ default: expected one line of text
 
 - `default: expected one line of text` when the default holds a newline.
 - `complete: a secret is never completed` for `secret = true` with `complete`.
+- `history: a secret is never kept in a history`, and `history` is refused with a bad id or a type that is neither a string nor a list.
 - `on_action: only with keys`.
 - A plain key in `keys` is refused with the field path.
 
 ## Feature flag
 
-- `ui.features.keys_all`
+- `ui.features.keys_all`, `ui.features.input_history`.

@@ -2,6 +2,8 @@
 <!-- type: function -->
 `require("opentui").open(args, opts)` runs a UI command in a floating terminal. It builds the binary first when needed.
 
+**Deprecated, use `ui.app`.** The first call in a session shows one `vim.deprecate` notice. It stays until the callers listed in DECISIONS.md move to `ui.app`.
+
 ## Fields
 
 - `args`: a list from [opentui.argv](opentui.argv.md).

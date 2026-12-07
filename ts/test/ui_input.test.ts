@@ -137,3 +137,39 @@ describe("input completion", () => {
     expect(legendOf(spec).at(-1)?.priority).toBe(0);
   });
 });
+
+describe("history", () => {
+  const withHist: InputSpec = { ...spec, history: ["newest", "middle", "oldest"], has_validate: false };
+  const start = (text = "typed") => ({ ...initState(withHist), buf: bufOf(text) });
+
+  test("up walks back and stops at the oldest; down walks forward and ends on what was typed", () => {
+    const up = run(["up"], start());
+    expect(up.state.buf.text).toBe("newest");
+    expect(run(["up", "up", "up", "up", "up"], start()).state.buf.text).toBe("oldest");
+    expect(run(["up", "up", "down"], start()).state.buf.text).toBe("newest");
+    const back = run(["up", "up", "down", "down"], start());
+    expect(back.state.buf.text).toBe("typed");
+    expect(back.state.hist).toBeNull();
+    expect(run(["down"], start()).state.buf.text).toBe("typed");
+  });
+
+  test("typing leaves the walk: the next up starts from the newest again", () => {
+    const r = run(["up", "up", "x", "up"], start());
+    expect(r.state.buf.text).toBe("newest");
+  });
+
+  test("a walked entry is validated, submitted as shown, and the legend names the keys", () => {
+    const v = { ...start(), spec: { ...withHist, has_validate: true } };
+    const r = run(["up"], v);
+    expect(r.effects.map((e) => e.event?.action)).toEqual(["change"]);
+    const s = run(["up", "return"], start());
+    expect(s.effects.at(-1)?.event).toEqual({ action: "submit", value: "newest" });
+    expect(legendOf(withHist).map((i) => i.key)).toContain("up/down");
+    expect(legendOf(spec).map((i) => i.key)).not.toContain("up/down");
+  });
+
+  test("a secret has no history", () => {
+    const sec = { ...start(), spec: { ...withHist, secret: true } };
+    expect(run(["up"], sec).state.buf.text).toBe("typed");
+  });
+});

@@ -102,8 +102,8 @@ function M.icon(key)
 end
 
 --- The core's own keys a spec may hand to the plugin with `free_keys`: `p` (the preview toggle) and
---- `g` (the `gg` prefix; `G` stays).
-M.FREEABLE = { "p", "g" }
+--- `g` (the `gg` prefix; `G` stays) and `<Tab>` (the fold on ⇥; `za` stays).
+M.FREEABLE = { "p", "g", "<Tab>" }
 
 --- Keys a table owns, a tree owns, and the extra ones the preview pane and the tab strip take.
 M.RESERVED_BY_KIND = {
@@ -184,7 +184,7 @@ function M.is_reserved_in(key, o)
   local kind = o.kind or "list"
   -- a key the spec handed over (`free_keys`) is the plugin's
   for _, f in ipairs(o.free or {}) do
-    if norm == f then
+    if norm == f or norm == "tab" and f == "<Tab>" then
       return false
     end
   end

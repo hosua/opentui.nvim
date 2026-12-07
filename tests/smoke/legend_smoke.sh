@@ -20,7 +20,7 @@ require("opentui").setup { auto_build = false }
 LUA
 
 smoke_start 120 30 env XDG_CONFIG_HOME="$tmp/c" XDG_DATA_HOME="$tmp/d" XDG_STATE_HOME="$tmp/s" XDG_CACHE_HOME="$tmp/x" nvim
-smoke_keys ":lua require('opentui').open({'run', '$root/ts/test/fixtures/legend_app.ts'}, { title = 'legend demo' })" Enter
+smoke_keys ":lua require('opentui')._open({'run', '$root/ts/test/fixtures/legend_app.ts'}, { title = 'legend demo' })" Enter
 sleep 1
 smoke_expect 'legend demo'
 smoke_expect 'a first mode'

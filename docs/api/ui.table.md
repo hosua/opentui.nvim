@@ -11,7 +11,8 @@
   - `children` (rows, same shape) make a tree table. Siblings sort inside their parent.
 - `sort = { column, dir }`: the start order. `s` cycles it (ascending, descending, none); `S` reverses it.
 - `intro`: lines above the header. `empty`: the text of an empty table.
-- `multi`, `search`, `keys`, `on_select`, `on_action`, `on_marks`, `preview`, `esc`, `select_desc`, `free_keys` work as in [ui.list](ui.list.md).
+- `search`: `true` or `"jump"` (`/`, `n`, `N`), or `"filter"` (`ui.features.table_search_filter`): `/` narrows the rows as you type, with a query line (`/text`, `N of M`), `⏎` keeps the filter, `Esc` clears it, and a filter that leaves nothing shows `No matches`. In a tree table the rows above a match stay, open.
+- `multi`, `keys`, `on_select`, `on_action`, `on_marks`, `preview`, `esc`, `select_desc`, `free_keys` work as in [ui.list](ui.list.md).
 
 ## Examples
 
@@ -87,4 +88,4 @@ rows[1].cells.b: no such column
 
 ## Feature flag
 
-- `ui.features.table_tree`, `ui.features.table_cell_hl`, `ui.features.preview_pane`, `ui.features.search`.
+- `ui.features.table_tree`, `ui.features.table_cell_hl`, `ui.features.preview_pane`, `ui.features.search`, `ui.features.table_search_filter`, `ui.features.range_marks`.

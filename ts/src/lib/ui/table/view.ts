@@ -4,9 +4,22 @@ import type { Size } from "../../layout.ts";
 import { clip, fit, pad, type Row, type Seg, width } from "../../rows.ts";
 import { type Theme, tokenColor } from "../../theme.ts";
 import { bandRow, bgOf } from "../common.ts";
-import { noteRow, scrolled, searchStatus } from "../flat_view.ts";
+import { rangeBetween } from "../flat.ts";
+import { filterStatus, noteRow, scrolled, searchStatus } from "../flat_view.ts";
 import { wrapIntro } from "../section_list/intro.ts";
-import { type ColumnSpec, depths, isTree, rowList, type TableRow, type TableState, type Vis, visible } from "./model.ts";
+import {
+  type ColumnSpec,
+  depths,
+  filterCounts,
+  filterText,
+  isFilter,
+  isTree,
+  rowList,
+  type TableRow,
+  type TableState,
+  type Vis,
+  visible,
+} from "./model.ts";
 
 const MEANING = ["danger", "warn", "ok", "info"];
 export const ARROW = { asc: "▴", desc: "▾" } as const;
@@ -91,13 +104,13 @@ export function naturalWidth(st: TableState): number {
   return 2 + (st.spec.multi ? 2 : 0) + w.reduce((a, b) => a + b, 0) + 2 * Math.max(0, cols.length - 1);
 }
 
-function cellsRow(v: Vis, st: TableState, t: Theme, widths: number[], marked: boolean, tree: boolean): Row {
+function cellsRow(v: Vis, st: TableState, t: Theme, widths: number[], marked: boolean, tree: boolean, ranged = false): Row {
   const k = t.tokens;
   const r = v.row;
   const hl = r.disabled ? k.dim : r.hl ? tokenColor(t, r.hl) : k.label;
   const meaning = !r.disabled && MEANING.includes(r.hl ?? "");
   const segs: Seg[] = [{ t: "  " }];
-  if (st.spec.multi) segs.push(marked ? { t: "● ", fg: k.ok, meaning: true } : { t: "  " });
+  if (st.spec.multi) segs.push(marked ? { t: "● ", fg: k.ok, meaning: true } : ranged ? { t: "○ ", fg: k.key, bold: true } : { t: "  " });
   st.spec.columns.forEach((c, i) => {
     if (i > 0) segs.push({ t: "  " });
     // a cell of its own meaning keeps it, whatever the row says (a disabled row is dim all over)
@@ -122,7 +135,8 @@ function cellsRow(v: Vis, st: TableState, t: Theme, widths: number[], marked: bo
 export function render(st: TableState, size: Size, theme: Theme): TableView {
   const k = theme.tokens;
   const bg = bgOf(theme);
-  const status = searchStatus(st.nav, theme, size.w);
+  const counts = filterCounts(st);
+  const status = isFilter(st.spec) ? filterStatus(st.nav, counts.shown, counts.total, theme, size.w) : searchStatus(st.nav, theme, size.w);
   // the intro keeps at least three rows of table under the header
   const introRows: Row[] = (st.spec.intro ? wrapIntro(st.spec.intro, size.w, 2) : [])
     .slice(0, Math.max(0, size.h - 1 - (status ? 1 : 0) - 3))
@@ -149,11 +163,23 @@ export function render(st: TableState, size: Size, theme: Theme): TableView {
     lines = [noteRow("Loading…", theme)];
     ids = [undefined];
   } else if (list.length === 0) {
-    lines = [noteRow(st.spec.empty ?? "No rows", theme)];
+    lines = [noteRow(filterText(st) !== "" ? "No matches" : (st.spec.empty ?? "No rows"), theme)];
     ids = [undefined];
   } else {
+    const ranged = new Set(
+      rangeBetween(
+        list.map((v) => v.row.id),
+        st.range,
+        st.cursor,
+      ),
+    );
     lines = list.map((v) =>
-      bandRow(cellsRow(v, st, theme, widths, st.marked.includes(v.row.id), tree), v.row.id === st.cursor, size.w, theme),
+      bandRow(
+        cellsRow(v, st, theme, widths, st.marked.includes(v.row.id), tree, ranged.has(v.row.id)),
+        v.row.id === st.cursor,
+        size.w,
+        theme,
+      ),
     );
     ids = list.map((v) => v.row.id);
   }

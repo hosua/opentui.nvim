@@ -469,6 +469,9 @@
         "search": {
           "type": "boolean"
         },
+        "search_mode": {
+          "enum": ["filter"]
+        },
         "empty": {
           "type": "string"
         },

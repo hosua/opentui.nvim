@@ -12,6 +12,8 @@ export interface FlatKeys {
   free_keys?: string[];
   multi?: boolean;
   search?: boolean;
+  /** `filter`: `/` narrows the rows as you type; there is no n/N and the words say filter. */
+  search_mode?: "filter";
   esc?: "close";
   keys?: KeySpec[];
   /** What ⏎ does in the legend; default is `select` (or the kind's own word). */
@@ -32,17 +34,25 @@ const labelOf = keyLabel;
  * The key table of a flat window: standard navigation, then `middle` (the kind's own keys: sort,
  * expand), then the plugin's keys, then `q close`. It binds the keys and it is the legend.
  */
-export function flatBinds(spec: FlatKeys, hasQuery: boolean, middle: Bind[] = [], select = "select"): Bindings {
+export function flatBinds(spec: FlatKeys, hasQuery: boolean, middle: Bind[] = [], select = "select", ranging = false): Bindings {
   const binds: Bind[] = [{ label: "j/k", desc: "move", priority: 2, keys: { j: "nav", k: "nav", down: "nav", up: "nav" } }];
   // A kind whose ⏎ always does something (a tree opens a node) passes its own word and keeps it.
   const enters = spec.has_on_select !== false || spec.select_desc;
   if (enters) binds.push({ label: "enter", desc: spec.select_desc ?? select, priority: 1, keys: { return: "nav" } });
   else binds.push({ label: "", desc: "", priority: 0, keys: { return: "nav" }, hidden: true });
-  if (spec.multi) binds.push({ label: "space", desc: "mark", priority: 1, keys: { space: "mark" } });
-  if (spec.search) binds.push({ label: "/", desc: "search", priority: 2, keys: { "/": "nav" } });
+  const userV = (spec.keys ?? []).some((k) => k.key === "V");
+  if (spec.multi && ranging) {
+    binds.push({ label: "space/V", desc: "mark range", priority: 1, keys: { space: "mark", V: "range" } });
+    binds.push({ label: "esc", desc: "cancel range", priority: 1, keys: {} });
+  } else if (spec.multi) {
+    binds.push({ label: "space", desc: "mark", priority: 1, keys: { space: "mark" } });
+    if (!userV) binds.push({ label: "V", desc: "range", priority: 6, keys: { V: "range" } });
+  }
+  const filter = spec.search === true && spec.search_mode === "filter";
+  if (spec.search) binds.push({ label: "/", desc: filter ? "filter" : "search", priority: 2, keys: { "/": "nav" } });
   if (spec.search && hasQuery) {
-    binds.push({ label: "n/N", desc: "next match", priority: 2, keys: { n: "nav", N: "nav" } });
-    binds.push({ label: "esc", desc: "clear search", priority: 2, keys: { escape: "clear" } });
+    if (!filter) binds.push({ label: "n/N", desc: "next match", priority: 2, keys: { n: "nav", N: "nav" } });
+    binds.push({ label: "esc", desc: filter ? "clear filter" : "clear search", priority: 2, keys: { escape: "clear" } });
   }
   binds.push(...middle);
   binds.push(
@@ -62,10 +72,27 @@ export function flatBinds(spec: FlatKeys, hasQuery: boolean, middle: Bind[] = []
         danger: k.danger,
       });
   }
-  binds.push(quitBind(spec.esc === "close" && !hasQuery));
+  binds.push(quitBind(spec.esc === "close" && !hasQuery && !ranging));
   const keys: Record<string, string> = {};
   for (const b of binds) Object.assign(keys, b.keys);
+  // Esc first ends a range that is being drawn; only then does it clear a filter or close
+  if (spec.multi && ranging) keys.escape = "range-cancel";
   return { binds, keys };
+}
+
+/** The ids from `anchor` to `cursor` in display order, both ends included (either may come first). */
+export function rangeBetween(ids: readonly string[], anchor: string | undefined, cursor: string | undefined): string[] {
+  const a = anchor === undefined ? -1 : ids.indexOf(anchor);
+  const c = cursor === undefined ? -1 : ids.indexOf(cursor);
+  if (a < 0 || c < 0) return [];
+  return ids.slice(Math.min(a, c), Math.max(a, c) + 1);
+}
+
+/** Marks after `range` is marked: every row of it joins, or, when all were marked already, all leave. */
+export function markRange(marked: readonly string[], range: readonly string[]): string[] {
+  if (range.length === 0) return [...marked];
+  if (range.every((id) => marked.includes(id))) return marked.filter((m) => !range.includes(m));
+  return [...marked, ...range.filter((id) => !marked.includes(id))];
 }
 
 export interface FlatNav {

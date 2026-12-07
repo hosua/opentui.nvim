@@ -93,6 +93,12 @@ local PROBES = {
   free_keys = function()
     spec.normalize(with(LIST, "free_keys", { "g" }))
   end,
+  input_history = function()
+    dialog.normalize("input", { history = { "a" } })
+  end,
+  free_keys_tab = function()
+    spec.normalize(with(LIST, "free_keys", { "<Tab>" }))
+  end,
   keys_alt = function()
     spec.normalize(with(LIST, "keys", { { key = "<A-x>", desc = "x", action = "x" } }))
   end,

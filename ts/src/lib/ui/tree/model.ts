@@ -4,7 +4,7 @@
 import { initNav, type Nav } from "../../nav.ts";
 import { eventOf, flatBinds, flatNav, isNavKey, keepCursor, liveMarks, markRange, rangeBetween, userEvent } from "../flat.ts";
 import type { PreviewSpec } from "../preview/model.ts";
-import type { Bind, KeySpec } from "../section_list/keytable.ts";
+import { type Bind, foldBind, type KeySpec } from "../section_list/keytable.ts";
 import type { Effect } from "../section_list/model.ts";
 
 export interface TreeNode {
@@ -100,16 +100,22 @@ export const stops = (st: TreeState): Vis[] => lines(st).filter((l): l is Vis =>
 
 export const SEARCH_ROW = (v: Vis): string => [v.node.label, v.node.hint].filter(Boolean).join(" ");
 
-const BINDS: Bind[] = [
+const bindsOf = (spec: TreeSpec): Bind[] => [
   { label: "J/K", desc: "top level", priority: 4, keys: { J: "root-next", K: "root-prev", "S-down": "root-next", "S-up": "root-prev" } },
   { label: "l/h", desc: "open/close", priority: 3, keys: { l: "open", h: "close" } },
-  { label: "tab/za", desc: "fold", priority: 4, keys: { tab: "fold", za: "fold" } },
+  foldBind(spec),
   { label: "zR/zM", desc: "all", priority: 5, keys: { zR: "open-all", zM: "close-all" } },
 ];
 /** ⏎ opens a branch, so it is listed when something can open, or Lua has an on_select. */
 const anyExpandable = (nodes: readonly TreeNode[]): boolean => nodes.some((n) => isExpandable(n) || anyExpandable(n.children ?? []));
 export const bindings = (spec: TreeSpec, hasQuery: boolean, ranging = false) =>
-  flatBinds({ ...spec, has_on_select: spec.has_on_select !== false || anyExpandable(rootsOf(spec)) }, hasQuery, BINDS, "open", ranging);
+  flatBinds(
+    { ...spec, has_on_select: spec.has_on_select !== false || anyExpandable(rootsOf(spec)) },
+    hasQuery,
+    bindsOf(spec),
+    "open",
+    ranging,
+  );
 export const legendBindings = (st: TreeState) => bindings(st.spec, st.nav.query !== "", st.range !== undefined);
 
 function initExpanded(nodes: readonly TreeNode[], into: Record<string, boolean>) {

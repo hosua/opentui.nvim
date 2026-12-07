@@ -99,6 +99,16 @@ describe("free_keys", function()
     eq("g", pane.normalize("tree", { id = "tr", rows = { ROW }, keys = k, free_keys = { "g" } }).keys[1].key)
   end)
 
+  it("<Tab> is freeable in a tree and a table; without it the key is refused", function()
+    local k = { { key = "<Tab>", desc = "scope", action = "scope" } }
+    eq(false, (pcall(pane.normalize, "tree", { id = "tr", rows = { ROW }, keys = k })))
+    local n = pane.normalize("tree", { id = "tr", rows = { ROW }, keys = k, free_keys = { "<Tab>" } })
+    eq("<Tab>", n.keys[1].key)
+    valid("tree", pane.wire(n))
+    eq("<Tab>", pane.normalize("table", table_spec { keys = k, free_keys = { "<Tab>" } }).keys[1].key)
+    eq(true, require("opentui.ui").features.free_keys_tab)
+  end)
+
   it("a plugin key on p needs the preview and the free key; the pane's scroll keys stay the pane's", function()
     local preview = { position = "right", on_preview = function() end }
     local k = { { key = "p", desc = "pause", action = "pause" } }

@@ -6,6 +6,7 @@ local specs = require "opentui.spec"
 local keys = require "opentui.keys"
 local levels = require "opentui.levels"
 local modal_keys = require "opentui.modal_keys"
+local history = require "opentui.history"
 
 local u = specs.util
 local fail = u.fail
@@ -138,6 +139,25 @@ local function normalize_input(norm, spec)
     fail("complete", "a secret is never completed")
   end
   norm.on_submit = u.callback(spec.on_submit, "on_submit")
+  -- `history = "id"`: saved per id, and a submit adds to it. `history = { "a", "b" }`: newest first, not saved.
+  local h = spec.history
+  if h ~= nil then
+    if norm.secret then
+      fail("history", "a secret is never kept in a history")
+    end
+    if type(h) == "string" then
+      local _, err = history.path(h)
+      if err then
+        fail("history", err)
+      end
+      norm.history_id = h
+      norm.history = history.load(h)
+    elseif type(h) == "table" then
+      norm.history = history.clean(h)
+    else
+      fail("history", "expected an id or a list of strings, got " .. typename(h))
+    end
+  end
 end
 
 local function normalize_field(f, path, seen)
@@ -245,7 +265,7 @@ local KINDS = {
     fill = normalize_confirm,
   },
   input = {
-    fields = { prompt = true, default = true, secret = true, validate = true, complete = true, on_submit = true },
+    fields = { prompt = true, default = true, secret = true, validate = true, complete = true, on_submit = true, history = true },
     fill = normalize_input,
   },
   form = { fields = { fields = true, on_change = true, on_submit = true }, fill = normalize_form },
@@ -331,6 +351,8 @@ function M.wire(norm)
     base.has_validate = norm.validate ~= nil
     base.has_complete = norm.complete ~= nil
     base.has_on_submit = norm.on_submit ~= nil
+    -- An empty list would cross the wire as an empty map, so it is left out.
+    base.history = norm.history and #norm.history > 0 and norm.history or nil
   else
     base.fields = vim.deepcopy(norm.fields)
     base.has_on_change = norm.on_change ~= nil
@@ -591,6 +613,9 @@ local function event_input(session, p)
     if msg then
       session:send("patch", { ops = { { path = "error", value = { text = text, message = msg } } } })
       return
+    end
+    if session.norm.history_id then
+      history.add(session.norm.history_id, text)
     end
     answer(session, "on_submit", text)
   else

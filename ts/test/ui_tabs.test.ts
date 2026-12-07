@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { footerFit, legendDropOrder } from "../src/lib/legend.ts";
 import { windowKind } from "../src/lib/ui/kinds.ts";
 import type { TabsSpec } from "../src/lib/ui/tabs/model.ts";
 import { events, frame, fx, press, theme } from "./helpers/wave_b.ts";
@@ -96,5 +97,68 @@ describe("tabs view", () => {
     expect(f.join("\n")).toContain("This project");
     expect(f.length).toBe(SIZE.h);
     for (const l of f) expect(Bun.stringWidth(l)).toBe(SIZE.w);
+  });
+});
+
+describe("tabs legend follows the single-window rules (multi, range marks)", () => {
+  const tabbed = {
+    kind: "tabs",
+    id: "t",
+    tabs: [
+      {
+        id: "a",
+        title: "Status",
+        spec: {
+          kind: "list",
+          multi: true,
+          search: true,
+          sections: [{ id: "s", title: "Changes", rows: ["r1", "r2", "r3"].map((id) => ({ id, label: id })) }],
+          keys: [
+            { key: "D", desc: "discard", action: "d", danger: true, priority: 3 },
+            { key: "e", desc: "edit", action: "e", priority: 3 },
+          ],
+        },
+      },
+      { id: "b", title: "Log", spec: { kind: "list", sections: [{ id: "s", title: "L", rows: [{ id: "x", label: "x" }] }] } },
+    ],
+  } as unknown as TabsSpec;
+  const k = windowKind(tabbed as never);
+  const start = () => k.init(tabbed as never, { w: 80, h: 20 });
+  const shown = (w: unknown, cols: number) => {
+    const items = k.legend(w as never);
+    return footerFit(
+      items.map((i) => [i.key, i.desc] as const),
+      cols,
+      legendDropOrder(items),
+    ).map(([key]) => key);
+  };
+
+  test("idle on a row: V range is listed, and it outlives `[/]` when the legend is squeezed", () => {
+    const row = press(k, start(), ["j"]).state;
+    expect(k.legend(row as never).map((i) => `${i.key} ${i.desc}`)).toContain("V range");
+    for (let cols = 40; cols <= 200; cols++) {
+      const s = shown(row, cols);
+      if (s.includes("[/]")) expect(s).toContain("V");
+    }
+    // wide enough for everything but `[/]`: the plain list's legend is whole
+    const widths = [...Array(161).keys()].map((n) => n + 40);
+    const both = widths.find((c) => shown(row, c).includes("V") && !shown(row, c).includes("[/]"));
+    expect(both).toBeDefined();
+  });
+
+  test("idle on a section header: no V range", () => {
+    expect(k.legend(start() as never).map((i) => i.key)).not.toContain("V");
+  });
+
+  test("ranging: the tab's own keys stay listed, as long as the legend can show anything but navigation", () => {
+    const ranging = press(k, start(), ["j", "V"]).state;
+    const keys = k.legend(ranging as never).map((i) => i.key);
+    expect(keys).toEqual(expect.arrayContaining(["space/V", "esc", "D", "e"]));
+    const s = shown(ranging, 80);
+    expect(s).toEqual(expect.arrayContaining(["␣/V", "esc", "D", "e"]));
+    const pri = (key: string) => k.legend(ranging as never).find((i) => i.key === key)?.priority;
+    // a range does not make the tab's actions less important than moving around
+    expect(pri("D")).toBeLessThanOrEqual(pri("j/k") ?? 99);
+    expect(pri("e")).toBeLessThanOrEqual(pri("j/k") ?? 99);
   });
 });

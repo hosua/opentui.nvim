@@ -70,7 +70,8 @@ export function flatBinds(spec: FlatKeys, hasQuery: boolean, middle: Bind[] = []
       binds.push({
         label: labelOf(k.key),
         desc: k.desc,
-        priority: k.priority ?? 1,
+        // while a range is open the keys that still work are as important as the range's own entries
+        priority: ranging ? 1 : (k.priority ?? 1),
         keys: { [name]: `user:${k.action}` },
         danger: k.danger,
       });

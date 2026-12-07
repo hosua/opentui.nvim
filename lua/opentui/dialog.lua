@@ -265,7 +265,15 @@ local KINDS = {
     fill = normalize_confirm,
   },
   input = {
-    fields = { prompt = true, default = true, secret = true, validate = true, complete = true, on_submit = true, history = true },
+    fields = {
+      prompt = true,
+      default = true,
+      secret = true,
+      validate = true,
+      complete = true,
+      on_submit = true,
+      history = true,
+    },
     fill = normalize_input,
   },
   form = { fields = { fields = true, on_change = true, on_submit = true }, fill = normalize_form },

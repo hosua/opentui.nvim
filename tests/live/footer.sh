@@ -72,7 +72,7 @@ for w in 60 140; do
   smoke_keys ":set rtp^=$root" Enter
   smoke_keys ":runtime plugin/opentui.lua" Enter
   smoke_keys ':lua require("opentui").setup({auto_build=false})' Enter
-  smoke_keys ":lua require('opentui').open({'run','$root/ts/test/fixtures/wide_legend_app.ts'},{title='wide'})" Enter
+  smoke_keys ":lua require('opentui')._open({'run','$root/ts/test/fixtures/wide_legend_app.ts'},{title='wide'})" Enter
   sleep 5; smoke_screen | grep -E '╰|╭' | cut -c1-170
   chk border_ok; chk smoke_expect 'x close'; chk smoke_reject 'E[0-9]+:'
   [ "$w" = 140 ] && chk smoke_expect 'a alpha one'

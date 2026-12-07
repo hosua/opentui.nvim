@@ -40,6 +40,12 @@ export const RESERVED = [
 /** Did the spec hand the core's own key `k` (`p`, `g`) to the plugin? */
 export const freed = (spec: { free_keys?: readonly string[] }, k: string): boolean => spec.free_keys?.includes(k) === true;
 
+/** The fold keys: `tab/za`, or `za` alone once the spec handed ⇥ to the plugin (`free_keys = { "<Tab>" }`). */
+export const foldBind = (spec: { free_keys?: readonly string[] }): Bind =>
+  freed(spec, "<Tab>")
+    ? { label: "za", desc: "fold", priority: 4, keys: { za: "fold" } }
+    : { label: "tab/za", desc: "fold", priority: 4, keys: { tab: "fold", za: "fold" } };
+
 export interface Bind {
   /** Legend key text before icons: `j/k`, `enter`, `tab/za`. */
   label: string;
@@ -84,6 +90,7 @@ export function bindings(
   },
   hasQuery: boolean,
   ranging = false,
+  onRow = true,
 ): Bindings {
   const binds: Bind[] = [
     { label: "j/k", desc: "move", priority: 2, keys: { j: "nav", k: "nav", down: "nav", up: "nav" } },
@@ -111,7 +118,8 @@ export function bindings(
     binds.push({ label: "esc", desc: "cancel range", priority: 1, keys: {} });
   } else if (spec.multi) {
     binds.push({ label: "space", desc: "mark", priority: 1, keys: { space: "mark" } });
-    if (!(spec.keys ?? []).some((k) => k.key === "V")) binds.push({ label: "V", desc: "range", priority: 6, keys: { V: "range" } });
+    if (!(spec.keys ?? []).some((k) => k.key === "V"))
+      binds.push({ label: "V", desc: "range", priority: 6, keys: { V: "range" }, hidden: !onRow });
   }
   const filter = spec.search === true && spec.search_mode === "filter";
   if (spec.search) binds.push({ label: "/", desc: filter ? "filter" : "search", priority: 2, keys: { "/": "nav" } });
@@ -120,7 +128,7 @@ export function bindings(
     binds.push({ label: "esc", desc: filter ? "clear filter" : "clear search", priority: 2, keys: { escape: "clear" } });
   }
   binds.push({ label: "l/h", desc: "open/close", priority: 4, keys: { l: "open", h: "close" } });
-  binds.push({ label: "tab/za", desc: "fold", priority: 4, keys: { tab: "fold", za: "fold" } });
+  binds.push(foldBind(spec));
   binds.push({ label: "zR/zM", desc: "all", priority: 5, keys: { zR: "open-all", zM: "close-all" } });
   binds.push(
     freed(spec, "g")
@@ -170,7 +178,8 @@ export function listLegend(
   spec: Parameters<typeof bindings>[0],
   nav: { searching: boolean; query: string },
   ranging = false,
+  onRow = true,
 ): PriorityItem[] {
   if (nav.searching) return spec.search === true && spec.search_mode === "filter" ? FILTER_LEGEND : SEARCH_LEGEND;
-  return legendOf(bindings(spec, nav.query !== "", ranging));
+  return legendOf(bindings(spec, nav.query !== "", ranging, onRow));
 }

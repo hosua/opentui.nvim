@@ -4,7 +4,7 @@ import { score } from "../../fuzzy.ts";
 import { initNav, type Nav } from "../../nav.ts";
 import { flatBinds, flatNav, isNavKey, keepCursor, liveMarks, markRange, rangeBetween, userEvent } from "../flat.ts";
 import type { PreviewSpec } from "../preview/model.ts";
-import type { Bind, KeySpec } from "../section_list/keytable.ts";
+import { type Bind, foldBind, type KeySpec } from "../section_list/keytable.ts";
 import type { Effect, IntroLine } from "../section_list/model.ts";
 
 export interface ColumnSpec {
@@ -207,15 +207,15 @@ export const rowText = (r: TableRow, cols: readonly ColumnSpec[]): string => col
 
 export const SORT_BIND: Bind = { label: "s", desc: "sort", priority: 3, keys: { s: "sort" } };
 export const REVERSE_BIND: Bind = { label: "S", desc: "reverse", priority: 6, keys: { S: "reverse" } };
-const FOLD_BINDS: Bind[] = [
+const foldBinds = (spec: TableSpec): Bind[] => [
   { label: "l/h", desc: "open/close", priority: 3, keys: { l: "open", h: "close" } },
-  { label: "tab/za", desc: "fold", priority: 4, keys: { tab: "fold", za: "fold" } },
+  foldBind(spec),
   { label: "zR/zM", desc: "all", priority: 5, keys: { zR: "open-all", zM: "close-all" } },
 ];
 
 /** The keys a table binds: `s` sorts, `S` reverses, and a table whose rows fold has the tree's fold keys. */
 export const bindings = (spec: TableSpec, hasQuery: boolean, ranging = false) =>
-  flatBinds(spec, hasQuery, [SORT_BIND, REVERSE_BIND, ...(isTree(spec) ? FOLD_BINDS : [])], "select", ranging);
+  flatBinds(spec, hasQuery, [SORT_BIND, REVERSE_BIND, ...(isTree(spec) ? foldBinds(spec) : [])], "select", ranging);
 
 function initExpanded(rows: readonly TableRow[], into: Record<string, boolean>) {
   for (const r of rows) {

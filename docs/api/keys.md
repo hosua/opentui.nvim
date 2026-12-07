@@ -12,7 +12,7 @@
 - Accepted by `notice` and `toast` (with `focusable = true`), `confirm`, `input`, `form`, `app`, `list`, `table`, `tree` and `tabs`.
 - In an `input` and a `form` only chords (`<C-x>`, `<A-x>`) are accepted, because a plain key is text.
 - A confirm's choice keys and the window's own keys are refused with the field path.
-- The standard keys are always bound: `j k J K l h g G z / n N q ⏎ ⇥ Esc C-d C-u` and the arrows. `p` and `g` can be handed over with `free_keys`.
+- The standard keys are always bound: `j k J K l h g G z / n N q ⏎ ⇥ Esc C-d C-u` and the arrows. `p`, `g` and `<Tab>` can be handed over with `free_keys`; handing over `<Tab>` leaves the fold on `za` and the legend says `za`.
 - Digits are vim counts in a list, table or tree. In tabs they pick a tab.
 - `ui.tabs{ keys, on_action }` takes one table for every tab.
 
@@ -81,4 +81,4 @@ keys[1].key: "j" is a standard navigation key and cannot be rebound
 
 ## Feature flag
 
-- `ui.features.keys_all`, `ui.features.keys_alt`, `ui.features.free_keys`.
+- `ui.features.keys_all`, `ui.features.keys_alt`, `ui.features.free_keys`, `ui.features.free_keys_tab`.

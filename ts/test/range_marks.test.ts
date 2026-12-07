@@ -1,6 +1,7 @@
 // Core requests, wave G: table `search = "filter"`, range marks (`V`) in list, table and tree, and the
 // "No matches" line a filter leaves when nothing is left.
 import { describe, expect, test } from "bun:test";
+import { footerFit, legendDropOrder } from "../src/lib/legend.ts";
 import { listKind } from "../src/lib/ui/section_list/kind.ts";
 import type { ListSpec, ListState } from "../src/lib/ui/section_list/model.ts";
 import { tableKind } from "../src/lib/ui/table/kind.ts";
@@ -143,5 +144,32 @@ describe("list filter leaves nothing", () => {
     const spec = { ...fx<ListSpec>("list_demo.json"), search: true, search_mode: "filter" } as ListSpec;
     const s = press(listKind, listKind.init(spec as never, SIZE) as ListState, ["/", ...typed("zzzq")]).state;
     expect(lines(s, listKind).join("\n")).toContain("No matches");
+  });
+});
+
+describe("legend honesty for V", () => {
+  const shown = (items: { key: string; desc: string; priority?: number }[], cols: number) =>
+    footerFit(
+      items.map((i) => [i.key, i.desc] as const),
+      cols,
+      legendDropOrder(items),
+    ).map(([k]) => k);
+
+  test("list: `V range` is listed on a row and left out on a section header; V still works", () => {
+    const spec = { ...fx<ListSpec>("list_demo.json"), start: "wt" } as ListSpec;
+    const s0 = listKind.init(spec as never, SIZE) as ListState;
+    expect(listKind.legend(s0).map((l) => l.key)).toContain("V");
+    const head = { ...s0, cursor: { section: "targets" } } as ListState;
+    expect(listKind.legend(head).map((l) => l.key)).not.toContain("V");
+    expect(listKind.legend(head).map((l) => l.key)).toContain("space");
+  });
+
+  test("tree: V range survives at 120 columns, and goes before zR/zM when the legend is squeezed", () => {
+    const spec = { ...fx<TreeSpec>("tree_demo.json"), multi: true, search: true } as never;
+    const legend = treeKind.legend(treeKind.init(spec, { w: 120, h: 14 }) as never);
+    expect(shown(legend, 120)).toContain("V");
+    const v = legend.find((l) => l.key === "V")?.priority ?? 0;
+    const za = legend.find((l) => l.key === "zR/zM")?.priority ?? 0;
+    expect(v).toBeLessThan(za);
   });
 });

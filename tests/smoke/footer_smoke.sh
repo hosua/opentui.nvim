@@ -58,7 +58,7 @@ smoke_stop
 
 # A published legend is trimmed too: the app's last entry is the one that stays.
 smoke_start 50 30 env XDG_CONFIG_HOME="$tmp/c" XDG_DATA_HOME="$tmp/d" XDG_STATE_HOME="$tmp/s" XDG_CACHE_HOME="$tmp/x" nvim
-smoke_keys ":lua require('opentui').open({'run', '$root/ts/test/fixtures/wide_legend_app.ts'}, { title = 'wide' })" Enter
+smoke_keys ":lua require('opentui')._open({'run', '$root/ts/test/fixtures/wide_legend_app.ts'}, { title = 'wide' })" Enter
 sleep 2.5
 line=$(border)
 echo "  published@50: $line"

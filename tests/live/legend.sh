@@ -26,7 +26,7 @@ smoke_keys PageDown; sleep .4; smoke_expect ' 0%'
 smoke_keys C-f; sleep .5; smoke_reject ' 0%'
 smoke_keys C-b; sleep .5; smoke_expect ' 0%'
 smoke_keys q; sleep 1
-smoke_keys ":lua require('opentui').open({'run','$root/ts/test/fixtures/legend_app.ts'},{title='legend demo'})" Enter
+smoke_keys ":lua require('opentui')._open({'run','$root/ts/test/fixtures/legend_app.ts'},{title='legend demo'})" Enter
 sleep 1.5; smoke_expect 'a first mode'
 sleep 5; smoke_expect 'z second mode'; smoke_reject 'a first mode'; smoke_reject 'E[0-9]+:'
 live_teardown

@@ -83,6 +83,7 @@ export function bindings(
     has_on_select?: boolean;
   },
   hasQuery: boolean,
+  ranging = false,
 ): Bindings {
   const binds: Bind[] = [
     { label: "j/k", desc: "move", priority: 2, keys: { j: "nav", k: "nav", down: "nav", up: "nav" } },
@@ -105,7 +106,13 @@ export function bindings(
   if (spec.has_on_select !== false || spec.select_desc)
     binds.push({ label: "enter", desc: spec.select_desc ?? "select", priority: 1, keys: { return: "nav" } });
   else binds.push({ label: "", desc: "", priority: 0, keys: { return: "nav" }, hidden: true });
-  if (spec.multi) binds.push({ label: "space", desc: "mark", priority: 1, keys: { space: "mark" } });
+  if (spec.multi && ranging) {
+    binds.push({ label: "space/V", desc: "mark range", priority: 1, keys: { space: "mark", V: "range" } });
+    binds.push({ label: "esc", desc: "cancel range", priority: 1, keys: {} });
+  } else if (spec.multi) {
+    binds.push({ label: "space", desc: "mark", priority: 1, keys: { space: "mark" } });
+    if (!(spec.keys ?? []).some((k) => k.key === "V")) binds.push({ label: "V", desc: "range", priority: 6, keys: { V: "range" } });
+  }
   const filter = spec.search === true && spec.search_mode === "filter";
   if (spec.search) binds.push({ label: "/", desc: filter ? "filter" : "search", priority: 2, keys: { "/": "nav" } });
   if (spec.search && hasQuery) {
@@ -131,9 +138,11 @@ export function bindings(
         danger: k.danger,
       });
   }
-  binds.push(quitBind(spec.esc === "close" && !hasQuery));
+  binds.push(quitBind(spec.esc === "close" && !hasQuery && !ranging));
   const keys: Record<string, string> = {};
   for (const b of binds) Object.assign(keys, b.keys);
+  // Esc first ends a range that is being drawn
+  if (spec.multi && ranging) keys.escape = "range-cancel";
   return { binds, keys };
 }
 
@@ -157,7 +166,11 @@ export const FILTER_LEGEND: PriorityItem[] = [
 ];
 
 /** The legend of a list now: the prompt's, or the key table's. */
-export function listLegend(spec: Parameters<typeof bindings>[0], nav: { searching: boolean; query: string }): PriorityItem[] {
+export function listLegend(
+  spec: Parameters<typeof bindings>[0],
+  nav: { searching: boolean; query: string },
+  ranging = false,
+): PriorityItem[] {
   if (nav.searching) return spec.search === true && spec.search_mode === "filter" ? FILTER_LEGEND : SEARCH_LEGEND;
-  return legendOf(bindings(spec, nav.query !== ""));
+  return legendOf(bindings(spec, nav.query !== "", ranging));
 }

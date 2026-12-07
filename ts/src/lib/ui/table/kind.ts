@@ -1,6 +1,16 @@
 import type { Kind } from "../kind.ts";
-import { SEARCH_LEGEND as SEARCH } from "../section_list/keytable.ts";
-import { bindings, initState, reduce, rowList, type TableAction, type TableSpec, type TableState, visible } from "./model.ts";
+import { FILTER_LEGEND, SEARCH_LEGEND as SEARCH } from "../section_list/keytable.ts";
+import {
+  initState,
+  isFilter,
+  legendBindings,
+  reduce,
+  rowList,
+  type TableAction,
+  type TableSpec,
+  type TableState,
+  visible,
+} from "./model.ts";
 import { naturalWidth, render } from "./view.ts";
 
 export const tableKind: Kind<TableState> = {
@@ -25,8 +35,10 @@ export const tableKind: Kind<TableState> = {
   },
   legend: (s) =>
     s.nav.searching
-      ? SEARCH
-      : bindings(s.spec, s.nav.query !== "")
+      ? isFilter(s.spec)
+        ? FILTER_LEGEND
+        : SEARCH
+      : legendBindings(s)
           .binds.filter((b) => !b.hidden)
           .map((b) => ({ key: b.label, desc: b.desc, priority: b.priority })),
   capturing: (s) => s.nav.searching,

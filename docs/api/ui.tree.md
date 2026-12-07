@@ -73,4 +73,4 @@ rows[1].lazy: needs `on_expand` on the tree
 
 ## Feature flag
 
-- `ui.features.preview_pane`, `ui.features.search`, `ui.features.multi`.
+- `ui.features.preview_pane`, `ui.features.search`, `ui.features.multi`, `ui.features.range_marks` (`V` starts a visual range, `␣` or `V` marks it: as in [ui.list](ui.list.md)).

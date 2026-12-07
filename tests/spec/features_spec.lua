@@ -48,6 +48,9 @@ local PROBES = {
   search_filter = function()
     spec.normalize(with(LIST, "search", "filter"))
   end,
+  table_search_filter = function()
+    pane.normalize("table", with(TABLE, "search", "filter"))
+  end,
   start = function()
     spec.normalize(with(LIST, "start", "r"))
   end,
@@ -273,6 +276,8 @@ describe("ui.features", function()
       focus_reenter = true, -- tests/spec/wave_e_spec.lua
       preview_markdown = true, -- tests/spec/wave_e_spec.lua (pane.content)
       preview_styled = true,
+      range_marks = true, -- ts/test/range_marks.test.ts
+      filter_no_matches = true, -- ts/test/range_marks.test.ts
       table_reverse = true, -- ts/test/ui_table_tree.test.ts
       empty_patch = true, -- ts/test/ui_table_tree.test.ts and the patch ops in tests/spec/pane_spec.lua
       marks_read = true, -- the handle methods below

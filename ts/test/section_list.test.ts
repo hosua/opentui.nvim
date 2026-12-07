@@ -417,7 +417,7 @@ describe("legend fit", () => {
     expect(m.items.find((i) => i.desc === "mark")?.key).toBe("␣");
     expect(m.items.find((i) => i.desc === "fold")?.key).toBe("⇥/za");
     expect(m.items.at(-1)).toEqual({ key: "q", desc: "close", priority: 0 });
-    expect(m.drop?.[0]).toBe("gg/G");
+    expect(m.drop?.[0]).toBe("V");
     expect(new Set(m.drop)).toEqual(new Set(m.items.slice(0, -1).map((i) => i.key)));
   });
 });

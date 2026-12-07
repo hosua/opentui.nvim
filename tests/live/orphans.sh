@@ -85,7 +85,7 @@ for case in close quitwin dialogs quitdialog panes quitpane app quitapp hangup h
     case $case in
       hangupapp)
         start "$tag" nvim
-        smoke_keys ":lua require('opentui')._open({'run','$root/ts/test/fixtures/legend_app.ts'},{title='legend demo'})" Enter
+        smoke_keys ":lua (function(o) return (o._open or o.open) end)(require('opentui'))({'run','$root/ts/test/fixtures/legend_app.ts'},{title='legend demo'})" Enter
         sleep 2.5; smoke_expect 'legend demo' >/dev/null || echo "    (app window not up, run $i)" ;;
       dialogs)
         start "$tag" nvim

@@ -14,7 +14,9 @@ fail=0
 chk() { if "$@"; then echo "ok   $*" | cut -c1-120; else echo "FAIL $*"; fail=1; smoke_screen; fi; }
 # border_ok: the footer line has both bottom corners and the top line both top corners
 border_ok() { local s; s=$(smoke_screen); echo "$s" | grep -q '╰.*╯' && echo "$s" | grep -q '╭.*╮'; }
+export LIVE_SUBMODULE_OVERRIDES="opentui.nvim=$root popup.nvim=${POPUP_DIR:-${HOME}/dev/hosua/nvim/submodules/popup.nvim}"
 live_setup
+live_config_from_repo
 cp "$root/ts/test/fixtures/doc.md" "$LIVE_PROJ/doc.md"
 for w in 50 60 80 160; do
   echo "== $w cols"
@@ -72,7 +74,7 @@ for w in 60 140; do
   smoke_keys ":set rtp^=$root" Enter
   smoke_keys ":runtime plugin/opentui.lua" Enter
   smoke_keys ':lua require("opentui").setup({auto_build=false})' Enter
-  smoke_keys ":lua require('opentui')._open({'run','$root/ts/test/fixtures/wide_legend_app.ts'},{title='wide'})" Enter
+  smoke_keys ":lua (function(o) return (o._open or o.open) end)(require('opentui'))({'run','$root/ts/test/fixtures/wide_legend_app.ts'},{title='wide'})" Enter
   sleep 5; smoke_screen | grep -E '╰|╭' | cut -c1-170
   chk border_ok; chk smoke_expect 'x close'; chk smoke_reject 'E[0-9]+:'
   [ "$w" = 140 ] && chk smoke_expect 'a alpha one'

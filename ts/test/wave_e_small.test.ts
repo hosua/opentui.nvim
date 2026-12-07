@@ -86,6 +86,19 @@ describe("free_keys", () => {
     expect(events(press(treeKind, tr, ["g"]).effects).map((e) => e.action)).toEqual(["goto"]);
   });
 
+  test("<Tab> handed to the plugin: the plugin's key fires, the fold stays on za, the legend says za", () => {
+    const keys = [{ key: "<Tab>", desc: "scope", action: "scope" }];
+    const tr = treeKind.init({ ...fx<TreeSpec>("tree_demo.json"), keys, free_keys: ["<Tab>"] } as never, { w: 80, h: 12 });
+    expect(events(press(treeKind, tr, ["tab"]).effects).map((e) => e.action)).toEqual(["scope"]);
+    const labels = treeKind.legend(tr).map((i) => i.key);
+    expect(labels).toContain("za");
+    expect(labels).not.toContain("tab/za");
+    const t = tableKind.init({ ...fx<TableSpec>("table_demo.json"), keys, free_keys: ["<Tab>"] } as never, { w: 80, h: 12 });
+    expect(events(press(tableKind, t, ["tab"]).effects).map((e) => e.action)).toEqual(["scope"]);
+    const plain = treeKind.init(fx<TreeSpec>("tree_demo.json") as never, { w: 80, h: 12 });
+    expect(treeKind.legend(plain).map((i) => i.key)).toContain("tab/za");
+  });
+
   test("p handed to the plugin: the pane has no toggle and no legend entry for it, the plugin's p works", () => {
     const keys = [{ key: "p", desc: "pause", action: "pause" }];
     const spec = { ...fx<TableSpec>("table_demo.json"), keys, preview: { position: "right", has_on_preview: true }, free_keys: ["p"] };

@@ -40,6 +40,12 @@ export const RESERVED = [
 /** Did the spec hand the core's own key `k` (`p`, `g`) to the plugin? */
 export const freed = (spec: { free_keys?: readonly string[] }, k: string): boolean => spec.free_keys?.includes(k) === true;
 
+/** The fold keys: `tab/za`, or `za` alone once the spec handed ⇥ to the plugin (`free_keys = { "<Tab>" }`). */
+export const foldBind = (spec: { free_keys?: readonly string[] }): Bind =>
+  freed(spec, "<Tab>")
+    ? { label: "za", desc: "fold", priority: 4, keys: { za: "fold" } }
+    : { label: "tab/za", desc: "fold", priority: 4, keys: { tab: "fold", za: "fold" } };
+
 export interface Bind {
   /** Legend key text before icons: `j/k`, `enter`, `tab/za`. */
   label: string;
@@ -120,7 +126,7 @@ export function bindings(
     binds.push({ label: "esc", desc: filter ? "clear filter" : "clear search", priority: 2, keys: { escape: "clear" } });
   }
   binds.push({ label: "l/h", desc: "open/close", priority: 4, keys: { l: "open", h: "close" } });
-  binds.push({ label: "tab/za", desc: "fold", priority: 4, keys: { tab: "fold", za: "fold" } });
+  binds.push(foldBind(spec));
   binds.push({ label: "zR/zM", desc: "all", priority: 5, keys: { zR: "open-all", zM: "close-all" } });
   binds.push(
     freed(spec, "g")

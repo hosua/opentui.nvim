@@ -182,6 +182,12 @@
         },
         "has_on_submit": {
           "type": "boolean"
+        },
+        "history": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       }
     },
@@ -316,7 +322,7 @@
         "free_keys": {
           "type": "array",
           "items": {
-            "enum": ["p", "g"]
+            "enum": ["p", "g", "<Tab>"]
           }
         },
         "search": {
@@ -463,7 +469,7 @@
         "free_keys": {
           "type": "array",
           "items": {
-            "enum": ["p", "g"]
+            "enum": ["p", "g", "<Tab>"]
           }
         },
         "search": {
@@ -547,7 +553,7 @@
         "free_keys": {
           "type": "array",
           "items": {
-            "enum": ["p", "g"]
+            "enum": ["p", "g", "<Tab>"]
           }
         },
         "search": {

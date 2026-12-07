@@ -135,6 +135,8 @@ M.table = {
   focus_reenter = true, -- h:focus() puts the cursor back into the terminal window even right after a notice
   keys_alt = true, -- keys written <A-x> (or <M-x>)
   free_keys = true, -- a spec's free_keys = { "p", "g" } hands those keys to the plugin
+  free_keys_tab = true, -- free_keys = { "<Tab>" } hands ⇥ to the plugin (the fold stays on za)
+  input_history = true, -- ui.input { history = id | list }: ↑/↓ walk earlier entries
   preview_body_first = true, -- preview = { body_first = true }: the pane gives way before the body loses width
   preview_markdown = true, -- on_preview's cb takes { markdown = text }
   preview_styled = true, -- on_preview's cb takes { styled = { { { "text", "warn" }, … }, … } }

@@ -16,6 +16,8 @@ export interface InputSpec {
   secret?: boolean;
   has_validate?: boolean;
   has_complete?: boolean;
+  /** Earlier entries, newest first: ↑ steps back through them, ↓ forward again. */
+  history?: string[];
 }
 
 /** Candidates for the text that was in the field when ⇥ was first pressed. */
@@ -34,6 +36,8 @@ export interface InputState {
   comp: Comp | null;
   /** A completion request is out. */
   waiting: boolean;
+  /** Where ↑/↓ stand in the history (`idx`), and the text typed before the first ↑ (`draft`). */
+  hist: { idx: number; draft: string } | null;
 }
 export type InputAction =
   | { type: "key"; key: string }
@@ -47,6 +51,7 @@ export const initState = (spec: InputSpec): InputState => ({
   error: null,
   comp: null,
   waiting: false,
+  hist: null,
 });
 
 /** The error shown now: the last validation, as long as it is about some text (it stays while the next check is on its way). */
@@ -57,6 +62,7 @@ export const blocked = (st: InputState): boolean => st.error !== null && st.erro
 export function legendOf(spec: InputSpec): PriorityItem[] {
   const out: PriorityItem[] = [{ key: "enter", desc: "submit", priority: 1 }];
   if (spec.has_complete && !spec.secret) out.push({ key: "tab/S-tab", desc: "complete", priority: 2 });
+  if ((spec.history?.length ?? 0) > 0 && !spec.secret) out.push({ key: "up/down", desc: "history", priority: 3 });
   out.push({ key: "esc", desc: "cancel", priority: 0 });
   return out;
 }
@@ -74,6 +80,19 @@ function complete(st: InputState, dir: 1 | -1): { state: InputState; effects: Di
   // The text changed without a key, so the validation of the new text is asked for here.
   const effects: DialogEffect[] = st.spec.has_validate ? [{ type: "event", event: { action: "change", value: text } }] : [];
   return { state: { ...st, comp: { ...c, idx }, buf: bufOf(text) }, effects };
+}
+
+/** ↑ (`dir` 1) goes to an older entry, ↓ to a newer one, and past the newest back to what was typed. */
+function walk(st: InputState, dir: 1 | -1): { state: InputState; effects: DialogEffect[] } {
+  const h = st.spec.history ?? [];
+  if (h.length === 0 || st.spec.secret) return { state: st, effects: [] };
+  const at = st.hist?.idx ?? -1;
+  const idx = Math.max(-1, Math.min(at + dir, h.length - 1));
+  if (idx === at) return { state: st, effects: [] };
+  const draft = st.hist?.draft ?? st.buf.text;
+  const text = idx < 0 ? draft : (h[idx] as string);
+  const effects: DialogEffect[] = st.spec.has_validate ? [{ type: "event", event: { action: "change", value: text } }] : [];
+  return { state: { ...st, buf: bufOf(text), comp: null, waiting: false, hist: idx < 0 ? null : { idx, draft } }, effects };
 }
 
 function applyPatch(st: InputState, ops: PatchOp[]): { state: InputState; effects: DialogEffect[] } {
@@ -116,11 +135,15 @@ export function reduce(st: InputState, a: InputAction): { state: InputState; eff
           return complete(st, 1);
         case "S-tab":
           return complete(st, -1);
+        case "up":
+          return walk(st, 1);
+        case "down":
+          return walk(st, -1);
       }
       const buf = editKey(st.buf, a.key);
       if (!buf) return { state: st, effects: [] };
       const changed = buf.text !== st.buf.text;
-      const state: InputState = changed ? { ...st, buf, comp: null, waiting: false } : { ...st, buf };
+      const state: InputState = changed ? { ...st, buf, comp: null, waiting: false, hist: null } : { ...st, buf };
       const effects: DialogEffect[] =
         changed && st.spec.has_validate ? [{ type: "event", event: { action: "change", value: buf.text } }] : [];
       return { state, effects };

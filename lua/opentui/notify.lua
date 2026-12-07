@@ -605,6 +605,20 @@ function M.toast(lines, opts)
   return handle(win, nil, m)
 end
 
+--- The legend of a `wait = true` notice: ⏎ answers it, q and Esc close it. Drawn with the guarded legend
+--- groups like every core window, so its colours are checked against the border row.
+local function wait_footer()
+  local style = require "opentui.legend_style"
+  require("opentui.theme").resolve()
+  local entries = style.entries { { "enter", "ok" }, { "q/Esc", "close" } }
+  local _, footer = style.border(nil, entries, 200, {
+    key_hl = "OpenTUILegendKey",
+    desc_hl = "OpenTUILegendDesc",
+    position = "bottom",
+  })
+  return footer
+end
+
 --- A message to read: it stays until the cursor moves, until ⏎ with `wait = true`, or (with
 --- `timeout_ms`, `dismiss_on`, `focusable`, `keys`) as a toast does. `level` colours it by meaning.
 --- @param lines string|string[]
@@ -639,7 +653,10 @@ function M.notice(lines, opts)
       choices = { { key = "o", label = "ok" } },
       menu = true,
       on_choice = function() end,
+      -- the legend through the guarded groups, and no C-c (it does nothing anywhere: rule 07)
+      footer = wait_footer(),
     }
+    pcall(vim.api.nvim_buf_del_keymap, f.buf, "n", "<C-c>")
     if level == "warn" or level == "ok" or level == "info" then
       local wh = vim.wo[f.win].winhighlight
       wh = wh:find("FloatTitle:", 1, true) and wh:gsub("FloatTitle:[%w_]+", "FloatTitle:" .. levels.title_group(level))

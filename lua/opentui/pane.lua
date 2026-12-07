@@ -546,7 +546,7 @@ local function normalize_body(kind, spec, opts)
     id = u.expect_string(spec.id == nil and opts.default_id or spec.id, "id"),
     title = u.optional_string(spec.title, "title"),
     multi = u.optional_bool(spec.multi, "multi") or false,
-    search = u.optional_bool(spec.search, "search") or false,
+    search = false,
     esc = u.normalize_esc(spec.esc, "esc"),
     empty = u.optional_string(spec.empty, "empty"),
     select_desc = spec.select_desc ~= nil and u.expect_string(spec.select_desc, "select_desc") or nil,
@@ -558,6 +558,13 @@ local function normalize_body(kind, spec, opts)
     on_close = u.callback(spec.on_close, "on_close"),
     free_keys = u.normalize_free_keys(spec.free_keys, "free_keys"),
   }
+  -- `search = "filter"` narrows a table's rows as you type (features.table_search_filter)
+  if real == "table" and (spec.search == "filter" or spec.search == "jump") then
+    norm.search = true
+    norm.search_mode = spec.search == "filter" and "filter" or nil
+  else
+    norm.search = u.optional_bool(spec.search, "search") or false
+  end
   check_window(spec, norm)
   if kind == "preview" then
     norm.preview = u.normalize_preview(
@@ -813,6 +820,7 @@ function M.wire_body(norm)
     title = norm.title,
     multi = norm.multi,
     search = norm.search,
+    search_mode = norm.search_mode,
     esc = norm.esc,
     empty = norm.empty,
     select_desc = norm.select_desc,

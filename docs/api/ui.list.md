@@ -11,7 +11,7 @@
   - `hl` is a theme token: `danger`, `warn`, `ok`, `info`, `dim`, and the text tokens.
   - `data` stays in Lua and comes back untouched. Functions never cross to the host.
 - `keys`: `{ key, desc, action, priority, danger, confirm, marks }`. The legend is built from this table. See [keys table](keys.md).
-- `multi`: marks with `␣`. `search`: `true` or `"jump"` (`/`, `n`, `N`), or `"filter"` (narrow as you type).
+- `multi`: marks with `␣`. With `ui.features.range_marks`, `V` starts a visual range at the cursor row (the rows from there to the cursor show `○`), moving extends it, `␣` or `V` marks the whole range (or unmarks it when all were marked) and `Esc` cancels it. The legend lists `V range`, then `␣/V mark range` and `esc cancel range` while a range is open. A key of your own on `V` wins. A filter that leaves no rows shows `No matches` (`ui.features.filter_no_matches`). `search`: `true` or `"jump"` (`/`, `n`, `N`), or `"filter"` (narrow as you type).
 - `columns`: `"auto"`, `1` or `2`. `width`, `height`: cells, or a share below 1.
 - `on_select(row, ctx)`, `on_action(action, ctx)`, `on_close(reason)`, `on_marks(marked, ctx)`. `ctx` is `{ row, section, marked, query, handle }`.
 - `esc = "close"`, `start` (a row id), `select_desc`, `free_keys`, `preview`, `renderer`.

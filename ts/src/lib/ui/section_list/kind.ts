@@ -26,7 +26,7 @@ export const listKind: Kind<ListState> = {
       },
     };
   },
-  legend: (s) => listLegend(s.spec, s.nav),
+  legend: (s) => listLegend(s.spec, s.nav, s.range !== undefined),
   capturing: (s) => s.nav.searching,
   row: (s) => s.cursor.row,
   pending: () => undefined,

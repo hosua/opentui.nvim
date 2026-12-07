@@ -123,6 +123,10 @@ M.table = {
   marks_read = true, -- h:marks(): the marked ids now
   on_marks = true, -- on_marks(marked, ctx) when the user marks or unmarks a row
 
+  table_search_filter = true, -- ui.table { search = "filter" }: `/` narrows the rows as you type (query line, "N of M", "No matches")
+  range_marks = true, -- list, table, tree with multi: `V` starts a visual range, moving extends it, ␣ or `V` marks it
+  filter_no_matches = true, -- a filter that leaves nothing shows a "No matches" line (list, table)
+
   -- the handle
   busy = true, -- h:busy / h:idle
   select = true, -- h:select(id)

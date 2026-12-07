@@ -59,7 +59,8 @@ export function SectionList({ spec, size, onEffect, onLegend, apiRef, active = t
   }, [apiRef]);
 
   const { searching, query } = state.nav;
-  const legend = useMemo(() => listLegend(state.spec, { searching, query }), [searching, query, state.spec]);
+  const ranging = state.range !== undefined;
+  const legend = useMemo(() => listLegend(state.spec, { searching, query }, ranging), [searching, query, state.spec, ranging]);
   const legendKey = JSON.stringify(legend);
   // biome-ignore lint/correctness/useExhaustiveDependencies: legendKey is the content of legend
   useEffect(() => {

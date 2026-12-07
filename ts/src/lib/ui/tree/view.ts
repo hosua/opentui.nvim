@@ -4,6 +4,7 @@ import type { Size } from "../../layout.ts";
 import { clip, fit, pad, type Row, type Seg, width } from "../../rows.ts";
 import { type Theme, tokenColor } from "../../theme.ts";
 import { bandRow } from "../common.ts";
+import { rangeBetween } from "../flat.ts";
 import { noteRow, scrolled, searchStatus } from "../flat_view.ts";
 import { lines, type Note, type TreeState, type Vis } from "./model.ts";
 
@@ -15,13 +16,14 @@ export interface TreeView {
   ids: (string | undefined)[];
 }
 
-function nodeRow(v: Vis, st: TreeState, t: Theme, labelW: number, w: number): Row {
+function nodeRow(v: Vis, st: TreeState, t: Theme, labelW: number, w: number, ranged = false): Row {
   const k = t.tokens;
   const n = v.node;
   const hl = n.disabled ? k.dim : n.hl ? tokenColor(t, n.hl) : k.label;
   const meaning = !n.disabled && MEANING.includes(n.hl ?? "");
   const segs: Seg[] = [{ t: "  " }];
-  if (st.spec.multi) segs.push(st.marked.includes(n.id) ? { t: "● ", fg: k.ok, meaning: true } : { t: "  " });
+  if (st.spec.multi)
+    segs.push(st.marked.includes(n.id) ? { t: "● ", fg: k.ok, meaning: true } : ranged ? { t: "○ ", fg: k.key, bold: true } : { t: "  " });
   segs.push({ t: "  ".repeat(v.depth) });
   segs.push({ t: v.expandable ? `${v.open ? "▾" : "▸"} ` : "  ", fg: k.section });
   const used = segs.reduce((a, s) => a + width(s.t), 0);
@@ -62,11 +64,18 @@ export function render(st: TreeState, size: Size, theme: Theme): TreeView {
     }
     // Hints line up across the visible nodes, within half the window.
     const labelW = Math.min(Math.floor(size.w / 2), Math.max(0, ...nodes.map((v) => 2 * v.depth + 2 + width(v.node.label))));
+    const ranged = new Set(
+      rangeBetween(
+        nodes.map((v) => v.node.id),
+        st.range,
+        st.cursor,
+      ),
+    );
     all.forEach((l) => {
       if ("node" in l) {
         const sel = l.node.id === st.cursor;
         if (sel) cursorLine = out.length;
-        out.push(bandRow(nodeRow(l, st, theme, labelW, size.w), sel, size.w, theme));
+        out.push(bandRow(nodeRow(l, st, theme, labelW, size.w, ranged.has(l.node.id)), sel, size.w, theme));
         ids.push(l.node.id);
       } else {
         out.push(noteLine(l, st, theme));

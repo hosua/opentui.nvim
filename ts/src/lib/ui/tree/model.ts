@@ -2,7 +2,7 @@
 // (`expand` asks Lua, a `children` patch answers), the cursor on a node id, marks and search.
 // No React, no I/O.
 import { initNav, type Nav } from "../../nav.ts";
-import { eventOf, flatBinds, flatNav, isNavKey, keepCursor, liveMarks, userEvent } from "../flat.ts";
+import { eventOf, flatBinds, flatNav, isNavKey, keepCursor, liveMarks, markRange, rangeBetween, userEvent } from "../flat.ts";
 import type { PreviewSpec } from "../preview/model.ts";
 import type { Bind, KeySpec } from "../section_list/keytable.ts";
 import type { Effect } from "../section_list/model.ts";
@@ -47,6 +47,8 @@ export interface TreeState {
   errors: Record<string, string>;
   cursor?: string;
   marked: string[];
+  /** The node a visual range (`V`) started on; the range runs from it to the cursor. */
+  range?: string;
   nav: Nav;
   z: boolean;
   page: number;
@@ -106,8 +108,9 @@ const BINDS: Bind[] = [
 ];
 /** ⏎ opens a branch, so it is listed when something can open, or Lua has an on_select. */
 const anyExpandable = (nodes: readonly TreeNode[]): boolean => nodes.some((n) => isExpandable(n) || anyExpandable(n.children ?? []));
-export const bindings = (spec: TreeSpec, hasQuery: boolean) =>
-  flatBinds({ ...spec, has_on_select: spec.has_on_select !== false || anyExpandable(rootsOf(spec)) }, hasQuery, BINDS, "open");
+export const bindings = (spec: TreeSpec, hasQuery: boolean, ranging = false) =>
+  flatBinds({ ...spec, has_on_select: spec.has_on_select !== false || anyExpandable(rootsOf(spec)) }, hasQuery, BINDS, "open", ranging);
+export const legendBindings = (st: TreeState) => bindings(st.spec, st.nav.query !== "", st.range !== undefined);
 
 function initExpanded(nodes: readonly TreeNode[], into: Record<string, boolean>) {
   for (const n of nodes) {
@@ -200,6 +203,14 @@ function toggleMark(st: TreeState): R {
   return { st: next, effects: userEvent("marks", next) };
 }
 
+/** `V` starts a range at the cursor; `V` or space again marks every node from there to the cursor. */
+function markNodes(st: TreeState): R {
+  if (st.range === undefined) return toggleMark(st);
+  const rows = rangeBetween(ids(st), st.range, st.cursor).filter((id) => !vis(st, id)?.node.disabled);
+  const next = { ...st, marked: markRange(st.marked, rows), range: undefined };
+  return { st: next, effects: userEvent("marks", next) };
+}
+
 /** ⏎: a branch folds, a leaf is selected. */
 function enter(st: TreeState): R {
   const v = vis(st, st.cursor);
@@ -271,7 +282,12 @@ function run(st: TreeState, act: string): R {
     case "esc-close":
       return { st: base, effects: [{ type: "quit" }] };
     case "mark":
-      return toggleMark(base);
+      return markNodes(base);
+    case "range":
+      if (!base.spec.multi) return { st: base, effects: [] };
+      return base.range === undefined ? { st: { ...base, range: base.cursor }, effects: [] } : markNodes(base);
+    case "range-cancel":
+      return { st: { ...base, range: undefined }, effects: [] };
     case "clear":
       return { st: { ...base, nav: { ...base.nav, query: "", notFound: false } }, effects: [] };
     default:
@@ -283,7 +299,7 @@ function run(st: TreeState, act: string): R {
 function key(st: TreeState, k: string): R {
   const none: R = { st, effects: [] };
   if (st.nav.searching) return applyNav(st, k);
-  const b = bindings(st.spec, st.nav.query !== "");
+  const b = legendBindings(st);
   if (st.z) {
     const act = b.keys[`z${k}`];
     const base = { ...st, z: false };
@@ -363,7 +379,8 @@ function applyOps(st: TreeState, ops: { path: string; value: unknown }[]): TreeS
   const after = ids(cur);
   const list = allIds(rootsOf(cur.spec));
   const cursor = trail && after.includes(goto as string) ? goto : keepCursor(before, after, st.cursor);
-  return settle({ ...cur, cursor, marked: liveMarks(cur.marked, list) });
+  const range = st.range !== undefined && list.includes(st.range) ? st.range : undefined;
+  return settle({ ...cur, cursor, range, marked: liveMarks(cur.marked, list) });
 }
 
 export function reduce(st: TreeState, action: TreeAction): { state: TreeState; effects: Effect[] } {

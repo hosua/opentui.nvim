@@ -174,8 +174,8 @@ From devdocs #26, shellcheck-md #2 and markdown-tuiview #4. Each is behind a `ui
 - **Heading api.** `headings()` is built from `blocks` (kind and renderable) joined with what `renderBlock` recorded, so it lists top-level headings and is empty until the first layout. `scrollToHeading(n | text)`; `viewRef` hands the api to code outside key callbacks.
 
 - **Phase 5 cleanup: deprecate, not remove (2026-12-06).** Inventory on the rewrite/main branches of every owned repo:
-  - `opentui.open`: keymap-helper `lua/keymap-helper/tui.lua` (fallback for cores without `ui.app`), shellcheck-md `main` only (its rewrite branch has moved to `ui.app`). Nothing else.
+  - `opentui.open`: keymap-helper `lua/keymap-helper/tui.lua` (fallback for cores without `ui.app`), shellcheck-md on `main` and still on its rewrite branch (`lua/shellcheck-md/view.lua:144`, `pcall(opentui.open, ...)`). Nothing else.
   - `$OPENTUI_NVIM_LEGEND` / `legend_feed`: `term.open` (used by git-gud's diff float and by `open`), keymap-helper's fallback, git-gud `opentui/src/Screen.tsx` (chrome check).
   - `opentui-nvim run`: git-gud `diff.lua` (`run opentui/diff.tsx`), keymap-helper fallback. Stays.
   - `md view` CLI: used by `:OpenTUI md` and standalone in a terminal. Stays.
-  - So `open()` only warns once (`vim.deprecate`). `:OpenTUI md` uses the internal `_open`. To migrate: keymap-helper drops its fallback (once old cores are gone); shellcheck-md `main` takes the rewrite branch; git-gud moves its diff float to `ui.app` and drops the `Screen.tsx` env check. Then remove `open`, `legend_feed` and the file feed.
+  - So `open()` only warns once (`vim.deprecate`). `:OpenTUI md` uses the internal `_open`. To migrate: keymap-helper drops its fallback (once old cores are gone); shellcheck-md moves `view.lua:144` to `ui.app`; git-gud moves its diff float to `ui.app` and drops the `Screen.tsx` env check. Then remove `open`, `legend_feed` and the file feed.

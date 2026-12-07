@@ -112,7 +112,7 @@ M.subcommands = {
       return vim.notify("opentui: cannot read " .. file, vim.log.levels.ERROR)
     end
     local opentui = require "opentui"
-    opentui.open(opentui.argv("md view", { file = file }), { title = vim.fn.fnamemodify(file, ":t") })
+    opentui._open(opentui.argv("md view", { file = file }), { title = vim.fn.fnamemodify(file, ":t") })
   end,
 }
 

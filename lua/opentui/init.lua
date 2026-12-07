@@ -3,7 +3,7 @@
 --- setup() is optional: every entry point resolves the config on first use.
 ---
 ---   local opentui = require "opentui"
----   opentui.open(opentui.argv("md view", { file = path, title = "Notes" }), { title = "Notes" })
+---   require("opentui.ui").app { ... }   -- windows; `opentui.open` is deprecated
 ---   local md = opentui.run(opentui.argv("html2md", { file = "page.html" }))
 local M = {}
 
@@ -80,12 +80,13 @@ function M.run(args, opts)
   return table.concat(res, "\n"), nil
 end
 
---- Open a UI command in a floating terminal (building the binary first if needed).
+--- Open a UI command in a floating terminal (building the binary first if needed). No notice.
+--- Internal: `:OpenTUI md` uses it; plugins call the deprecated `open` below.
 --- Commands that carry their own legend in the window border (md) get `--no-legend`.
 --- @param args string[] from argv()
 --- The app may replace the footer legend while it runs: see opentui.legend_feed ($OPENTUI_NVIM_LEGEND).
 --- @param opts { title: string|nil, env: table<string,string>|nil, legend: table[]|nil, width: number|nil, height: number|nil, on_exit: fun(code: integer)|nil }|nil
-function M.open(args, opts)
+function M._open(args, opts)
   opts = opts or {}
   require("opentui.build").ensure(function(ok)
     if not ok then
@@ -114,6 +115,21 @@ function M.open(args, opts)
       end,
     }
   end)
+end
+
+local warned = false
+
+--- Deprecated: use `require("opentui.ui").app{...}`. Kept for old cores' fallback paths (keymap-helper's
+--- editor) and warns once per session.
+--- @deprecated use ui.app
+--- @param args string[] from argv()
+--- @param opts table|nil see opentui._open
+function M.open(args, opts)
+  if not warned then
+    warned = true
+    vim.deprecate("opentui.open()", "require('opentui.ui').app()", "the 1.0 release", "opentui.nvim", false)
+  end
+  return M._open(args, opts)
 end
 
 return M

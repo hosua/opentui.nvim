@@ -414,10 +414,7 @@ opentui.bin()                          -- path of the binary
 opentui.ensure(function(ok) end)       -- build if missing or stale, then call back
 opentui.argv("md view", { file = f })  -- { "md", "view", "--file=<f>" }
 local md, err = opentui.run(opentui.argv("html2md", { file = "page.html", main = true }))
-opentui.open(opentui.argv("md view", { file = f, title = "Notes" }), {
-  title = "Notes",
-  on_exit = function(code) end,
-})
+-- opentui.open(args, opts) is deprecated: use require("opentui.ui").app
 ```
 
 | Function | What it does |
@@ -425,7 +422,7 @@ opentui.open(opentui.argv("md view", { file = f, title = "Notes" }), {
 | `setup(opts)` | Optional. See Configuration. |
 | `argv(subcmd, flags)` | Pure. Builds the argument list. A string or number flag becomes `--name=value`. `true` becomes `--name`. `false` and `nil` are dropped. A list repeats the flag. `flags._` are positionals after the subcommand. `flags["--"]` is passed to the app after `--`. |
 | `run(args, opts)` | Non-UI commands. Blocks and returns `stdout, nil` or `nil, err`. `opts.stdin` and `opts.timeout` (ms, default 30000) are optional. With `opts.on_done(stdout, err)` it returns at once. |
-| `open(args, opts)` | UI commands in a floating terminal. Builds first if needed. Options: `title`, `legend` (a list of `{ "key", "desc" }` pairs for the border), `env`, `width`, `height`, `on_exit(code)`. `md` gets its legend in the border and runs with `--no-legend`. |
+| `open(args, opts)` | **Deprecated, use `ui.app`.** Warns once per session. UI commands in a floating terminal. Builds first if needed. Options: `title`, `legend` (a list of `{ "key", "desc" }` pairs for the border), `env`, `width`, `height`, `on_exit(code)`. `md` gets its legend in the border and runs with `--no-legend`. |
 | `ensure(cb)`, `bin()` | See above. |
 
 The float follows the window template:
@@ -436,7 +433,7 @@ The float follows the window template:
 
 ### Legend that follows the app's mode
 
-An app's keys can change per mode. `open()` sets `$OPENTUI_NVIM_LEGEND` to a temp file. The app appends one JSON line per change:
+**Deprecated, use `ui.app`** (an app publishes its legend over RPC). An app's keys can change per mode. `open()` sets `$OPENTUI_NVIM_LEGEND` to a temp file. The app appends one JSON line per change:
 
 - a list of `[key, desc]` pairs, or
 - `{ "legend": [[key, desc], ...] }`.

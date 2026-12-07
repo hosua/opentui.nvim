@@ -49,7 +49,7 @@ export function flatBinds(spec: FlatKeys, hasQuery: boolean, middle: Bind[] = []
     if (!userV)
       if (!userV)
         // With fold keys in the legend (a tree) `V` outranks zR/zM; a plain table drops it first.
-        binds.push({ label: "V", desc: "range", priority: middle.some((b) => b.label === "zR/zM") ? 4 : 6, keys: { V: "range" } });
+        binds.push({ label: "V", desc: "range", priority: middle.some((b) => b.label === "zR/zM") ? 4 : 4, keys: { V: "range" } });
   }
   const filter = spec.search === true && spec.search_mode === "filter";
   if (spec.search) binds.push({ label: "/", desc: filter ? "filter" : "search", priority: 2, keys: { "/": "nav" } });
@@ -63,15 +63,14 @@ export function flatBinds(spec: FlatKeys, hasQuery: boolean, middle: Bind[] = []
       ? { label: "G", desc: "last", priority: 5, keys: { G: "nav" } }
       : { label: "gg/G", desc: "ends", priority: 5, keys: { g: "nav", G: "nav" } },
   );
-  binds.push({ label: "<C-d>/<C-u>", desc: "half page", priority: 5, keys: { "C-d": "nav", "C-u": "nav" } });
+  binds.push({ label: "C-d/C-u", desc: "half page", priority: 5, keys: { "C-d": "nav", "C-u": "nav" } });
   for (const k of spec.keys ?? []) {
     const name = fromNvimKey(k.key);
     if (name)
       binds.push({
         label: labelOf(k.key),
         desc: k.desc,
-        // while a range is open the keys that still work are as important as the range's own entries
-        priority: ranging ? 1 : (k.priority ?? 1),
+        priority: k.priority ?? 1,
         keys: { [name]: `user:${k.action}` },
         danger: k.danger,
       });

@@ -31,7 +31,7 @@ describe("<A-x> keys", () => {
   test("labels read A-x, with icons for named keys", () => {
     expect(keyLabel("<A-x>")).toBe("A-x");
     expect(keyLabel("<A-CR>")).toBe("A-⏎");
-    expect(keyLabel("<C-x>")).toBe("<C-x>");
+    expect(keyLabel("<C-x>")).toBe("C-x");
   });
 
   test("a plugin key on <A-x> runs, is in the legend, in a list, a table and a tree", () => {

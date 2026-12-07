@@ -192,7 +192,7 @@ exports[`list frames marks show a green dot and the legend is the key table's 1`
 │                                                                                                  │
 │                                                                                                  │
 │                                                                                                  │
-╰── j/k move  J/K header  ⏎ select  ␣ mark  / search  l/h open/close  t tag  D discard  q close ───╯
+╰────── j/k move  J/K header  ⏎ select  ␣ mark  V range  / search  t tag  D discard  q close ──────╯
 "
 `;
 

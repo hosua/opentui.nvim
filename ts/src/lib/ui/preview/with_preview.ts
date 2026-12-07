@@ -18,7 +18,7 @@ export interface PvComposite<S> {
 }
 
 const PREVIEW_LEGEND: PriorityItem = { key: "p", desc: "preview", priority: 3 };
-const SCROLL_LEGEND: PriorityItem = { key: "<C-f>/<C-b>", desc: "scroll preview", priority: 5 };
+const SCROLL_LEGEND: PriorityItem = { key: "C-f/C-b", desc: "scroll preview", priority: 5 };
 
 export const shown = (pv: PvState, size: Size): boolean => pv.visible && fits(pv.spec, size, pv.want);
 

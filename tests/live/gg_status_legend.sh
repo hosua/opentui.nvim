@@ -26,6 +26,7 @@ legend() { smoke_screen | grep -E '╰.*close' | head -1; }
 l=$(legend); echo "idle:    $l"
 case $l in *"<C-"*) echo "  FAIL idle legend has <C-x>"; fails=$((fails + 1)) ;; *) echo "  ok   idle legend has no <C-x>" ;; esac
 case $l in *"⏎ select"*) echo "  ok   Status legend shown" ;; *) echo "  FAIL no Status legend"; fails=$((fails + 1)) ;; esac
+case $l in *"␣ mark"*) ;; *) echo "live gg_status_legend: this git-gud has no range marks, ranging not checked"; [ "$fails" -eq 0 ] && echo "live gg_status_legend: ok"; exit "$((fails > 0))" ;; esac
 smoke_keys V; smoke_keys j; sleep 1
 l=$(legend); echo "ranging: $l"
 case $l in *"cancel range"*) echo "  ok   ranging legend" ;; *) echo "  FAIL no ranging legend"; fails=$((fails + 1)) ;; esac

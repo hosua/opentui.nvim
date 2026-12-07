@@ -365,7 +365,7 @@ Smaller additions in this wave:
 
 ### Feature detection
 
-`require("opentui.ui").features` is a read-only table of booleans for every optional field and window: `features.esc`, `.start`, `.search`, `.multi`, `.preview_pane`, `.groups`, `.form_tab`, `.select_desc`, `.app_danger_title`, `.toast_top_right`, `.app`, `.app_emit`, `.confirm_sync`, `.toast_close_on_activity`, `.search_filter`, `.key_marks`, `.table_tree`, `.table_cell_hl`, `.on_marks`, `.marks_read`, `.tabs_dynamic`, `.keys_alt`, `.free_keys`, `.preview_body_first`, `.preview_markdown`, `.app_mdview`, `.key_when` (false: named in the design, not built) and so on. `require("opentui.features").list()` returns all of them. An unknown name is `false`. A plugin reads these instead of setting a field and catching `unknown field`.
+`require("opentui.ui").features` is a read-only table of booleans for every optional field and window: `features.esc`, `.start`, `.search`, `.multi`, `.preview_pane`, `.groups`, `.form_tab`, `.select_desc`, `.app_danger_title`, `.toast_top_right`, `.app`, `.app_emit`, `.confirm_sync`, `.toast_close_on_activity`, `.search_filter`, `.table_search_filter`, `.range_marks`, `.key_marks`, `.table_tree`, `.table_cell_hl`, `.on_marks`, `.marks_read`, `.tabs_dynamic`, `.keys_alt`, `.free_keys`, `.preview_body_first`, `.preview_markdown`, `.app_mdview`, `.key_when` (false: named in the design, not built) and so on. `require("opentui.features").list()` returns all of them. An unknown name is `false`. A plugin reads these instead of setting a field and catching `unknown field`.
 
 ```lua
 local ui = require("opentui.ui")

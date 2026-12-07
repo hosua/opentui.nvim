@@ -1,7 +1,8 @@
 // Table state and its pure reducer: rows in columns, the cursor on a row id, marks, search and a
 // sort the user cycles with `s`. No React, no I/O. The key table (flat.ts) says which key does what.
+import { score } from "../../fuzzy.ts";
 import { initNav, type Nav } from "../../nav.ts";
-import { flatBinds, flatNav, isNavKey, keepCursor, liveMarks, userEvent } from "../flat.ts";
+import { flatBinds, flatNav, isNavKey, keepCursor, liveMarks, markRange, rangeBetween, userEvent } from "../flat.ts";
 import type { PreviewSpec } from "../preview/model.ts";
 import type { Bind, KeySpec } from "../section_list/keytable.ts";
 import type { Effect, IntroLine } from "../section_list/model.ts";
@@ -44,6 +45,8 @@ export interface TableSpec {
   multi?: boolean;
   free_keys?: string[];
   search?: boolean;
+  /** `filter`: `/` narrows the rows as you type (query line, "N of M"); absent: `/` jumps to matches. */
+  search_mode?: "filter";
   esc?: "close";
   /** Shown when there are no rows (default "No rows"). A patch (`empty`) replaces it. */
   empty?: string;
@@ -61,6 +64,8 @@ export interface TableState {
   spec: TableSpec;
   cursor?: string;
   marked: string[];
+  /** The row a visual range (`V`) started on; the range runs from it to the cursor. */
+  range?: string;
   nav: Nav;
   sort?: SortState;
   /** `S` with no sort: the plugin's own order, reversed. */
@@ -151,19 +156,37 @@ export interface Vis {
   open: boolean;
 }
 
-/** The rows on screen in order: siblings sorted within their parent (tree order kept), open rows followed by their children. */
-export function visible(st: Pick<TableState, "spec" | "sort" | "reverse" | "expanded">): Vis[] {
+export const isFilter = (spec: { search?: boolean; search_mode?: string }): boolean =>
+  spec.search === true && spec.search_mode === "filter";
+
+/** What the table is narrowed to right now: the query being typed, else the one that was kept. "" when none (or not a filter table). */
+export const filterText = (st: Pick<TableState, "spec" | "nav">): string =>
+  isFilter(st.spec) ? (st.nav.searching ? st.nav.input : st.nav.query) : "";
+
+/** The rows on screen in order: siblings sorted within their parent (tree order kept), open rows followed by their children. Under a filter: only the rows that match and the rows above them, all open. */
+export function visible(st: Pick<TableState, "spec" | "sort" | "reverse" | "expanded"> & { nav?: Nav }): Vis[] {
   const out: Vis[] = [];
+  const q = st.nav ? filterText({ spec: st.spec, nav: st.nav }) : "";
+  const hit = (r: TableRow): boolean => score(q, rowText(r, st.spec.columns)) !== null;
+  const keep = (r: TableRow): boolean => hit(r) || (r.children?.some(keep) ?? false);
   const walk = (rows: readonly TableRow[], depth: number, parent?: string) => {
     for (const r of order(rows, st.sort, st.reverse)) {
+      if (q !== "" && !keep(r)) continue;
       const kids = r.children !== undefined && r.children.length > 0;
-      const open = kids && st.expanded[r.id] === true;
+      const open = kids && (q !== "" ? r.children?.some(keep) === true : st.expanded[r.id] === true);
       out.push({ row: r, depth, parent, kids, open });
       if (open) walk(r.children as TableRow[], depth + 1, r.id);
     }
   };
   if (Array.isArray(st.spec.rows)) walk(st.spec.rows, 0);
   return out;
+}
+
+/** Rows that match the filter and rows there are, for the status line ("3 of 12"). */
+export function filterCounts(st: TableState): { shown: number; total: number } {
+  const q = filterText(st);
+  const all = rowList(st.spec);
+  return { shown: q === "" ? all.length : all.filter((r) => score(q, rowText(r, st.spec.columns)) !== null).length, total: all.length };
 }
 
 /** The sort `s` moves to: each sortable column ascending then descending, then none. */
@@ -191,8 +214,8 @@ const FOLD_BINDS: Bind[] = [
 ];
 
 /** The keys a table binds: `s` sorts, `S` reverses, and a table whose rows fold has the tree's fold keys. */
-export const bindings = (spec: TableSpec, hasQuery: boolean) =>
-  flatBinds(spec, hasQuery, [SORT_BIND, REVERSE_BIND, ...(isTree(spec) ? FOLD_BINDS : [])]);
+export const bindings = (spec: TableSpec, hasQuery: boolean, ranging = false) =>
+  flatBinds(spec, hasQuery, [SORT_BIND, REVERSE_BIND, ...(isTree(spec) ? FOLD_BINDS : [])], "select", ranging);
 
 function initExpanded(rows: readonly TableRow[], into: Record<string, boolean>) {
   for (const r of rows) {
@@ -212,6 +235,7 @@ export function initState(spec: TableSpec, page = 20): TableState {
 }
 
 const ids = (st: TableState): string[] => visible(st).map((v) => v.row.id);
+export const legendBindings = (st: TableState) => bindings(st.spec, st.nav.query !== "", st.range !== undefined);
 const vis = (st: TableState, id: string | undefined) => visible(st).find((v) => v.row.id === id);
 const find = (st: TableState, id: string | undefined) => rowList(st.spec).find((r) => r.id === id);
 
@@ -220,6 +244,15 @@ function toggleMark(st: TableState): { st: TableState; effects: Effect[] } {
   if (!row || !st.spec.multi || row.disabled) return { st, effects: [] };
   const marked = st.marked.includes(row.id) ? st.marked.filter((m) => m !== row.id) : [...st.marked, row.id];
   const next = { ...st, marked };
+  return { st: next, effects: userEvent("marks", next) };
+}
+
+/** `V` starts a range at the cursor; `V` or space again marks every row from there to the cursor. */
+function markRows(st: TableState): { st: TableState; effects: Effect[] } {
+  if (st.range === undefined) return toggleMark(st);
+  const rows = rangeBetween(ids(st), st.range, st.cursor).filter((id) => !find(st, id)?.disabled);
+  const marked = markRange(st.marked, rows);
+  const next = { ...st, marked, range: undefined };
   return { st: next, effects: userEvent("marks", next) };
 }
 
@@ -271,10 +304,56 @@ function setAll(st: TableState, open: boolean): TableState {
   return settle({ ...st, expanded });
 }
 
+/** After the filter changed: the cursor stays when its row is still listed, else goes to the first row (or the top while typing). */
+function settleFilter(st: TableState, top: boolean): TableState {
+  const list = ids(st);
+  if (!top && st.cursor !== undefined && list.includes(st.cursor)) return st;
+  return { ...st, cursor: list[0] };
+}
+
+/** Keys at the `/` prompt of a filter table: text edits the query, the rows follow it at once. */
+function filterKey(st: TableState, k: string): { st: TableState; effects: Effect[] } {
+  const nav = st.nav;
+  const edit = (input: string) => ({
+    st: settleFilter({ ...st, nav: { ...nav, input, notFound: false } }, input !== ""),
+    effects: [] as Effect[],
+  });
+  switch (k) {
+    case "escape":
+      return { st: settleFilter({ ...st, nav: { ...nav, searching: false, input: "" } }, false), effects: [] };
+    case "return":
+      return { st: settleFilter({ ...st, nav: { ...nav, searching: false, input: "", query: nav.input } }, false), effects: [] };
+    case "backspace":
+      return edit([...nav.input].slice(0, -1).join(""));
+    case "space":
+      return edit(`${nav.input} `);
+    case "down":
+    case "C-n":
+    case "up":
+    case "C-p": {
+      const list = ids(st);
+      const at = Math.max(0, st.cursor === undefined ? 0 : list.indexOf(st.cursor));
+      const to = list[Math.max(0, Math.min(list.length - 1, at + (k === "down" || k === "C-n" ? 1 : -1)))];
+      return { st: to === undefined ? st : { ...st, cursor: to }, effects: [] };
+    }
+    default:
+      return [...k].length === 1 ? edit(nav.input + k) : { st, effects: [] };
+  }
+}
+
 function key(st: TableState, k: string): { st: TableState; effects: Effect[] } {
   const none = { st, effects: [] as Effect[] };
-  if (st.nav.searching) return applyNav(st, k);
-  const b = bindings(st.spec, st.nav.query !== "");
+  if (st.nav.searching) return isFilter(st.spec) ? filterKey(st, k) : applyNav(st, k);
+  if (isFilter(st.spec)) {
+    // `/` starts from the kept filter, and there is no n/N: the rows themselves are the match list
+    if (k === "/")
+      return {
+        st: { ...st, nav: { ...st.nav, count: "", pending: "", searching: true, input: st.nav.query, notFound: false } },
+        effects: [],
+      };
+    if (k === "n" || k === "N") return none;
+  }
+  const b = legendBindings(st);
   if (st.z) {
     const act = b.keys[`z${k}`];
     const base = { ...st, z: false };
@@ -327,7 +406,12 @@ function run(st: TableState, act: string): { st: TableState; effects: Effect[] }
     case "esc-close":
       return { st: base, effects: [{ type: "quit" }] };
     case "mark":
-      return toggleMark(base);
+      return markRows(base);
+    case "range":
+      if (!base.spec.multi) return { st: base, effects: [] };
+      return base.range === undefined ? { st: { ...base, range: base.cursor }, effects: [] } : markRows(base);
+    case "range-cancel":
+      return { st: { ...base, range: undefined }, effects: [] };
     case "clear":
       return { st: { ...base, nav: { ...base.nav, query: "", notFound: false } }, effects: [] };
     default:
@@ -369,6 +453,8 @@ function applyOps(st: TableState, ops: { path: string; value: unknown }[]): Tabl
     }
   }
   const after = ids(next);
+  const range = st.range !== undefined && rowList(spec).some((r) => r.id === st.range) ? st.range : undefined;
+  next = { ...next, range };
   const cursor = goto !== undefined && after.includes(goto) ? goto : keepCursor(before, after, st.cursor);
   return settle({
     ...next,

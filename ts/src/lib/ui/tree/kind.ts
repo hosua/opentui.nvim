@@ -1,6 +1,6 @@
 import type { Kind } from "../kind.ts";
 import { SEARCH_LEGEND } from "../section_list/keytable.ts";
-import { bindings, initState, reduce, stops, type TreeAction, type TreeSpec, type TreeState } from "./model.ts";
+import { initState, legendBindings, reduce, stops, type TreeAction, type TreeSpec, type TreeState } from "./model.ts";
 import { render } from "./view.ts";
 
 export const treeKind: Kind<TreeState> = {
@@ -26,7 +26,7 @@ export const treeKind: Kind<TreeState> = {
   legend: (s) =>
     s.nav.searching
       ? SEARCH_LEGEND
-      : bindings(s.spec, s.nav.query !== "")
+      : legendBindings(s)
           .binds.filter((b) => !b.hidden)
           .map((b) => ({ key: b.label, desc: b.desc, priority: b.priority })),
   capturing: (s) => s.nav.searching,

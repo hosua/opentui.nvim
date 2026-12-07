@@ -3,6 +3,7 @@
 // nav.ts for what vim users expect (counts, j k gg G, the / prompt, n N) plus the section keys.
 import { score } from "../../fuzzy.ts";
 import { initNav, type Nav, navKey } from "../../nav.ts";
+import { markRange, rangeBetween } from "../flat.ts";
 import { bindings, freed, type KeySpec } from "./keytable.ts";
 
 export interface RowSpec {
@@ -93,6 +94,8 @@ export interface ListState {
   spec: ListSpec;
   collapsed: Record<string, boolean>;
   marked: string[];
+  /** The row a visual range (`V`) started on; the range runs from it to the cursor. */
+  range?: string;
   cursor: Stop;
   nav: Nav;
   /** Waiting for the second key of za, zR, zM. */
@@ -325,6 +328,22 @@ function foldAll(st: ListState, closed: boolean): ListState {
   return { ...st, collapsed, cursor: closed ? { section: st.cursor.section } : st.cursor };
 }
 
+/** The rows on screen in order, headers left out. */
+const rowIds = (st: ListState): string[] => stops(st).flatMap((s) => (s.row === undefined ? [] : [s.row]));
+
+/** The rows a range covers right now (none when no range is open). */
+export const rangeRows = (st: ListState): string[] => rangeBetween(rowIds(st), st.range, st.cursor.row);
+
+/** `V` starts a range at the cursor row; `V` or space again marks every row from there to the cursor. */
+function markRows(st: ListState): { st: ListState; effects: Effect[] } {
+  if (st.range === undefined) return toggleMark(st);
+  const rows = rangeRows(st).filter(
+    (id) => !st.spec.sections.some((s) => Array.isArray(s.rows) && s.rows.some((r) => r.id === id && r.disabled)),
+  );
+  const next = { ...st, marked: markRange(st.marked, rows), range: undefined };
+  return { st: next, effects: [{ type: "event", event: eventOf(next, "marks") }] };
+}
+
 function toggleMark(st: ListState): { st: ListState; effects: Effect[] } {
   const id = st.cursor.row;
   if (!id || !st.spec.multi) return { st, effects: [] };
@@ -416,7 +435,7 @@ function key(st: ListState, k: string): { st: ListState; effects: Effect[] } {
       };
     if (k === "n" || k === "N") return none;
   }
-  const b = bindings(st.spec, st.nav.query !== "");
+  const b = bindings(st.spec, st.nav.query !== "", st.range !== undefined);
   const lookup = (name: string) => b.keys[name];
   if (st.z) {
     const act = lookup(`z${k}`);
@@ -454,7 +473,12 @@ function run(st: ListState, act: string, _key: string): { st: ListState; effects
     case "esc-close":
       return { st: base, effects: [{ type: "quit" }] };
     case "mark":
-      return toggleMark(base);
+      return markRows(base);
+    case "range":
+      if (!base.spec.multi || !base.cursor.row) return { st: base, effects: [] };
+      return base.range === undefined ? { st: { ...base, range: base.cursor.row }, effects: [] } : markRows(base);
+    case "range-cancel":
+      return { st: { ...base, range: undefined }, effects: [] };
     case "clear":
       return { st: { ...base, nav: { ...base.nav, query: "", notFound: false } }, effects: [] };
     default:
@@ -516,7 +540,12 @@ function applyOps(st: ListState, ops: { path: string; value: unknown }[]): ListS
   const keep = target ? next.cursor : (after.find((s) => same(s, st.cursor)) ?? nearestInSection(st, after));
   const ids = new Set(spec.sections.flatMap((s) => (Array.isArray(s.rows) ? s.rows.map((r) => r.id) : [])));
   const cursor = keep ?? after[Math.min(idx, after.length - 1)] ?? st.cursor;
-  return { ...next, marked: marked.filter((id) => ids.has(id)), cursor };
+  return {
+    ...next,
+    marked: marked.filter((id) => ids.has(id)),
+    range: st.range !== undefined && ids.has(st.range) ? st.range : undefined,
+    cursor,
+  };
 }
 
 export function reduce(st: ListState, action: Action): { state: ListState; effects: Effect[] } {

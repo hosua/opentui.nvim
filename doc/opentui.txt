@@ -314,7 +314,8 @@ require("opentui.ui").features
 
         A read-only table of booleans, one per optional field and window
         (esc, start, search, multi, preview_pane, app, app_emit,
-        confirm_sync, toast_close_on_activity, search_filter, key_marks, table_tree,
+        confirm_sync, toast_close_on_activity, search_filter, table_search_filter, range_marks,
+        key_marks, table_tree,
         on_marks, tabs_dynamic, app_mdview, key_when = false, ...).
         require("opentui.features").list() returns them all. An unknown
         name is false.

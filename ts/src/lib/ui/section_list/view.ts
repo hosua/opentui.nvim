@@ -16,6 +16,7 @@ import {
   isOpen,
   type ListState,
   type RowSpec,
+  rangeRows,
   rowsOf,
   type Sect,
   type Stop,
@@ -123,6 +124,7 @@ function rowSegs(r: RowSpec, st: ListState, t: Theme, c: Cols, query: string, av
   const label = r.disabled ? k.dim : r.hl ? tokenColor(t, r.hl) : hit ? matchColor(t) : k.label;
   const segs: Seg[] = [{ t: "  " }];
   if (marked) segs.push({ t: "● ", fg: k.ok, meaning: true });
+  else if (st.spec.multi && st.range !== undefined && rangeRows(st).includes(r.id)) segs.push({ t: "○ ", fg: k.key, bold: true });
   else if (!c.keyed && !st.spec.multi) segs.push({ t: "• ", fg: k.bullet });
   else segs.push({ t: "  " });
   if (c.mode > 0) segs.push({ t: `${pad(r.mode ?? "", c.mode)} `, fg: k.mode });
@@ -380,6 +382,10 @@ export function render(full: ListState, size: Size, theme: Theme): View {
     !(lines[lines.length - 1] as { r?: Line }).r?.row.length
   )
     lines.pop();
+
+  // a filter that leaves nothing says so in the body, not only in the status line
+  if (isFilter(full.spec) && filterText(full) !== "" && filterCounts(full).shown === 0)
+    lines.splice(0, lines.length, { l: { row: [{ t: "  No matches", fg: theme.tokens.desc }] }, full: true });
 
   // A selected header lights its whole section (or group) in a quiet band.
   const cur = st.cursor;

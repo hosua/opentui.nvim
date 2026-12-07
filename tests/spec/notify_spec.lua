@@ -143,6 +143,22 @@ describe("ui.notice", function()
     eq(false, n.is_open())
   end)
 
+  it("the wait = true legend uses the guarded legend groups and never lists C-c", function()
+    local n = ui.notice({ "the push failed" }, { level = "error", title = "Push", wait = true })
+    local footer = vim.api.nvim_win_get_config(n.win).footer
+    ok(type(footer) == "table", "footer is chunks")
+    local text = ""
+    for _, c in ipairs(footer) do
+      text = text .. c[1]
+      if c[2] then
+        ok(c[2] == "OpenTUILegendKey" or c[2] == "OpenTUILegendDesc", "unguarded group " .. tostring(c[2]))
+      end
+    end
+    ok(not text:lower():find("c-c", 1, true) and not text:find("<C-c>", 1, true) and not text:find("^c", 1, true), text)
+    eq("", vim.fn.maparg("<C-c>", "n", false, false) == "" and "" or "mapped")
+    n.close()
+  end)
+
   it("on_close runs once the dialog is answered (wait = true)", function()
     local closed = 0
     local n = ui.notice({ "the push failed" }, {

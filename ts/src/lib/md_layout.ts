@@ -173,9 +173,10 @@ export class PageLayout {
   }
 }
 
-/** Characters of source measured between two forced collections. Found by measuring a 2.4 MB page (docs/memory.md). */
-const GC_EVERY = 32 * 1024;
-const collect = () => (globalThis as { Bun?: { gc(sync: boolean): void } }).Bun?.gc(true);
+/** Characters of source measured between two forced collections (docs/memory.md has the numbers). */
+const GC_EVERY = 8 * 1024;
+/** A full collection now (Bun only; a no-op elsewhere). */
+export const collect = () => (globalThis as { Bun?: { gc(sync: boolean): void } }).Bun?.gc(true);
 
 /** A measured page: its chunks, their heights, and lookups over the blocks they hold. */
 export class Page {
@@ -241,6 +242,8 @@ export function measurePage(chunks: readonly Chunk[], opt: MeasureOptions, cache
     return new Page(chunks, measured);
   } finally {
     (m as ChunkMeasurer | null)?.close();
+    // the last chunks' garbage and the measurer itself, before the page is drawn on top of them
+    if (since > 0) collect();
   }
 }
 

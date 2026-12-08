@@ -191,3 +191,13 @@ Numbers, method and the table of knobs are in `docs/memory.md`.
 - **Every job shares one `on_exit` function.** Neovim 0.12.6 keeps a registry reference for every Lua callback given to `jobstart` and never frees it, so a per-window closure kept the whole window (spec, rows, session, float) alive: ~10 to 25 KB of Lua heap per window, for ever. `term.lua` now passes a module-level function and keeps the per-window closure in a table that is emptied when the job ends.
 - **`OPENTUI_NVIM_MEMLOG=<file>`** makes SIGUSR2 append one JSON line (`process.memoryUsage()`, JavaScriptCore `heapStats`, `smaps_rollup`) to the file. Off by default, costs nothing then.
 
+
+## MdView mounts only the chunks in view (2026-12-08): `perf/mdview-virtual`
+
+Numbers and method are in `docs/memory.md` ("The markdown viewer").
+
+- **The page is cut into chunks and only those near the view are mounted.** This replaces the single `<markdown>` for the whole page and the wrapper of `renderBlock` that recorded every block's source (the 2026-12-06 entry above): search, the link keys and `headings()` now read what the measuring pass recorded (`md_layout.ts`), and the plugin's `renderBlock` is passed to the chunks as it is. A plugin's `renderBlock` is also called for the measuring pass (its renderables are destroyed with it), so it must not keep state per call.
+- **Cuts are made only where the parser cannot tell.** Before a column-0 block after a blank line, outside fences and raw HTML; never before a list item, an indented line or a link definition; between the items of a bullet list that has no blank line in it (rows then touch, `tight`). Ordered lists are never cut (their numbers would restart). A link definition used by another chunk is appended to it.
+- **Rows are exact, not estimated.** `NativeScene.measureSnapshot` is a synchronous layout of the detached chunk; the gap between top-level blocks is one row (checked for ten block kinds in `mdview_virtual.test.tsx`). `scrollTop`, `scrollTo(n)` and the heading rows are the numbers a plain `<markdown>` gives, so history entries stay valid.
+- **Behaviour that changes.** A search or link lookup that matches several items of one huge bullet list now lands at each chunk of it, where it landed at the list's first row before. A `renderBlock` is called for every block once more (to measure). `MdView` shows nothing until the first measure succeeds (a few ms; the core refuses while a frame is still being written).
+- **No idle timer.** The percentage follows the scrollbox's change event.

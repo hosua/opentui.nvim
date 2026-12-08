@@ -16,7 +16,7 @@ x86_64, bun 1.4.5, Neovim 0.12.6, a 120x40 window, 2026-12-07.
 - The 42 MB: JavaScriptCore heap 13 MB used (16 MB reserved), Zig renderer and Yoga buffers, the allocator's arenas, JIT code (1.6 MB), `mdream`'s WASM instance (~7 MB, now lazy).
 - `@opentui/core` alone is +21 MB RSS over a bare Bun script (14 MB anonymous). `@opentui/react` and the library are about +10 MB more. This is the part nobody here can shrink.
 - Rows cost little once collected: a 5000-row list is +2.4 MB of live JS heap after a full GC (0.5 KB per row). The rest of a big list's footprint is garbage waiting for the next collection (settled 118 MB, 105 MB after `Bun.gc(true)`) and the allocator not giving pages back.
-- A markdown viewer (`md view`) of 3000 paragraphs is 157 MB (92 MB anonymous) and does not grow while idle (30 s, drained and undrained terminal).
+- A markdown viewer (`md view`) of 3000 paragraphs was 157 MB (92 MB anonymous) before `MdView` mounted only the part of the page in view (below); now ~107 MB. It does not grow while idle (30 s, drained and undrained terminal).
 
 ## Build variants (idle two-row list, 3 runs, whole process RSS)
 
@@ -97,3 +97,25 @@ Open, wait for the first frame, close, repeat in one Neovim; Lua heap after two 
 - `OPENTUI_NVIM_MEMLOG=/tmp/mem.jsonl` in the environment of Neovim, then `kill -USR2 <host pid>`: one JSON line with `process.memoryUsage()`, JavaScriptCore's `heapStats` and `smaps_rollup`.
 - `make integration` runs `tests/integration/lifecycle_spec.lua`: the exit cases above, 40 open/close cycles of a list, a confirm and an app (no buffer, window, session, autocommand or file left; Lua heap within 100 KB over 30 cycles), and a budget for an idle list (anonymous <= 40 MB, RSS <= 115 MB).
 - `smaps_rollup` fields: `Rss`, `Anonymous`, `Pss` (shared pages split between the processes that map them).
+
+## The markdown viewer (`MdView`, `md view`)
+
+2026-12-08, bun 1.4.5, a 120x40 terminal in a private tmux, whole process tree RSS sampled every 20 ms, 3 runs per cell. "Peak" is the highest sample from start to the end of the key sequence; "settled" is 4 s after the last key. The keys: `G`, `gg`, 15 x `^f`, `500j`, a search that finds nothing, `G`, `gg`.
+
+| page | before peak / settled | now peak / settled | first frame |
+|---|---|---|---|
+| 3000 paragraphs (419 KB) | 172.8 to 175.1 / 150.7 to 151.6 MB | 108.6 to 111.4 / 106.7 to 107.4 MB | 160 ms, 135 to 260 ms |
+| 2.4 MB (the ansible module index, 10 069 lines) | 1015.8 to 1019.7 / 877.7 to 883.5 MB | 149.9 to 150.8 / 143.6 to 144.9 MB | 930 to 1070 ms, 740 to 790 ms |
+
+- The floor for `md view` is a tiny file with one code block: 112.6 to 117.7 MB settled (the tree-sitter worker and the markdown engine are loaded). The 3000-paragraph page is at that floor; the 2.4 MB page is ~30 MB over it.
+- Idle CPU of `md view` (5 s, 3000 paragraphs): 12 clock ticks before (a 200 ms re-render timer), 1 now.
+- The devdocs viewer (`devdocs-viewer-*` scenarios in the config repo's memprobe, whole tree incl. Neovim, 3 runs): the ansible module index with the default 256 KB cut 207 to 209 -> 160 to 164 MB peak; the same page uncut (`view.max_page_kb = 0`) 679 to 696 -> 197 to 202 MB; the 4.8 MB `info_v2` page (one 844-row table) uncut 237 to 247 -> 235 to 240 MB. The viewer app process alone (child peak): 183 -> 138 MB, 668 -> 175 MB, 214 -> 207 MB. A small page (bash manual) is 132 MB there: that is the app's own floor (index tree, tree-sitter, markdown engine), not the page.
+
+### Where the page cost went
+
+- `<markdown>` builds one renderable (with its native text buffer and layout node) for every block of the content: ~150 to 200 bytes of RSS per source byte, none of it released until the whole page is. The page now goes through `md_chunks.ts` (cut at places the parser cannot tell apart: before a column-0 top-level block after a blank line outside fenced code and raw HTML, and between the items of a tight bullet list) and `md_layout.ts`.
+- Each chunk is measured once, by a `MarkdownRenderable` in a detached box and the core's `NativeScene.measureSnapshot` (a synchronous layout, 0.9 ms for 200 blocks). Its rows, heading rows and each block's source and row are kept; the renderables are destroyed. The view mounts the chunks within one screen of the scroll position and puts empty boxes of the measured height around them, so rows, `scrollTop`, `headings()`, search and link targets are the numbers the whole page gave (`test/mdview_virtual.test.tsx` compares frames at eight scroll rows with a plain `<markdown>`; 1800 real pages gave the same height and heading rows chunked and whole).
+- The measure is refused while the last frame is being written (`OutputBusy`); the view then keeps what it shows and measures again 8 ms later.
+- While measuring, a collection runs every 32 KB of source: without it the 2.4 MB page peaked at 354 MB (290 MB anonymous) from garbage waiting for the collector, with it 150 MB. A second delayed collection and `MIMALLOC_PURGE_DELAY` did not lower the settled level (146 vs 139 to 145 MB), so neither is used.
+- What a chunked page cannot split: one block. A 4.8 MB table (or code block) is one chunk; the viewer holds all of it while it is near the view.
+- The 200 ms re-render timer is gone: the page's scroll position comes from the scrollbox's change event.

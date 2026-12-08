@@ -7,6 +7,7 @@
 - `bin`: path of the compiled binary. Default `<plugin>/bin/opentui-nvim`.
 - `auto_build` (default true): rebuild when the binary is missing or older than the TS sources.
 - `notify` (default true).
+- `trim_heap` (default true): 300 ms after a window closed, run a full Lua collection and `malloc_trim(0)`, so the memory the window and its plugin freed goes back to the OS (glibc on Linux; elsewhere nothing happens). See [memory](../memory.md).
 - `float = { width = 0.92, height = 0.92 }`: size of the floating terminal, a share of the editor (at most 1) or cells.
 - `ui.min_contrast` (default 4.5): the smallest contrast ratio of text, key and description colours against the window background. 0 turns the guard off.
 - `messages = { enabled = false, set_cmdheight = false, timeout_ms = 4000 }`: see [messages](messages.md).

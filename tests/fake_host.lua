@@ -87,6 +87,8 @@ function M.rig()
   end
   function rec.done()
     session_mod.reset()
+    -- a window that closed asked for a heap trim: a timer no other spec counts on
+    require("opentui.heap").cancel()
     ui.launch, rpc.transport, session_mod.check_chan = saved.launch, saved.transport, saved.check
     session_mod.on_mismatch, session_mod.CLOSE_GRACE, vim.notify, ui.choose =
       saved.mismatch, saved.grace, saved.notify, saved.choose

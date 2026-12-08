@@ -469,6 +469,8 @@ function Session:teardown(reason, tail, code)
   if self.on_closed then
     self.on_closed(self, reason)
   end
+  -- what the window and its plugin dropped is free now: give the C heap back (debounced, glibc only)
+  require("opentui.heap").release()
 end
 
 --- The process ended (term.open's on_exit).

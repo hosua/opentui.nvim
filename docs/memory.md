@@ -152,4 +152,4 @@ Standalone host list, 200 rows, `j`/`k` at 10 keys/s, RSS and anonymous memory a
 ## Stacked windows (`parent`)
 
 - A second window over a screen was a second process: git-gud Home + its palette peaked at +232M over the editor, nvim-proc-mgr's table + kill confirm at +225M.
-- With `parent = handle | true` the window is an overlay of the parent's process (see [stacked windows](api/stacked.md)): one process, so one floor. Numbers are in the pull request that added it.
+- With `parent = handle | true` the window is an overlay of the parent's process (see [stacked windows](api/stacked-windows.md)): one process, so one floor. Numbers are in the pull request that added it.

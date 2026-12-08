@@ -13,7 +13,7 @@
 - `search`, `esc`, `preview`: as in [ui.list](ui.list.md).
 - The legend is the active tab's plus `1-N tab` and `[/] prev/next tab`.
 - `h:add_tab(tab)` and `h:remove_tab(id)` change the tabs while the window is open.
-- `parent` (`true` or a handle): draw the window inside the process of an open window instead of in a process of its own, see [stacked windows](stacked.md). `ui.features.child_windows`.
+- `parent` (`true` or a handle): draw the window inside the process of an open window instead of in a process of its own, see [stacked windows](stacked-windows.md). `ui.features.child_windows`.
 
 ## Examples
 

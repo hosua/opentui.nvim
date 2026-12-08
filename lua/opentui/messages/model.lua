@@ -88,6 +88,18 @@ local function flat(content)
 end
 M.flat = flat
 
+--- A copy of the list of chunks. The chunks themselves (`{ attr_id, text, hl_id }`) are never changed, so
+--- they are shared: a deep copy of a `:hi` listing was 1 MB of garbage in Neovim's heap.
+--- @param content table[]|nil
+--- @return table[]
+local function list_copy(content)
+  local out = {}
+  for i, c in ipairs(content or {}) do
+    out[i] = c
+  end
+  return out
+end
+
 --- Bytes are an upper bound of cells for the common case; only a long line is measured exactly.
 local function wider_than(text, columns)
   if #text <= columns then
@@ -186,7 +198,7 @@ function H.msg_show(st, kind, content, replace_last, _, append, id)
   end
   local e = {
     kind = kind,
-    chunks = vim.deepcopy(content or {}),
+    chunks = list_copy(content),
     raw = raw,
     key = key,
     tick = st.tick,
@@ -556,14 +568,23 @@ function M.rows_of(msgs)
     end
     started = true
     for _, s in ipairs(m.segs or { { text = m.text or m.raw } }) do
-      local parts = vim.split(s.text, "\n", { plain = true })
-      for i, p in ipairs(parts) do
-        if i > 1 then
+      -- split on "\n" by hand: `vim.split` makes a table and two closures for every segment, and a `:hi`
+      -- listing is thousands of them
+      local text, pos, first = s.text, 1, true
+      while true do
+        local nl = text:find("\n", pos, true)
+        local p = nl and text:sub(pos, nl - 1) or (pos == 1 and text or text:sub(pos))
+        if not first then
           newline()
         end
+        first = false
         if p ~= "" then
           row[#row + 1] = { text = p, hl = s.hl }
         end
+        if not nl then
+          break
+        end
+        pos = nl + 1
       end
     end
   end
@@ -596,6 +617,34 @@ end
 function M.wrap(rows, width)
   local out = {}
   for _, row in ipairs(rows) do
+    -- A row that fits `width` never breaks: its segments are only joined where the colour stays. The
+    -- cell-by-cell walk below makes three tables a character, which on a `:hi` listing was 8 MB of
+    -- garbage in Neovim's heap. ASCII is a cell a byte (as `dw` counts it); other text is measured.
+    local fits = 0
+    for _, s in ipairs(row) do
+      if not s.text:find "[\128-\255]" then
+        fits = fits + #s.text
+      elseif s.text:find "%c" then
+        fits = math.huge -- measured one cell at a time below
+      else
+        fits = fits + dw(s.text)
+      end
+    end
+    if fits <= width then
+      local line, last = {}, nil
+      for _, s in ipairs(row) do
+        if s.text ~= "" then
+          if last and last.hl == s.hl then
+            last.text = last.text .. s.text
+          else
+            last = { text = s.text, hl = s.hl }
+            line[#line + 1] = last
+          end
+        end
+      end
+      out[#out + 1] = line
+      goto continue
+    end
     local cells = {}
     for _, s in ipairs(row) do
       for _, ch in ipairs(chars(s.text)) do
@@ -644,8 +693,36 @@ function M.wrap(rows, width)
     if start <= #cells then
       emit(start, #cells)
     end
+    ::continue::
   end
   return out
+end
+
+--- The width in cells of the widest row, what `flatten` reports as `width` without building its lines.
+--- @param rows table[][]
+--- @return integer
+function M.width_of(rows)
+  local width = 0
+  for _, row in ipairs(rows) do
+    local n, ascii = 0, true
+    for _, s in ipairs(row) do
+      n = n + #s.text
+      if ascii and s.text:find "[\128-\255]" then
+        ascii = false
+      end
+    end
+    if not ascii then
+      local parts = {}
+      for i, s in ipairs(row) do
+        parts[i] = s.text
+      end
+      n = dw(table.concat(parts))
+    end
+    if n > width then
+      width = n
+    end
+  end
+  return width
 end
 
 --- Lines and byte spans from rows of segments.
@@ -865,7 +942,7 @@ function M.layers(st)
     end
     local rows = M.rows_of(modal)
     local legend_w = M.legend_width(M.LEGEND_MODAL)
-    local _, _, want = M.flatten(rows)
+    local want = M.width_of(rows)
     local width = math.min(maxw, math.max(want, legend_w, 12))
     -- more rows than fit even unwrapped: no need to wrap them to know
     local wrapped = #rows > max_h and rows or M.wrap(rows, width)

@@ -23,33 +23,57 @@ local stacks = { top_right = {}, bottom_right = {} }
 
 local GAP = 0
 
+--- What `layout` knows of an open toast: its outer size (read once, a toast is never resized) and where it
+--- was put last. Reading and writing every window of the corner on every new toast made 60 KB of garbage
+--- for each toast of a burst; now only a window whose place changed is written.
+--- @type table<integer, { w: integer, h: integer, row: integer|nil, col: integer|nil }>
+local placed = {}
+--- The screen `placed` was computed for: a resize puts every toast in a new place.
+local screen = { lines = 0, columns = 0 }
+
+local function size_of(w)
+  local p = placed[w]
+  if not p then
+    local cfg = vim.api.nvim_win_get_config(w)
+    p = { w = cfg.width + 2, h = cfg.height + 2 }
+    placed[w] = p
+  end
+  return p
+end
+
 --- Put every open toast of `position` in its corner, newest farthest from the corner.
 --- @param position "top_right"|"bottom_right"
 local function layout(position, leaving)
+  if screen.lines ~= vim.o.lines or screen.columns ~= vim.o.columns then
+    screen.lines, screen.columns = vim.o.lines, vim.o.columns
+    for _, p in pairs(placed) do
+      p.row, p.col = nil, nil
+    end
+  end
   local live = {}
   for _, w in ipairs(stacks[position]) do
     if w ~= leaving and vim.api.nvim_win_is_valid(w) then
       live[#live + 1] = w
+    else
+      placed[w] = nil
     end
   end
   -- Only what fits on the screen stays: the oldest toasts go first (the newest is never dropped).
   local room = vim.o.lines - 3
-  local function height()
-    local h = 0
-    for _, w in ipairs(live) do
-      h = h + vim.api.nvim_win_get_config(w).height + 2 + GAP
-    end
-    return h
+  local total = 0
+  for _, w in ipairs(live) do
+    total = total + size_of(w).h + GAP
   end
   stacks[position] = live
-  while #live > 1 and height() > room do
+  while #live > 1 and total > room do
     local oldest = table.remove(live, 1)
+    total = total - size_of(oldest).h - GAP
+    placed[oldest] = nil
     pcall(vim.api.nvim_win_close, oldest, true)
   end
   local used = 0
   for _, w in ipairs(live) do
-    local cfg = vim.api.nvim_win_get_config(w)
-    local outer_w, outer_h = cfg.width + 2, cfg.height + 2
+    local p = size_of(w)
     local row
     if position == "top_right" then
       -- under the tabline when there is one
@@ -58,14 +82,15 @@ local function layout(position, leaving)
       row = tabline + used
     else
       -- over the status line and the command line, as popup.nvim's own bottom_right
-      row = vim.o.lines - outer_h - 2 - used
+      row = vim.o.lines - p.h - 2 - used
     end
-    pcall(vim.api.nvim_win_set_config, w, {
-      relative = "editor",
-      row = math.max(0, row),
-      col = math.max(0, vim.o.columns - outer_w - 1),
-    })
-    used = used + outer_h + GAP
+    row = math.max(0, row)
+    local col = math.max(0, vim.o.columns - p.w - 1)
+    if p.row ~= row or p.col ~= col then
+      p.row, p.col = row, col
+      pcall(vim.api.nvim_win_set_config, w, { relative = "editor", row = row, col = col })
+    end
+    used = used + p.h + GAP
   end
 end
 

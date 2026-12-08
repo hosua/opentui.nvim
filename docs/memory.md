@@ -72,6 +72,17 @@ Open, wait for the first frame, close, repeat in one Neovim; Lua heap after two 
 - Cause of the Lua heap growth: Neovim 0.12.6 keeps a registry reference to every Lua `on_exit` it is given by `jobstart` and never releases it (reproduced in a bare Neovim with `jobstart({"true"}, { on_exit = ... })`: 0.65 references per job, 2 per job with `on_stdout`). The closure held the whole window. See `term.lua` (`on_exit_of`).
 - `ui.toast` and `ui.notice` left five autocommands each until the next cursor move; they are in an augroup deleted with the window now.
 
+## Neovim's heap after a window closes (2026-12-08, `heap.lua`)
+
+A closed window used to leave +30 to +60 MiB in the Neovim server (devdocs viewer, manager, lookup; `memprobe` whole-tree RSS after the last close minus the baseline) while the plugin's Lua heap read 8 -> 11 MiB. Two things hid in it.
+
+- **Compiled traces keep tables alive.** LuaJIT records the tables a hot loop ran on as GC constants of the trace. A plugin that builds an index with one loop (devdocs: 49 730 entries grouped by type) keeps all of it, +11 to +17 MiB of Lua heap, after it dropped every reference and after any number of `collectgarbage("collect")`; `jit.off()` or `jit.flush()` frees it. The same shape in 20 lines: 50 000 small tables grouped in one loop stay +12.9 MiB, 0.0 after `jit.flush()` (`heap_spec.lua` keeps this as a test).
+- **glibc keeps free chunks below a live one.** `malloc_trim(0)` hands those pages back. 20 000 chunks of 2 KB freed below a live one: `RssAnon` stays at +40 MiB after `free()`, drops by 40 MiB after the trim (`heap_spec.lua`). In devdocs windows it returned 5 to 21 MiB (the viewer over five docsets: 69.1 -> 48.1 MiB anonymous in the server).
+
+`opentui.heap` does both, 300 ms after the last window closed (`Session:teardown` asks, a second close within the delay moves it back): `jit.flush()`, a full collection, `malloc_trim(0)`. glibc on Linux only (`ffi.C.malloc_trim` probed in a `pcall`); nothing happens on musl, macOS or Windows. `setup { trim_heap = false }` turns it off. The flush throws away compiled code: it is recorded again when a loop gets hot, a few ms of interpreter time.
+
+What it does not return: LuaJIT's own allocator (its segments are separate from glibc's `mallinfo2` arena; a bare Neovim that builds and drops three 50k-entry indexes three times keeps +17 to +20 MiB of anonymous memory with 1.2 MiB of Lua heap live, +4.5 with `jit.off()`, and neither `malloc_trim`, full collections nor `jit.flush()` shrink it; it plateaus at about the size of the largest index built). A plugin that wants its server back to the baseline must not build a big table in Neovim.
+
 ## A window's process and its Neovim
 
 10 runs per cell, survivors counted 6 s after the trigger, list and app windows.

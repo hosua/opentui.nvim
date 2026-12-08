@@ -10,6 +10,9 @@ M.defaults = {
   -- Rebuild (make build) when the binary is missing or older than the TS sources.
   auto_build = true,
   notify = true,
+  -- After the last window closed: collect Lua garbage and give Neovim's freed C heap back to the OS
+  -- (glibc `malloc_trim`, Linux only, 300 ms later). false leaves the memory to the allocator.
+  trim_heap = true,
   -- Size of the floating terminal, as a share of the editor (<= 1) or in cells.
   float = { width = 0.92, height = 0.92 },
   -- Windows drawn from Lua specs (opentui.ui).

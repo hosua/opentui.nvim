@@ -1,0 +1,99 @@
+# Memory
+
+What a window costs, where it goes, what was changed and how to measure it again. Measured on Linux
+x86_64, bun 1.4.5, Neovim 0.12.6, a 120x40 window, 2026-12-07.
+
+## How to read the numbers
+
+- Every window is one process of `opentui-nvim` (`host` for lists, dialogs, tables, trees, tabs and previews; `app` for `ui.app`).
+- **RSS** is everything resident. **Anonymous** is what only this process owns (heap, buffers). The rest of RSS is pages of the executable itself, which every window shares and the kernel can drop.
+- A bare compiled Bun script is 30 MB RSS (3.5 MB anonymous). That is the floor under any OpenTUI window.
+- Runs are 3 unless stated. "Peak" is the highest RSS sampled every 50 ms from `ui.*` to 4 s after the first frame; "settled" is the RSS at the end.
+
+## Where a window's memory goes
+
+- Idle two-row list, before: RSS 109 MB = 67 MB executable pages (31 MB code, 20 MB data, 6 MB read-only, shared libraries) + 42 MB anonymous.
+- The 42 MB: JavaScriptCore heap 13 MB used (16 MB reserved), Zig renderer and Yoga buffers, the allocator's arenas, JIT code (1.6 MB), `mdream`'s WASM instance (~7 MB, now lazy).
+- `@opentui/core` alone is +21 MB RSS over a bare Bun script (14 MB anonymous). `@opentui/react` and the library are about +10 MB more. This is the part nobody here can shrink.
+- Rows cost little once collected: a 5000-row list is +2.4 MB of live JS heap after a full GC (0.5 KB per row). The rest of a big list's footprint is garbage waiting for the next collection (settled 118 MB, 105 MB after `Bun.gc(true)`) and the allocator not giving pages back.
+- A markdown viewer (`md view`) of 3000 paragraphs is 157 MB (92 MB anonymous) and does not grow while idle (30 s, drained and undrained terminal).
+
+## Build variants (idle two-row list, 3 runs, whole process RSS)
+
+| build | binary | first frame | peak | settled | anonymous |
+|---|---|---|---|---|---|
+| before (`main` at f5bdbe4) | 136 MB | 152-179 ms | 118.0 MB | 109.4 MB | 42.3 MB |
+| + `mdream` and `runtime.ts` loaded on first use | 136 MB | 152 ms | 106.0 MB | 102.6 MB | 36.8 MB |
+| **default now** (+ minify, bytecode) | 150 MB | 55 ms | 99.0 MB | 96.5 MB | 31.8 MB |
+| `OPENTUI_NVIM_DEBUG=1` (lazy only) | 136 MB | 169 ms | 106.5 MB | 102.5 MB | 36.7 MB |
+| `OPENTUI_NVIM_SLIM=1` | 116 MB | 51 ms | 88.8 MB | 86.6 MB | 26.2 MB |
+
+`ui.app` (the hello app): before 120.5 / 110.1 MB peak / settled, default now 98.6 / 96.4, slim 89.5 / 87.1.
+
+Larger lists (peak / settled, MB): 500 rows 130.0 / 119.2 before, 116.6 / 104.0 default, 105.4 / 96.4 slim; 5000 rows with 200 `j` presses and a search, 6 runs: 156.7 / 133.2 before, 134.9 / 117.7 default, 124.8 / 106.2 slim. The spread between runs for 5000 rows is large (settled 111 to 125 MB for the default) because it depends on when the collector runs.
+
+## Knobs tried
+
+| knob | result |
+|---|---|
+| `--smol` (as the executable's `execArgv`) | no change on a small list (109.1 vs 109.4 MB); worse on 5000 rows (130.8 vs 125.7 MB settled). Not used. |
+| `BUN_JSC_numberOfGCMarkers=1` | no change on a small list (95.4 vs 95.7 MB), 186 MB on 5000 rows. Not used. |
+| `BUN_JSC_useConcurrentGC=0` with one marker | -1.5 MB small, 113.6 vs 117.2 MB at 5000 rows, but peak 145.8 MB. Not used. |
+| `MIMALLOC_PURGE_DELAY=0` | no change small, +6 MB settled at 5000 rows. Not used. |
+| `--minify` alone | -5 MB settled, no startup change. |
+| `--bytecode` alone | -6 MB settled, first frame 170 -> 57 ms. |
+| minify + bytecode | -7 MB settled, first frame 55 ms (**used**; identifiers kept so stack traces stay readable). |
+| `bytecodeDepth`, `bytecodeOrder`, `jitPolicy` | not tried: bytecode is already 3x faster to the first frame, and a profile needs a representative run to be recorded. |
+| lazy `mdream` and `runtime.ts` | -7 MB (**used**). |
+| drop Solid, three.js, WebGPU, QR, SSH from the bundle | -9 MB, 34 MB smaller file (**`make build-slim`**, opt-in). |
+| `madvise(MADV_PAGEOUT)` on the executable after start-up | not done: it would hide 60 MB of shared, clean pages from RSS without freeing anything another window does not already share. |
+
+The default build keeps all packages because `DECISIONS.md` promises them. No owned plugin imports Solid, three.js, WebGPU, QR codes or SSH.
+
+## What a window leaves behind in Neovim
+
+Open, wait for the first frame, close, repeat in one Neovim; Lua heap after two full collections, KB of growth per window.
+
+| window | before (windows 1-50) | after (windows 1-50) | after (windows 25-150) |
+|---|---|---|---|
+| list | +19.7 | +4.3 | +0.4 |
+| confirm | +11.5 | +5.0 | +0.5 |
+| input | +9.8 | +3.7 | +0.6 |
+| form | +11.5 | +3.9 | +0.3 |
+| table | +16.9 | +4.5 | +0.6 |
+| tree | +18.4 | +4.4 | +0.3 |
+| preview | +14.6 | +4.2 | +0.5 |
+| tabs | +31.4 | +6.8 | +0.8 |
+| app | +10.4 | +4.2 | +0.4 |
+
+- The first windows also load modules, so the "after" growth over windows 1-50 is mostly warm-up. Before the fix the growth did not stop: list +16.0 and tabs +25.2 per window between windows 50 and 300 (list 2.3 MB -> 7.3 MB, tabs 2.4 MB -> 10.2 MB, Neovim RSS 21 -> 33 and 40 MB).
+- Nothing else is left: loaded buffers (1 -> 1), windows (1 -> 1), sessions (0), terminal buffers (0), autocommands (+3, once, from the first window), temp files (0). One finished job channel stays listed by `nvim_list_chans()` until the next job replaces it.
+- A terminal buffer does not grow while a window redraws: 20 000 key presses on a 5000-row list left it at 36 lines (the app uses the alternate screen) and Neovim's RSS +0.3 MB.
+- Cause of the Lua heap growth: Neovim 0.12.6 keeps a registry reference to every Lua `on_exit` it is given by `jobstart` and never releases it (reproduced in a bare Neovim with `jobstart({"true"}, { on_exit = ... })`: 0.65 references per job, 2 per job with `on_stdout`). The closure held the whole window. See `term.lua` (`on_exit_of`).
+- `ui.toast` and `ui.notice` left five autocommands each until the next cursor move; they are in an augroup deleted with the window now.
+
+## A window's process and its Neovim
+
+10 runs per cell, survivors counted 6 s after the trigger, list and app windows.
+
+| trigger | before | after |
+|---|---|---|
+| user presses `q` | 0 / 20 | 0 / 20 |
+| float closed with `nvim_win_close` | 0 / 20 | 0 / 20 |
+| terminal buffer wiped | 0 / 20 | 0 / 20 |
+| `handle:close()` | 0 / 20 | 0 / 20 |
+| `:qa!` | 0 / 20 | 0 / 20 |
+| Neovim SIGKILL | 0 / 20 | 0 / 20 |
+| Neovim SIGKILL with SIGHUP ignored (`nohup`) | 0 / 20 | 0 / 20 |
+| Neovim SIGTERM | 0 / 20 | 0 / 20 |
+| app throws in a timer, or calls `process.exit(3)` | 0 / 10 | 0 / 10 |
+| **Neovim closes the RPC channel, pty stays open** | **20 / 20** | 0 / 20 |
+
+- A killed Neovim ends its windows through the pty (hang-up, and reads fail), also with SIGHUP ignored, so the "orphaned viewer" case was not a missing exit path: pid 784695 had a live parent, an `nvim --embed` server that never exited.
+- The one gap was the RPC channel: the read loop ended without telling anyone ("the app is on its own"), and the window kept drawing and answering no key. `rpc.ts` now calls `onDisconnect`, and `host` and `app` restore the terminal and exit with code 1 within 50 ms.
+
+## Measure again
+
+- `OPENTUI_NVIM_MEMLOG=/tmp/mem.jsonl` in the environment of Neovim, then `kill -USR2 <host pid>`: one JSON line with `process.memoryUsage()`, JavaScriptCore's `heapStats` and `smaps_rollup`.
+- `make integration` runs `tests/integration/lifecycle_spec.lua`: the exit cases above, 40 open/close cycles of a list, a confirm and an app (no buffer, window, session, autocommand or file left; Lua heap within 100 KB over 30 cycles), and a budget for an idle list (anonymous <= 40 MB, RSS <= 115 MB).
+- `smaps_rollup` fields: `Rss`, `Anonymous`, `Pss` (shared pages split between the processes that map them).

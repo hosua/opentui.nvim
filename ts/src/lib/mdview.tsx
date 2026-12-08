@@ -18,7 +18,7 @@ import * as c from "./colors.ts";
 import { keyName } from "./keys.ts";
 import { type LegendItem, NAV, type PriorityItem } from "./legend.ts";
 import { type Chunk, splitMarkdown } from "./md_chunks.ts";
-import { BLOCK_GAP, type Measured, type Page, PageLayout, tryMeasurePage } from "./md_layout.ts";
+import { BLOCK_GAP, collect, type Measured, type Page, PageLayout, tryMeasurePage } from "./md_layout.ts";
 import { extractLinks, type MdLink, stepLink } from "./md_links.ts";
 import { highlightSpans, smartCase } from "./md_search.ts";
 import { initNav, type Nav, navKey } from "./nav.ts";
@@ -29,6 +29,9 @@ import { paint } from "./truecolor.ts";
 import { Legend, Line, TooSmall } from "./ui.tsx";
 
 export const MD_MIN = { w: 24, h: 5 };
+
+/** How long the mounted chunks stay unchanged before the garbage of the ones that went is collected. */
+const IDLE_GC_MS = 150;
 
 const EMPTY_LAYOUT = new PageLayout([]);
 
@@ -475,10 +478,21 @@ export function MdView(p: MdViewProps) {
     };
   }, []);
 
-  if (width < MD_MIN.w || height < MD_MIN.h) return <TooSmall size={{ w: width, h: height }} min={MD_MIN} tc={tc} />;
-
+  // mount the chunks the view touches, plus a screen of margin on each side
   const max = maxScroll();
   const at = Math.max(0, Math.min(pos, max));
+  const margin = Math.max(bodyH, 10);
+  const [first, last] = page ? layout.window(at - margin, at + bodyH + margin) : [0, -1];
+  // Chunks that scroll out of the mount window leave their renderables as garbage, and the collector runs late: a
+  // moment after the view stops changing which chunks it mounts, collect (a burst of keys collects once, at its end).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the mounted chunks and the page are the cue, not a value read
+  useEffect(() => {
+    const t = setTimeout(collect, IDLE_GC_MS);
+    return () => clearTimeout(t);
+  }, [first, last, page]);
+
+  if (width < MD_MIN.w || height < MD_MIN.h) return <TooSmall size={{ w: width, h: height }} min={MD_MIN} tc={tc} />;
+
   const pct = max === 0 ? "All" : `${Math.round((at / max) * 100)}%`;
   const bar = (r: Row) => <Line tc={tc} row={r} />;
   const bg = pal.bar;
@@ -499,9 +513,6 @@ export function MdView(p: MdViewProps) {
   else if (nav.query !== "") status = [{ t: `/${nav.query}`, fg: pal.match }];
   else status = [{ t: header ? "" : ` ${pct}`, fg: pal.dim }];
 
-  // mount the chunks the view touches, plus a screen of margin on each side
-  const margin = Math.max(bodyH, 10);
-  const [first, last] = page ? layout.window(at - margin, at + bodyH + margin) : [0, -1];
   return (
     <box flexDirection="column" width={width} height={height} backgroundColor={pal.page ? paint(pal.page, tc) : undefined}>
       {header && bar(head)}

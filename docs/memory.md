@@ -170,9 +170,27 @@ Standalone host list, 200 rows, `j`/`k` at 10 keys/s, RSS and anonymous memory a
 - `<markdown>` builds one renderable (with its native text buffer and layout node) for every block of the content: ~150 to 200 bytes of RSS per source byte, none of it released until the whole page is. The page now goes through `md_chunks.ts` (cut at places the parser cannot tell apart: before a column-0 top-level block after a blank line outside fenced code and raw HTML, and between the items of a tight bullet list) and `md_layout.ts`.
 - Each chunk is measured once, by a `MarkdownRenderable` in a detached box and the core's `NativeScene.measureSnapshot` (a synchronous layout, 0.9 ms for 200 blocks). Its rows, heading rows and each block's source and row are kept; the renderables are destroyed. The view mounts the chunks within one screen of the scroll position and puts empty boxes of the measured height around them, so rows, `scrollTop`, `headings()`, search and link targets are the numbers the whole page gave (`test/mdview_virtual.test.tsx` compares frames at eight scroll rows with a plain `<markdown>`; 1800 real pages gave the same height and heading rows chunked and whole).
 - The measure is refused while the last frame is being written (`OutputBusy`); the view then keeps what it shows and measures again 8 ms later.
-- While measuring, a collection runs every 32 KB of source: without it the 2.4 MB page peaked at 354 MB (290 MB anonymous) from garbage waiting for the collector, with it 150 MB. A second delayed collection and `MIMALLOC_PURGE_DELAY` did not lower the settled level (146 vs 139 to 145 MB), so neither is used.
+- While measuring, a collection runs every 8 KB of source (32 KB until 2026-12-08, see the next section): without it the 2.4 MB page peaked at 354 MB (290 MB anonymous) from garbage waiting for the collector, with it 150 MB. A second delayed collection and `MIMALLOC_PURGE_DELAY` did not lower the settled level (146 vs 139 to 145 MB), so neither is used.
 - What a chunked page cannot split: one block. A 4.8 MB table (or code block) is one chunk; the viewer holds all of it while it is near the view.
 - The 200 ms re-render timer is gone: the page's scroll position comes from the scrollbox's change event.
+
+### What `MdView` holds, and what a collection every 8 KB changed (2026-12-08, `perf/mdview-memory`)
+
+Measured in one process (`bun test`, a 158x44 renderer, the config repo's markdown-tuiview fixture: 2484 lines, 78 KB, 94 chunks), anonymous memory after 30 `^d` presses; and in the real windows with memprobe (whole run: 3 runs x 5 iterations, child = the `opentui-nvim` app process, peak and anonymous at the peak).
+
+| | before | now |
+|---|---|---|
+| in-process, keys in a burst | 92 to 96 MB | 86 to 88 MB |
+| in-process, 120 ms between keys | 68 to 69 MB | 63 to 65 MB |
+| markdown-tuiview scenario, child peak (anon) | 156.2 MB (89.7) | 139.0 MB (74.8) |
+| devdocs viewer, `openjdk~25 Arrays`, child peak (anon) | 187.9 MB (123.3) | 182.4 MB (117.1) |
+
+- **What the view keeps per page is small.** The chunks' source (one reference each), one number per chunk, the headings, and each block's source (`raw` is a slice of the chunk, not a copy) come to well under 1 MB for the 2.4 MB page and are not what a page costs. Nothing else is kept: no parse tree, no token arrays, no per-block highlighter. Mounted chunks are at most about 12 of them (a screen of margin each way).
+- **What a page costs is native memory made while measuring and mounting, not the page.** Starting the same fixture with 300, 620, 1250, 2484 and 4968 lines gave 70, 80, 85, 85 and 99 MB anonymous (child of a bare app: 25 MB): about 45 MB for any page with headings, lists, tables and code, then 3 MB per 1000 lines. The 45 MB is the markdown engine's first use (the JIT's optimizing tiers are 15 to 18 MB of it: with `BUN_JSC_useDFGJIT=0 BUN_JSC_useFTLJIT=0` the same run is 65 MB, but measuring is twice as slow; with `BUN_JSC_useFTLJIT=0` alone it is 3 MB less and as fast), the tree-sitter worker (14 to 18 MB the first time a code block is mounted; a page with no fence never starts it, and measuring never does), and garbage waiting for the collector.
+- **The garbage is what changed.** Measuring a chunk and mounting one leave renderables, strings and native text buffers behind. A collection every 32 KB left 8 MB of that at the peak; every 8 KB and once after the measurer is destroyed takes it back (every 4 KB changed nothing, every 1 KB took 1 MB more at twice the measuring time). A chunk that scrolls out of the mounted window does the same, so 150 ms after the mounted chunks stop changing the view collects once (a burst of keys re-arms the timer, so it collects once at the end of the burst).
+- **Tried, not kept.** A smaller mount margin (half a screen: -3 MB; a `^f` would land on blank spacers for a frame). Destroying the tree-sitter worker while no code is mounted: not built, because the worker would be started again by every code block that scrolls into view and the peak would not move.
+- **Left.** The tree-sitter worker and the JIT's optimizing tiers, 30 MB together, are the core's and Bun's, not the viewer's. The viewer's floor is the 88 MB bare app plus them plus ~25 MB for the markdown engine's first use: about 135 to 140 MB child, so under 100 MB for the whole window is not reachable by this route. A page is one chunk per block that cannot be cut (a 4.8 MB table).
+- **The first `G` that stops short** (devdocs' tests press `G` twice) does not reproduce here: on a 2484-line page and a 3000-paragraph page, `G` pressed after one render and after three lands on the same last row (`scrollTop` 3055 and 8971) every time. The cause is not known; not changed.
 
 ## Stacked windows (`parent`)
 

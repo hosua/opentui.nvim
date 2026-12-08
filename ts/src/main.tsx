@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { convert, FetchError, fetchText, HTML2MD_HELP, REDIRECT_MODES, type Redirects, readStdin, urlToMarkdown } from "./cmd/html2md.ts";
 import { RUN_HELP, runEntry } from "./cmd/run.ts";
+import { installMemlog } from "./memlog.ts";
 import { checkModules } from "./modules.ts";
 import { VERSION } from "./version.ts";
 
@@ -253,6 +254,7 @@ async function main(argv: string[]): Promise<number> {
   }
 }
 
+installMemlog();
 try {
   const code = await main(process.argv.slice(2));
   // -1: `run` handed control to the app, which ends the process itself.

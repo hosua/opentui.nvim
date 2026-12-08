@@ -10,6 +10,8 @@ import { VERSION } from "../src/version.ts";
 
 const BIN = join(import.meta.dir, "../../bin/opentui-nvim");
 const FIX = join(import.meta.dir, "fixtures");
+/** Default (slim) build: the binary has no Solid, three.js, WebGPU, QR codes or SSH. `OPENTUI_NVIM_FULL=1 make test` tests the full one. */
+const SLIM = process.env.OPENTUI_NVIM_FULL !== "1";
 
 async function bin(args: string[], o: { cwd?: string; stdin?: string } = {}) {
   const p = Bun.spawn([BIN, ...args], {
@@ -48,8 +50,13 @@ describe("opentui-nvim binary", () => {
       expect(results.map((x) => x.name).sort()).toEqual(Object.keys(MODULES).sort());
       expect(r.code).toBe(0);
       const text = await bin(["modules"], { cwd: dir });
-      expect(text.out).toContain("ok    @opentui/three");
-      expect(text.out).toContain("ok    bun-webgpu");
+      // the default build leaves out the heavy packages; `OPENTUI_NVIM_FULL=1 make test` checks them
+      if (!SLIM) {
+        expect(text.out).toContain("ok    @opentui/three");
+        expect(text.out).toContain("ok    bun-webgpu");
+      } else {
+        expect(text.out).not.toContain("@opentui/three");
+      }
       expect(text.out).not.toContain("fail ");
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -79,7 +86,7 @@ describe("opentui-nvim binary", () => {
     expect((await bin(["html2md", "--bogus"])).code).toBe(2);
   });
 
-  test("run loads a plugin app that shares the host's packages and needs no node_modules", async () => {
+  test.skipIf(SLIM)("run loads a plugin app that shares the host's packages and needs no node_modules", async () => {
     const dir = mkdtempSync(join(tmpdir(), "otn-run-"));
     try {
       copyFileSync(join(FIX, "probe.tsx"), join(dir, "probe.tsx"));
@@ -175,6 +182,40 @@ describe("opentui-nvim binary", () => {
     expect(bad.code).toBe(2);
     expect(bad.err).toContain("unknown command");
     expect((await bin([])).code).toBe(2);
+  });
+});
+
+describe("OPENTUI_NVIM_MEMLOG", () => {
+  test("SIGUSR2 appends one JSON line with the process's memory", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "otn-memlog-"));
+    const entry = join(dir, "idle.ts");
+    const log = join(dir, "mem.jsonl");
+    const up = join(dir, "up");
+    // the entry runs after the host installed the handler: its marker file says it is safe to signal
+    await Bun.write(
+      entry,
+      `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(up)}, "1"); setInterval(() => {}, 1e6);\n`,
+    );
+    const p = Bun.spawn([BIN, "run", entry], { env: { ...process.env, OPENTUI_NVIM_MEMLOG: log }, stdout: "ignore", stderr: "ignore" });
+    try {
+      for (let i = 0; i < 200 && !existsSync(up); i++) await Bun.sleep(25);
+      expect(existsSync(up)).toBe(true);
+      p.kill("SIGUSR2");
+      let line = "";
+      for (let i = 0; i < 100 && !line; i++) {
+        await Bun.sleep(50);
+        if (existsSync(log)) line = (await Bun.file(log).text()).split("\n")[0] ?? "";
+      }
+      const rec = JSON.parse(line) as { mem: { rss: number }; smaps: Record<string, number>; heap: { stats: Record<string, number> } };
+      expect(rec.mem.rss).toBeGreaterThan(0);
+      expect(rec.smaps.Rss).toBeGreaterThan(0);
+      expect(rec.smaps.Anonymous).toBeGreaterThan(0);
+      expect(rec.heap.stats.heapSize).toBeGreaterThan(0);
+    } finally {
+      p.kill("SIGKILL");
+      await p.exited;
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

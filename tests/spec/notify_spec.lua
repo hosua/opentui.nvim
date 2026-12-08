@@ -26,6 +26,34 @@ describe("ui.toast", function()
     eq(wins, #vim.api.nvim_list_wins())
   end)
 
+  it("a toast that times out while the cursor rests leaves none of its own autocommands behind", function()
+    --- Autocommands whose callback was written in notify.lua (popup.nvim's own are not counted).
+    local function count()
+      local n = 0
+      for _, a in ipairs(vim.api.nvim_get_autocmds {}) do
+        if type(a.callback) == "function" then
+          local src = debug.getinfo(a.callback, "S").source
+          if src:find("opentui/notify.lua", 1, true) then
+            n = n + 1
+          end
+        end
+      end
+      return n
+    end
+    local before = count()
+    for _ = 1, 5 do
+      local t = ui.toast("x", { timeout_ms = 20 })
+      vim.wait(2000, function()
+        return not t.is_open()
+      end)
+    end
+    local kept = ui.toast("y", { timeout_ms = false })
+    ok(count() > before, "an open window has its autocommands (the check can see them)")
+    kept.close()
+    vim.wait(100)
+    eq(before, count())
+  end)
+
   it("a string is its lines; the level picks the border by meaning", function()
     for level, group in pairs { ok = "PopupOk", info = "PopupInfo", warn = "PopupWarn", error = "PopupError" } do
       local t = ui.toast("hello\nworld", { level = level, timeout_ms = 1000 })

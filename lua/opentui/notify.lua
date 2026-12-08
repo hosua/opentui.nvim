@@ -263,7 +263,14 @@ local function watch(win, m, fn)
       end
     end
   end
+  -- One group per window, deleted when it finishes: an `once` autocommand goes only when its event
+  -- fires, so toasts that time out while the cursor rests would pile up five of them each.
+  local group = vim.api.nvim_create_augroup("opentui_watch_" .. win, { clear = true })
+  m.cleanup[#m.cleanup + 1] = function()
+    pcall(vim.api.nvim_del_augroup_by_id, group)
+  end
   vim.api.nvim_create_autocmd("WinClosed", {
+    group = group,
     pattern = tostring(win),
     once = true,
     callback = m.finish,
@@ -271,6 +278,7 @@ local function watch(win, m, fn)
   -- popup.nvim closes its toast and note from inside an autocommand of these events, and Neovim does
   -- not always deliver WinClosed for a window closed that way: look again once the event is over
   vim.api.nvim_create_autocmd({ "CursorMoved", "CursorMovedI", "InsertEnter", "BufLeave", "WinScrolled" }, {
+    group = group,
     once = true,
     callback = function()
       vim.schedule(function()
@@ -551,7 +559,12 @@ local function own_float(kind, lines, opts, level)
     timeout(m, h, ms)
   end
   if opts.close_on_activity == true then
+    local group = vim.api.nvim_create_augroup("opentui_activity_" .. f.win, { clear = true })
+    m.cleanup[#m.cleanup + 1] = function()
+      pcall(vim.api.nvim_del_augroup_by_id, group)
+    end
     vim.api.nvim_create_autocmd({ "CursorMoved", "InsertEnter", "BufLeave", "WinScrolled" }, {
+      group = group,
       once = true,
       callback = function()
         h.close "quit"

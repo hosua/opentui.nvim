@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { convert, FetchError, fetchText, HTML2MD_HELP, REDIRECT_MODES, type Redirects, readStdin, urlToMarkdown } from "./cmd/html2md.ts";
 import { RUN_HELP, runEntry } from "./cmd/run.ts";
+import { installMemlog } from "./memlog.ts";
 import { checkModules } from "./modules.ts";
 import { VERSION } from "./version.ts";
 
@@ -253,10 +254,12 @@ async function main(argv: string[]): Promise<number> {
   }
 }
 
+installMemlog();
 try {
   const code = await main(process.argv.slice(2));
   // -1: `run` handed control to the app, which ends the process itself.
-  if (code >= 0) process.exit(code);
+  // `exitWhenNeovimGoes` leaves exit code 1 in process.exitCode; a bare 0 must not hide it
+  if (code >= 0) process.exit(code || (process.exitCode as number | undefined) || 0);
 } catch (e) {
   if (e instanceof Usage) {
     err(`${e.message}\ntry \`opentui-nvim --help\``);

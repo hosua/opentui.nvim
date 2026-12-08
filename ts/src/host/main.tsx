@@ -6,6 +6,7 @@ import { parseArgs } from "node:util";
 import { noRpc, openRpc } from "../lib/rpc.ts";
 import { DEFAULT_THEME, loadThemeFile } from "../lib/theme.ts";
 import type { AnySpec } from "./Host.tsx";
+import { exitWhenNeovimGoes } from "./lifecycle.ts";
 
 export const HOST_HELP = `Usage: opentui-nvim host [options]
 
@@ -83,7 +84,13 @@ export async function runHost(args: string[]): Promise<number> {
   }
 
   if (!process.stdout.isTTY) throw new HostUsage("host needs a terminal (use --script to run without one)");
-  const rpc = spec ? noRpc() : await openRpc();
+  const live: { renderer?: { destroy(): void } } = {};
+  const rpc = spec
+    ? noRpc()
+    : await openRpc(
+        process.env,
+        exitWhenNeovimGoes(() => live.renderer),
+      );
   if (!spec && !rpc.live) throw new HostUsage("host needs --spec outside Neovim ($NVIM and $OPENTUI_NVIM_SESSION are not set)");
 
   const { createCliRenderer } = await import("@opentui/core");
@@ -95,6 +102,7 @@ export async function runHost(args: string[]): Promise<number> {
   const base = theme ?? { ...DEFAULT_THEME, truecolor: tc };
   // Ctrl+C is not in any host legend, so it does nothing (07: unlisted keys do nothing). q/Esc close.
   const renderer = await createCliRenderer({ exitOnCtrlC: false, useMouse: true });
+  live.renderer = renderer;
   const code = 0;
   const done = new Promise<void>((resolve) => renderer.once("destroy", () => resolve()));
   const exit = async (reason: string) => {

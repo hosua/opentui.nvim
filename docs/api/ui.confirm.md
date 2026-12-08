@@ -12,6 +12,7 @@
 - `fold_case = true`: a capital answers as its lowercase choice (caps lock).
 - `keys`, `on_action`: extra keys, see [keys table](keys.md).
 - `width`, `height`, `renderer`, `modal`, `on_close`.
+- `parent` (`true` or a handle): draw the window inside the process of an open window instead of in a process of its own, see [stacked windows](stacked.md). `ui.features.child_windows`.
 
 ## Examples
 

@@ -363,6 +363,17 @@ Smaller additions in this wave:
 - `ui.app { position = "right", size = 0.4, modal = false, focus_key = "<C-w>m" }` puts the app against an edge of the editor and opens it without the cursor: the editor stays usable, the app ignores keys until it is focused (`h:focus()`, `:OpenTUI focus [id]`, `focus_key`, or `<C-w>w`) and `h:blur()` hands the cursor back. `require("opentui").ensure(cb)` calls `cb(ok, why)`. `opentui-nvim app --script` takes `{"emit": name, "payload": …}` steps. See the API pages for each.
 - `ui.app`: `h:set_title("Delete 3 files?", { danger = true })` (or `app.setTitle(text, { danger: true })` in the app) draws the title in the danger colour until the next plain `set_title`. The contrast guard keeps that title red (it moves the lightness, not toward the text colour), and `dim` and disabled rows reach 4.5:1.
 
+### Stacked windows: `parent`
+
+Every window is one `opentui-nvim` process, about 90-110 MB of RSS (a shared ~55 MB mapping of the binary plus 30-50 MB of its own). A palette, a menu or a confirm opened over a big screen used to start a second one.
+
+- `parent = handle` (or `parent = true` for the OpenTUI window that has the cursor) in any `ui.list`, `table`, `tree`, `tabs`, `preview`, `confirm`, `input` or `form` spec draws the window inside the parent's process: its own session on the same socket, no float and no job.
+- It is drawn over the parent with its own border, title and legend, centred and never bigger than the parent. It has the keys while it is open, and the parent has them again when it ends.
+- Closing the parent closes the stacked windows at once; their `on_close` hears `"parent"`.
+- A window that cannot be stacked (no parent, the parent is mounting or closing, the parent is a `ui.app`, an older binary, `modal = false`, a `position`) opens on its own as before. No error.
+- It is opt-in because only the plugin knows whether a window is a sub-window of its screen: open it first and close the parent after only when it should go with the parent.
+- `ui.features.child_windows` is true when this copy knows `parent`. See [stacked windows](docs/api/stacked.md).
+
 ### Feature detection
 
 `require("opentui.ui").features` is a read-only table of booleans for every optional field and window: `features.esc`, `.start`, `.search`, `.multi`, `.preview_pane`, `.groups`, `.form_tab`, `.select_desc`, `.app_danger_title`, `.toast_top_right`, `.app`, `.app_emit`, `.confirm_sync`, `.toast_close_on_activity`, `.search_filter`, `.table_search_filter`, `.range_marks`, `.key_marks`, `.table_tree`, `.table_cell_hl`, `.on_marks`, `.marks_read`, `.tabs_dynamic`, `.keys_alt`, `.free_keys`, `.preview_body_first`, `.preview_markdown`, `.app_mdview`, `.key_when` (false: named in the design, not built) and so on. `require("opentui.features").list()` returns all of them. An unknown name is `false`. A plugin reads these instead of setting a field and catching `unknown field`.

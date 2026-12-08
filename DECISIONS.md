@@ -202,6 +202,14 @@ Numbers and method are in `docs/memory.md` ("The markdown viewer").
 - **Behaviour that changes.** A search or link lookup that matches several items of one huge bullet list now lands at each chunk of it, where it landed at the list's first row before. A `renderBlock` is called for every block once more (to measure). `MdView` shows nothing until the first measure succeeds (a few ms; the core refuses while a frame is still being written).
 - **No idle timer.** The percentage follows the scrollbox's change event.
 
+## MdView collects while it measures and when its chunks settle (2026-12-08): `perf/mdview-memory`
+
+Numbers and what the view holds are in `docs/memory.md` ("What `MdView` holds").
+
+- **Collect every 8 KB of source, not 32 KB, and once when the measurer is gone.** Child peak of the markdown-tuiview scenario 156.2 -> 139.0 MB; the devdocs viewer on one 256 KB page 187.9 -> 182.4 MB. Every 1 KB would take 1 MB more and double the measuring time.
+- **One collection 150 ms after the mounted chunks stop changing.** Chunks that scroll out leave garbage; a burst of keys collects once, at its end.
+- **Not done.** No change to the markdown or tree-sitter engine (the core's), no smaller mount margin (a `^f` would show blank spacers for a frame), no worker teardown. The JIT's optimizing tiers (15 to 18 MB per window) are Bun's: turning them off halves the speed of measuring, so it is left to the owner.
+
 ## Per-key memory growth (2026-12-08): `fix/per-key-growth`
 
 Numbers and the bisection are in `docs/memory.md` ("A window under input").

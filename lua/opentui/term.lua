@@ -89,6 +89,24 @@ function M.job_env(extra, termguicolors, legend_file)
   return next(env) ~= nil and env or nil
 end
 
+--- What to do when each job ends, by job id. Neovim (0.12.6, measured) keeps a registry reference to every
+--- Lua `on_exit` callback it is given and never frees it, and a reference keeps everything the closure
+--- captured alive: the whole window (spec, rows, session, float) for the rest of the editor's life, some
+--- 15 KB per window. So every job gets the same module-level function, and the per-window closure lives
+--- here only until the job ends.
+--- @type table<integer, fun(code: integer)>
+local on_exit_of = {}
+
+--- @param job integer
+--- @param code integer
+local function job_exited(job, code)
+  local fn = on_exit_of[job]
+  on_exit_of[job] = nil
+  if fn then
+    fn(code)
+  end
+end
+
 --- Handle for a running window: what a session needs to drive the float and the job.
 --- @class OpenTUITerm
 --- @field float PopupFloat
@@ -199,32 +217,33 @@ function M.open(opts)
     entries = published
     refresh()
   end)
+  local function exited(code)
+    vim.schedule(function()
+      if unsubscribe then
+        unsubscribe()
+      end
+      stop_feed()
+      vim.fn.delete(legend_file)
+      -- What the process printed last, before the window and its buffer go: shown when it died.
+      local tail = {}
+      if vim.api.nvim_buf_is_valid(f.buf) then
+        for _, l in ipairs(vim.api.nvim_buf_get_lines(f.buf, 0, -1, false)) do
+          if vim.trim(l) ~= "" then
+            tail[#tail + 1] = l
+          end
+        end
+        tail = vim.list_slice(tail, math.max(1, #tail - 7))
+      end
+      float.close(f)
+      if opts.on_exit then
+        opts.on_exit(code, tail)
+      end
+    end)
+  end
   local job_opts = {
     env = M.job_env(opts.env, vim.o.termguicolors, legend_file),
     term = true,
-    on_exit = function(_, code)
-      vim.schedule(function()
-        if unsubscribe then
-          unsubscribe()
-        end
-        stop_feed()
-        vim.fn.delete(legend_file)
-        -- What the process printed last, before the window and its buffer go: shown when it died.
-        local tail = {}
-        if vim.api.nvim_buf_is_valid(f.buf) then
-          for _, l in ipairs(vim.api.nvim_buf_get_lines(f.buf, 0, -1, false)) do
-            if vim.trim(l) ~= "" then
-              tail[#tail + 1] = l
-            end
-          end
-          tail = vim.list_slice(tail, math.max(1, #tail - 7))
-        end
-        float.close(f)
-        if opts.on_exit then
-          opts.on_exit(code, tail)
-        end
-      end)
-    end,
+    on_exit = job_exited,
   }
   local cmd = vim.list_extend({ require("opentui.build").bin() }, opts.args)
   local job
@@ -244,6 +263,7 @@ function M.open(opts)
     )
     return nil
   end
+  on_exit_of[job] = exited
   if standalone then
     unsubscribe = theme.subscribe(theme.resolve)
   end

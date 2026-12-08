@@ -49,6 +49,7 @@ end
 
 local function finish()
   messages.detach "spec done"
+  require("opentui.heap").cancel() -- a pager that closed asked for a trim: not in the next spec's timers
   config.resolve {}
 end
 
@@ -252,6 +253,26 @@ describe("messages takeover: every kind is drawn", function()
     eq(nil, draw.pager)
     ok(not messages.state.pager_open)
     eq(before, vim.api.nvim_get_current_win())
+    finish()
+  end)
+
+  it("closing the pager asks for the heap to be given back, like a closing window does", function()
+    setup()
+    messages.attach()
+    local heap = require "opentui.heap"
+    heap.cancel()
+    local lines = {}
+    for i = 1, 60 do
+      lines[i] = "row " .. i
+    end
+    msg("list_cmd", table.concat(lines, "\n"))
+    ok(draw.pager, "pager is open")
+    eq(false, heap.pending(), "not while it is open")
+    vim.api.nvim_win_call(draw.pager.f.win, function()
+      vim.cmd "normal q"
+    end)
+    eq(heap.supported(), heap.pending())
+    heap.cancel()
     finish()
   end)
 

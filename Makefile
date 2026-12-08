@@ -1,4 +1,4 @@
-.PHONY: build test spec ts-test integration smoke fmt check docs docs-check
+.PHONY: build build-slim build-debug test spec ts-test integration smoke fmt check docs docs-check
 
 # Every target runs against a throwaway XDG tree: no user config or plugins on
 # the runtimepath (so CI and local runs see the same thing), and a bug can
@@ -10,6 +10,15 @@ XDG_TMP = tmp=$$(mktemp -d) && \
 build:
 	@command -v bun >/dev/null 2>&1 || { echo "build: bun is not installed (https://bun.sh)"; exit 1; }
 	cd ts && bun install --frozen-lockfile >/dev/null && bun run build.ts
+
+# Without Solid, three.js, WebGPU, QR codes and SSH (no owned plugin imports them): ~35 MB smaller on
+# disk and ~9 MB less memory per window process. Test it with `OPENTUI_NVIM_SLIM=1 make test`.
+build-slim:
+	@OPENTUI_NVIM_SLIM=1 $(MAKE) --no-print-directory build
+
+# Readable source and no bytecode in the binary, for debugging the host itself.
+build-debug:
+	@OPENTUI_NVIM_DEBUG=1 $(MAKE) --no-print-directory build
 
 test: spec ts-test
 

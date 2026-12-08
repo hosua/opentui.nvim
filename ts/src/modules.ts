@@ -7,10 +7,11 @@
 export type Loader = () => Promise<Record<string, unknown>>;
 
 // The packages no owned plugin imports and that cost the most: Solid, three.js with WebGPU, QR codes,
-// SSH. `OPENTUI_NVIM_SLIM=1 make build` leaves them out (see build.ts): about 33 MB smaller and
-// roughly 9 MB less memory in every window process. The default build carries them (DECISIONS.md).
+// SSH. The default build leaves them out: about 33 MB smaller and roughly 9 MB less memory in every
+// window process. `OPENTUI_NVIM_FULL=1 make build` bundles them (build.ts defines the flag; under
+// `bun test` it is read from the environment, so tests and binary agree).
 export const MODULES: Record<string, Loader> = {
-  ...(process.env.OPENTUI_NVIM_SLIM === "1"
+  ...(process.env.OPENTUI_NVIM_FULL !== "1"
     ? {}
     : {
         "@opentui/solid": () => import("@opentui/solid"),

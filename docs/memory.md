@@ -26,7 +26,7 @@ x86_64, bun 1.4.5, Neovim 0.12.6, a 120x40 window, 2026-12-07.
 | + `mdream` and `runtime.ts` loaded on first use | 136 MB | 152 ms | 106.0 MB | 102.6 MB | 36.8 MB |
 | **default now** (+ minify, bytecode) | 150 MB | 55 ms | 99.0 MB | 96.5 MB | 31.8 MB |
 | `OPENTUI_NVIM_DEBUG=1` (lazy only) | 136 MB | 169 ms | 106.5 MB | 102.5 MB | 36.7 MB |
-| `OPENTUI_NVIM_SLIM=1` | 116 MB | 51 ms | 88.8 MB | 86.6 MB | 26.2 MB |
+| slim (default since 2026-12-08) | 116 MB | 51 ms | 88.8 MB | 86.6 MB | 26.2 MB |
 
 `ui.app` (the hello app): before 120.5 / 110.1 MB peak / settled, default now 98.6 / 96.4, slim 89.5 / 87.1.
 
@@ -45,7 +45,7 @@ Larger lists (peak / settled, MB): 500 rows 130.0 / 119.2 before, 116.6 / 104.0 
 | minify + bytecode | -7 MB settled, first frame 55 ms (**used**; identifiers kept so stack traces stay readable). |
 | `bytecodeDepth`, `bytecodeOrder`, `jitPolicy` | not tried: bytecode is already 3x faster to the first frame, and a profile needs a representative run to be recorded. |
 | lazy `mdream` and `runtime.ts` | -7 MB (**used**). |
-| drop Solid, three.js, WebGPU, QR, SSH from the bundle | -9 MB, 34 MB smaller file (**`make build-slim`**, opt-in). |
+| drop Solid, three.js, WebGPU, QR, SSH from the bundle | -9 MB, 34 MB smaller file (the default since 2026-12-08; **`make build-full`** keeps them). |
 | `madvise(MADV_PAGEOUT)` on the executable after start-up | not done: it would hide 60 MB of shared, clean pages from RSS without freeing anything another window does not already share. |
 
 The default build keeps all packages because `DECISIONS.md` promises them. No owned plugin imports Solid, three.js, WebGPU, QR codes or SSH.

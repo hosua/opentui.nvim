@@ -40,7 +40,7 @@ describe("run", function()
   it("lists every module as ok", function()
     local out = opentui.run(opentui.argv("modules", { json = true }), { timeout = 60000 })
     local results = vim.json.decode(out)
-    ok(#results > 40)
+    ok(#results >= 35) -- 39 in the default (slim) build, 55 with `make build-full`
     for _, r in ipairs(results) do
       ok(r.ok, r.name .. ": " .. tostring(r.error))
     end

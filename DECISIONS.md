@@ -201,3 +201,10 @@ Numbers and method are in `docs/memory.md` ("The markdown viewer").
 - **Rows are exact, not estimated.** `NativeScene.measureSnapshot` is a synchronous layout of the detached chunk; the gap between top-level blocks is one row (checked for ten block kinds in `mdview_virtual.test.tsx`). `scrollTop`, `scrollTo(n)` and the heading rows are the numbers a plain `<markdown>` gives, so history entries stay valid.
 - **Behaviour that changes.** A search or link lookup that matches several items of one huge bullet list now lands at each chunk of it, where it landed at the list's first row before. A `renderBlock` is called for every block once more (to measure). `MdView` shows nothing until the first measure succeeds (a few ms; the core refuses while a frame is still being written).
 - **No idle timer.** The percentage follows the scrollbox's change event.
+
+## Per-key memory growth (2026-12-08): `fix/per-key-growth`
+
+Numbers and the bisection are in `docs/memory.md` ("A window under input").
+
+- **React's performance tracks are off.** `main.tsx` imports `no_user_timing.ts` first, which removes `console.timeStamp`; React's development build (the one inside the compiled binary) then makes no `performance.measure` entries. They were never freed and cost ~35 KiB of native memory per key press in a window with one function component per row. A production React build was the other option and was flat too, but it has no `act` (the `--script` driver and its frame tests need it) and no `jsxDEV` (plugin apps are transpiled at run time with the development transform), so the timing switch is the smaller change.
+- **A window collects its own garbage when it grows.** `gc_pace.ts` runs `Bun.gc(true)` when the RSS is 12 MiB above its level after the last collection (checked every second, `run`, `app`, `host` and `md` only). `Bun.gc(false)` on a timer did nothing in measurements; a forced one every 2 s was flat at ~107 MiB but wasteful for an idle window.

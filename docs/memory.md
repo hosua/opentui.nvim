@@ -92,6 +92,24 @@ Open, wait for the first frame, close, repeat in one Neovim; Lua heap after two 
 - A killed Neovim ends its windows through the pty (hang-up, and reads fail), also with SIGHUP ignored, so the "orphaned viewer" case was not a missing exit path: pid 784695 had a live parent, an `nvim --embed` server that never exited.
 - The one gap was the RPC channel: the read loop ended without telling anyone ("the app is on its own"), and the window kept drawing and answering no key. `rpc.ts` now calls `onDisconnect`, and `host` and `app` restore the terminal and exit with code 1 within 50 ms.
 
+## A window under input (2026-12-08)
+
+A window kept open and used grew by 10-13 MiB a minute (session-mgr, the git-gud home and diff, the devdocs list, 3-minute runs; a devdocs viewer left open for two days reached 1.37 GB). The JavaScript heap stayed at 11-12 MiB and `heapStats` object counts did not move; an idle window did not grow. After a full GC the anonymous memory was still rising, ~35 KiB for each key press, whether or not the key did anything visible.
+
+- **Cause: React's performance tracks.** The compiled binary carries React's development build (`NODE_ENV` is not set when `bun build --compile` runs, and the runtime check is decided at build time). In development `react-reconciler` reports each component render, update and commit with `performance.measure(..., { detail })` and `console.timeStamp`. Bun keeps every `PerformanceMeasure` for ever (`performance.getEntries().length` grew by one `Update` entry per key press in a tree whose components did not re-render, and by one per re-rendered component on top of that), and each has a `detail` object with arrays and strings in native memory. A function component per row (`Line`) is what makes it ~40 entries a key. Found by bisecting: bare Bun stdin and `createCliRenderer` alone were flat; one React tree with 38 `<text>` children flat; the same tree with the rows in a function component grew 35 KiB a key; `NODE_ENV=production` at build time, `Error.stackTraceLimit = 0` (no effect) and `console.timeStamp = undefined` (flat) told them apart.
+- **Fix: `src/no_user_timing.ts`**, the first import of `main.tsx`, sets `console.timeStamp` to `undefined` before React loads. React decides `supportsUserTiming` once, when `react-reconciler` is first evaluated, and then makes no entries. Plugin apps loaded by `run` and `app` share the same React, so they are covered.
+- **Not done: a production React build.** `NODE_ENV=production` at build time was flat too, but React's production build has no `act`, which `@opentui/react/test-utils` (the `--script` driver behind the docs and the frame tests) needs, and the dev-only `jsxDEV` of a plugin's `tsx` is not exported either. Taking the timing off keeps the driver and every plugin app as they were.
+- **GC pacing (`src/gc_pace.ts`).** After the leak was gone a window under input still swung between ~100 and ~165 MiB RSS: redraws leave native memory that dies with its JS owner, and JavaScriptCore only collects when the JS heap grows. `Bun.gc(false)` every 1 s or 5 s changed nothing; `Bun.gc(true)` every 2 s held the RSS at ~107 MiB and costs 2-9 ms (median 5.5) on this heap. The pacer checks once a second and does a full collection only when the RSS is 12 MiB above what it was after the last one, so an idle window never collects (idle list, 90 s: RSS 88 -> 81 MiB, no collections).
+- `ts/test/key_growth.test.ts` runs the real binary in a terminal of its own (a host list and an app), presses `j`/`k` 400 + 1200 times and compares the anonymous memory after a full GC (`OPENTUI_NVIM_MEMLOG`). Budget 12 MiB. Unfixed binary: +49.8 and +54.8 MiB; fixed: see the PR.
+
+Standalone host list, 200 rows, `j`/`k` at 10 keys/s, RSS and anonymous memory after a full GC (one run each, anonymous is what grows):
+
+| build | 0 s | 60 s | 120 s | 180 s |
+|---|---|---|---|---|
+| before (main at 336a1e5), 50 keys/s, 40 s | 30 | 76 (20 s) | 122 (40 s) | |
+| timing off | 30 | 39 | 39 | 40 |
+| timing off + pacer (RSS before / after GC) | 88 / 88 | 109 / 100 | 107 / 98 | |
+
 ## Measure again
 
 - `OPENTUI_NVIM_MEMLOG=/tmp/mem.jsonl` in the environment of Neovim, then `kill -USR2 <host pid>`: one JSON line with `process.memoryUsage()`, JavaScriptCore's `heapStats` and `smaps_rollup`.

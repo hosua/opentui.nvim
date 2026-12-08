@@ -1,10 +1,12 @@
 // opentui-nvim: the one compiled host every OpenTUI-based nvim plugin shares.
 //   run <entry>     load a plugin's app    html2md ...   mdream conversion
 //   md view ...     markdown viewer        modules       list what is inside
+import "./no_user_timing.ts"; // first: React reads `console.timeStamp` when it loads
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { convert, FetchError, fetchText, HTML2MD_HELP, REDIRECT_MODES, type Redirects, readStdin, urlToMarkdown } from "./cmd/html2md.ts";
 import { RUN_HELP, runEntry } from "./cmd/run.ts";
+import { installGcPacer } from "./gc_pace.ts";
 import { installMemlog } from "./memlog.ts";
 import { checkModules } from "./modules.ts";
 import { VERSION } from "./version.ts";
@@ -255,6 +257,8 @@ async function main(argv: string[]): Promise<number> {
 }
 
 installMemlog();
+// the commands that keep a window open (see gc_pace.ts)
+if (["run", "app", "host", "md"].includes(process.argv[2] ?? "")) installGcPacer();
 try {
   const code = await main(process.argv.slice(2));
   // -1: `run` handed control to the app, which ends the process itself.

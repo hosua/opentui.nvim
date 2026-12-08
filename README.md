@@ -372,7 +372,7 @@ Every window is one `opentui-nvim` process, about 90-110 MB of RSS (a shared ~55
 - Closing the parent closes the stacked windows at once; their `on_close` hears `"parent"`.
 - A window that cannot be stacked (no parent, the parent is mounting or closing, the parent is a `ui.app`, an older binary, `modal = false`, a `position`) opens on its own as before. No error.
 - It is opt-in because only the plugin knows whether a window is a sub-window of its screen: open it first and close the parent after only when it should go with the parent.
-- `ui.features.child_windows` is true when this copy knows `parent`. See [stacked windows](docs/api/stacked.md).
+- `ui.features.child_windows` is true when this copy knows `parent`. See [stacked windows](docs/api/stacked-windows.md).
 
 ### Feature detection
 

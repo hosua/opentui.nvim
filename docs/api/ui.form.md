@@ -13,7 +13,7 @@
 - A toggle flips and a choice cycles on `⏎` or `␣`. Text and number fields edit in place.
 - `keys`, `on_action`: chords only. See [keys table](keys.md).
 - `width`, `height`, `renderer`, `modal`, `on_close`.
-- `parent` (`true` or a handle): draw the window inside the process of an open window instead of in a process of its own, see [stacked windows](stacked.md). `ui.features.child_windows`.
+- `parent` (`true` or a handle): draw the window inside the process of an open window instead of in a process of its own, see [stacked windows](stacked-windows.md). `ui.features.child_windows`.
 
 ## Examples
 

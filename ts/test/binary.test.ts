@@ -185,6 +185,40 @@ describe("opentui-nvim binary", () => {
   });
 });
 
+describe("OPENTUI_NVIM_MEMLOG", () => {
+  test("SIGUSR2 appends one JSON line with the process's memory", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "otn-memlog-"));
+    const entry = join(dir, "idle.ts");
+    const log = join(dir, "mem.jsonl");
+    const up = join(dir, "up");
+    // the entry runs after the host installed the handler: its marker file says it is safe to signal
+    await Bun.write(
+      entry,
+      `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(up)}, "1"); setInterval(() => {}, 1e6);\n`,
+    );
+    const p = Bun.spawn([BIN, "run", entry], { env: { ...process.env, OPENTUI_NVIM_MEMLOG: log }, stdout: "ignore", stderr: "ignore" });
+    try {
+      for (let i = 0; i < 200 && !existsSync(up); i++) await Bun.sleep(25);
+      expect(existsSync(up)).toBe(true);
+      p.kill("SIGUSR2");
+      let line = "";
+      for (let i = 0; i < 100 && !line; i++) {
+        await Bun.sleep(50);
+        if (existsSync(log)) line = (await Bun.file(log).text()).split("\n")[0] ?? "";
+      }
+      const rec = JSON.parse(line) as { mem: { rss: number }; smaps: Record<string, number>; heap: { stats: Record<string, number> } };
+      expect(rec.mem.rss).toBeGreaterThan(0);
+      expect(rec.smaps.Rss).toBeGreaterThan(0);
+      expect(rec.smaps.Anonymous).toBeGreaterThan(0);
+      expect(rec.heap.stats.heapSize).toBeGreaterThan(0);
+    } finally {
+      p.kill("SIGKILL");
+      await p.exited;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("--url: missing pages and redirects are errors, not rendered pages", () => {
   let server: ReturnType<typeof Bun.serve>;
   let base: string;

@@ -8,6 +8,7 @@ import { parseArgs } from "node:util";
 import type { AppMain } from "../lib/app.tsx";
 import { openRpc } from "../lib/rpc.ts";
 import { DEFAULT_THEME, loadThemeFile } from "../lib/theme.ts";
+import { exitWhenNeovimGoes } from "./lifecycle.ts";
 
 export const APP_HELP = `Usage: opentui-nvim app <entry.tsx> [options]
 
@@ -126,7 +127,11 @@ export async function runApp(argv: string[]): Promise<number> {
   }
 
   if (!process.stdout.isTTY) throw new AppUsage("app needs a terminal (use --script to run without one)");
-  const rpc = await openRpc();
+  const live: { renderer?: { destroy(): void } } = {};
+  const rpc = await openRpc(
+    process.env,
+    exitWhenNeovimGoes(() => live.renderer),
+  );
   const { createCliRenderer } = await import("@opentui/core");
   const { createRoot } = await import("@opentui/react");
   const { loadSettings } = await import("../lib/settings.ts");
@@ -134,6 +139,7 @@ export async function runApp(argv: string[]): Promise<number> {
   const tc = resolveTruecolor({ saved: loadSettings("opentui-nvim").truecolor, detected: detectTruecolor(process.env) });
   // Ctrl+C does nothing unless the app binds it: a window closes the way its legend says.
   const renderer = await createCliRenderer({ exitOnCtrlC: false, useMouse: true });
+  live.renderer = renderer;
   const done = new Promise<void>((r) => renderer.once("destroy", () => r()));
   const exit = async (reason: string) => {
     if (rpc.live) await rpc.request("closing", { reason }, 1000).catch(() => {});

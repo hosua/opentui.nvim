@@ -1,6 +1,7 @@
 // opentui-nvim: the one compiled host every OpenTUI-based nvim plugin shares.
 //   run <entry>     load a plugin's app    html2md ...   mdream conversion
 //   md view ...     markdown viewer        modules       list what is inside
+import "./no_user_timing.ts"; // first: React reads `console.timeStamp` when it loads
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { convert, FetchError, fetchText, HTML2MD_HELP, REDIRECT_MODES, type Redirects, readStdin, urlToMarkdown } from "./cmd/html2md.ts";

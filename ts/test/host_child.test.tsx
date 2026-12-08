@@ -213,6 +213,29 @@ describe("a window stacked on another", () => {
     expect(a.events("one").filter((e) => e.action === "select")).toHaveLength(1);
   });
 
+  test("a click on the parent behind the stacked window is not for the parent", async () => {
+    const a = await start();
+    const rowOf = (f: string, text: string) => f.split("\n").findIndex((l) => l.includes(text));
+    const y = rowOf(await a.frame(), "beta");
+    expect(y).toBeGreaterThan(0);
+    await a.send("root", "child_open", { child: "kid", width: 30, height: 8 });
+    await a.send("kid", "mount", mount(list("palette", "Palette", ["one", "two"])));
+    // the left edge of the parent is still visible beside the overlay
+    await act(async () => {
+      await a.setup.mockMouse.click(3, y);
+    });
+    await a.tick();
+    expect(a.events("root").filter((e) => e.action === "select")).toEqual([]);
+    await a.send("kid", "close", { reason: "select" });
+    for (let i = 0; i < 2; i++) {
+      await act(async () => {
+        await a.setup.mockMouse.click(3, y);
+      });
+      await a.tick();
+    }
+    expect(a.events("root").filter((e) => e.action === "select")).toEqual([expect.objectContaining({ row: "beta" })]);
+  });
+
   test("a title patch retitles a window drawn by this process", async () => {
     const a = await start();
     await a.send("root", "child_open", { child: "kid", width: 30, height: 8 });

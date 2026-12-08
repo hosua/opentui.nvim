@@ -43,6 +43,7 @@
     { "name": "rule 07 legends", "path": "rule-07-legends.md", "type": "concept" },
     { "name": "settings-window", "path": "settings-window.md", "type": "concept" },
     { "name": "specs and errors", "path": "specs-and-errors.md", "type": "concept" },
+    { "name": "stacked windows", "path": "stacked.md", "type": "concept" },
     { "name": "theme", "path": "theme.md", "type": "concept" },
     { "name": "ui.app", "path": "ui.app.md", "type": "function" },
     { "name": "ui.confirm", "path": "ui.confirm.md", "type": "function" },
@@ -65,7 +66,7 @@
     { "name": "function", "count": 21, "slug": "function" },
     { "name": "handle", "count": 16, "slug": "handle" },
     { "name": "config", "count": 3, "slug": "config" },
-    { "name": "concept", "count": 9, "slug": "concept" },
+    { "name": "concept", "count": 10, "slug": "concept" },
     { "name": "command", "count": 2, "slug": "command" },
     { "name": "library", "count": 9, "slug": "library" }
   ]

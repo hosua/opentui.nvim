@@ -308,6 +308,10 @@ function M.close_pager()
   if p and p.prev and vim.api.nvim_win_is_valid(p.prev) then
     pcall(vim.api.nvim_set_current_win, p.prev)
   end
+  if p then
+    -- thousands of rows and spans just went (`:hi`): the pager is not a session, so nothing else asks
+    require("opentui.heap").release()
+  end
 end
 
 --- Open the scrolling pager over everything. It takes focus: its keys are buffer-local.
@@ -371,6 +375,7 @@ function M.open_pager(req, model, on_close)
     callback = function()
       if M.pager and M.pager.f == f then
         M.pager = nil
+        require("opentui.heap").release()
         if on_close then
           vim.schedule(on_close)
         end

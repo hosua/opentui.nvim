@@ -274,6 +274,36 @@ describe("ui.toast corners and stacking", function()
     b.close()
   end)
 
+  it("a new toast writes its own place only, not every open toast's", function()
+    local open = {}
+    -- three and a fourth: a headless screen has 24 lines, and a toast is 5 of them with its border
+    for i = 1, 3 do
+      open[i] = ui.toast({ "toast " .. i }, { position = "bottom_right", timeout_ms = 5000 })
+    end
+    local others, set_config = 0, vim.api.nvim_win_set_config
+    local watched = {}
+    for _, t in ipairs(open) do
+      watched[t.win] = true
+    end
+    vim.api.nvim_win_set_config = function(win, c)
+      if watched[win] then
+        others = others + 1
+      end
+      return set_config(win, c)
+    end
+    local ok_, newest = pcall(ui.toast, { "toast 4" }, { position = "bottom_right", timeout_ms = 5000 })
+    vim.api.nvim_win_set_config = set_config
+    ok(ok_, tostring(newest))
+    eq(0, others, "writes to windows that did not move")
+    local prev = cfg(open[3])
+    local c = cfg(newest)
+    eq(c.row + c.height + 2, prev.row, "it still lands over the one before")
+    for _, t in ipairs(open) do
+      t.close()
+    end
+    newest.close()
+  end)
+
   it("top_right and bottom_right do not share a stack", function()
     local a = ui.toast({ "one" }, { position = "top_right", timeout_ms = 5000 })
     local b = ui.toast({ "two" }, { position = "bottom_right", timeout_ms = 5000 })

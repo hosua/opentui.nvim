@@ -141,6 +141,7 @@ M.table = {
   preview_markdown = true, -- on_preview's cb takes { markdown = text }
   preview_styled = true, -- on_preview's cb takes { styled = { { { "text", "warn" }, … }, … } }
   hide_count = true, -- section.hide_count: the header has no (N)
+  child_windows = true, -- a spec's parent = handle | true draws the window inside the parent's process (no process of its own)
 }
 
 --- Does the installed popup.nvim's `float.toast` take `close_on_activity`? (popup.nvim b28266f.)

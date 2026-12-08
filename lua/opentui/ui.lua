@@ -304,8 +304,10 @@ end
 --- does nothing when the window already has the cursor in terminal mode.
 function Handle:focus()
   local win
-  if self.session and self.session.term and self.session.term.float then
-    win = self.session.term.float.win
+  local term = self.session and self.session.term
+  if term and (term.float or term.host_float) then
+    -- a window stacked on another has no float: the cursor is in the one that draws it
+    win = (term.float or term.host_float).win
   elseif self.fallback then
     win = self.fallback.win()
   end
@@ -442,7 +444,17 @@ local function map_focus_key(h)
 end
 
 local function open_opentui(h)
-  local ok, session = pcall(require("opentui.session").new, h.norm, { launch = M.launch })
+  local launch, parent = M.launch, nil
+  if h.parent then
+    -- stacked on a window of the same editor: drawn inside that window's process, not in one of its own
+    parent = require("opentui.child").resolve(h.parent)
+    if parent and require("opentui.child").stackable(h.norm) then
+      launch = require("opentui.child").launcher(parent)
+    else
+      parent = nil
+    end
+  end
+  local ok, session = pcall(require("opentui.session").new, h.norm, { launch = launch, parent = parent })
   if not ok then
     notify("cannot open the window: " .. tostring(session), vim.log.levels.ERROR)
     h.closed = true
@@ -487,10 +499,27 @@ local function open_popup(h)
   h.fallback = fb
 end
 
+--- `parent` is not part of a window's spec: it says where the window is drawn. `true` is "over the OpenTUI
+--- window that has the cursor", a handle is "over that window". Returns the spec without it, and it.
+--- @param spec any
+--- @return any spec, table|boolean|nil parent
+local function split_parent(spec)
+  if type(spec) ~= "table" or spec.parent == nil then
+    return spec, nil
+  end
+  local p = spec.parent
+  if p ~= true and p ~= false and type(p) ~= "table" then
+    error("parent: expected true, false or a window handle, got " .. type(p), 3)
+  end
+  local plain = vim.tbl_extend("force", {}, spec)
+  plain.parent = nil
+  return plain, p or nil
+end
+
 --- Open (or refocus, or replace) the window for a normalised spec of any kind.
 --- @param norm table
 --- @return table handle
-local function open_norm(norm)
+local function open_norm(norm, parent)
   local existing = M.open_lists[norm.id]
   if existing and existing:is_open() then
     if vim.deep_equal(M.wire(existing.norm), M.wire(norm)) then
@@ -502,7 +531,7 @@ local function open_norm(norm)
     end
     existing:close "replaced"
   end
-  local h = setmetatable({ norm = norm }, Handle)
+  local h = setmetatable({ norm = norm, parent = parent }, Handle)
   M.open_lists[norm.id] = h
   local choice, why = M.choose(norm, environment())
   if norm.kind == "app" and choice == "popup" then
@@ -566,35 +595,40 @@ end
 --- @param spec table
 --- @return table handle
 function M.list(spec)
-  return open_norm(specs.normalize(spec))
+  local plain, parent = split_parent(spec)
+  return open_norm(specs.normalize(plain), parent)
 end
 
 --- Rows in columns, sortable with `s`. `columns = { { id, title, width, align } }`, rows `{ id, cells = { [column id] = text } }`.
 --- @param spec table
 --- @return table handle
 function M.table(spec)
-  return open_norm(pane.normalize("table", spec))
+  local plain, parent = split_parent(spec)
+  return open_norm(pane.normalize("table", plain), parent)
 end
 
 --- Nested rows with `children`; a node with `lazy = true` is filled by `on_expand(node, cb)`.
 --- @param spec table
 --- @return table handle
 function M.tree(spec)
-  return open_norm(pane.normalize("tree", spec))
+  local plain, parent = split_parent(spec)
+  return open_norm(pane.normalize("tree", plain), parent)
 end
 
 --- A list of rows with a preview pane that is always there, fed by `on_preview(row, cb)`.
 --- @param spec table
 --- @return table handle
 function M.preview(spec)
-  return open_norm(pane.normalize("preview", spec))
+  local plain, parent = split_parent(spec)
+  return open_norm(pane.normalize("preview", plain), parent)
 end
 
 --- Tabs over lists, tables and trees: `tabs = { { id, title, spec } }`, switched with 1-9, `[` and `]`.
 --- @param spec table
 --- @return table handle
 function M.tabs(spec)
-  return open_norm(pane.normalize("tabs", spec))
+  local plain, parent = split_parent(spec)
+  return open_norm(pane.normalize("tabs", plain), parent)
 end
 
 --- A plugin's own screen: `entry` is a `.tsx` file that exports a component taking the `args`
@@ -612,7 +646,8 @@ end
 --- @param spec table
 --- @return table handle
 local function confirm(spec)
-  return open_norm(dialog.normalize("confirm", spec))
+  local plain, parent = split_parent(spec)
+  return open_norm(dialog.normalize("confirm", plain), parent)
 end
 
 --- Whether anyone can see and answer a window: a UI is attached. Tests replace it with one that
@@ -659,13 +694,14 @@ local function pump(h)
     -- C-c does nothing in these windows (house rule): not forwarded, and the wait goes on.
     if c ~= "\3" then
       local session = h.session
-      if session and session.term and session.term.float and vim.api.nvim_buf_is_valid(session.term.float.buf) then
+      local float = session and session.term and (session.term.float or session.term.host_float)
+      if float and vim.api.nvim_buf_is_valid(float.buf) then
         local bytes = c
         if c:byte(1) == 0x80 then
           -- a key Neovim names (arrows, F-keys, mouse): the ones a terminal knows, nothing else
           bytes = TERM_KEYS[vim.fn.keytrans(c)]
         end
-        local chan = vim.bo[session.term.float.buf].channel
+        local chan = vim.bo[float.buf].channel
         if bytes and chan and chan > 0 then
           pcall(vim.api.nvim_chan_send, chan, bytes)
         end
@@ -789,7 +825,8 @@ M.confirm = setmetatable({
 --- @param spec table
 --- @return table handle
 function M.input(spec)
-  return open_norm(dialog.normalize("input", spec))
+  local plain, parent = split_parent(spec)
+  return open_norm(dialog.normalize("input", plain), parent)
 end
 
 --- A few settings. `spec.on_submit(values)` gets `{ [field id] = value }`; `spec.on_change(id, value)`
@@ -797,7 +834,8 @@ end
 --- @param spec table
 --- @return table handle
 function M.form(spec)
-  return open_norm(dialog.normalize("form", spec))
+  local plain, parent = split_parent(spec)
+  return open_norm(dialog.normalize("form", plain), parent)
 end
 
 --- A message that goes by on its own (see opentui.notify).

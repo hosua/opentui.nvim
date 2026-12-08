@@ -321,6 +321,9 @@ function M.open_pager(req, model, on_close)
   local float = require "popup.float"
   local env = { lines = vim.o.lines, columns = vim.o.columns }
   local lines, spans = model.flatten(req.rows)
+  for _, sp in ipairs(spans) do
+    sp.hl = M.guard(sp.hl, true) -- the spans are fresh from `flatten`: changed in place, not copied
+  end
   local width = math.max(20, math.min(env.columns - 4, 110))
   local height = math.max(3, math.min(#lines, env.lines - 6))
   local legend_w = model.legend_width(PAGER_LEGEND)
@@ -341,9 +344,7 @@ function M.open_pager(req, model, on_close)
       height = height,
     },
     lines = lines,
-    spans = vim.tbl_map(function(sp)
-      return vim.tbl_extend("force", sp, { hl = M.guard(sp.hl, true) })
-    end, spans),
+    spans = spans,
     title = " " .. req.title .. " ",
     footer = footer_of { legend = PAGER_LEGEND },
     footer_pos = "center",

@@ -179,3 +179,15 @@ From devdocs #26, shellcheck-md #2 and markdown-tuiview #4. Each is behind a `ui
   - `opentui-nvim run`: git-gud `diff.lua` (`run opentui/diff.tsx`), keymap-helper fallback. Stays.
   - `md view` CLI: used by `:OpenTUI md` and standalone in a terminal. Stays.
   - So `open()` only warns once (`vim.deprecate`). `:OpenTUI md` uses the internal `_open`. To migrate: keymap-helper drops its fallback (once old cores are gone); shellcheck-md moves `view.lua:144` to `ui.app`; git-gud moves its diff float to `ui.app` and drops the `Screen.tsx` env check. Then remove `open`, `legend_feed` and the file feed.
+
+## Memory audit (2026-12-07): `perf/core-memory`
+
+Numbers, method and the table of knobs are in `docs/memory.md`.
+
+- **The default build is minified (whitespace and syntax, names kept) with bytecode.** A window reaches its first frame in ~55 ms instead of ~170 ms (`make integration`'s `open_to_host_ready_ms` median: 144 ms before, 39 ms now) and its process is ~7 MiB smaller (ESM format, because the entry awaits at the top level). `OPENTUI_NVIM_DEBUG=1` (`make build-debug`) gives the readable build.
+- **Nothing heavy is loaded by `main.tsx` at start-up.** `mdream` (a WASM instance, ~7 MiB private) initialises on its first call; `runtime.ts` (and with it `@opentui/react`'s plugin installer) loads inside `run` and `app` only. A `host` window used to pay for both.
+- **`OPENTUI_NVIM_SLIM=1` is opt-in, not the default.** It drops the packages no owned plugin imports (Solid, three.js, WebGPU, QR codes, SSH): 115 MB instead of 150 MB, and 9 MiB less per process. The default stays the full set because the first decision in this file promises it. Flipping the default is a one-line change in `build.ts` plus the `?:` in `modules.ts`.
+- **A window process ends when Neovim goes away.** `connectRpc(..., onDisconnect)` fires when the socket closes for any reason but our own `close()`; `host` and `app` then restore the terminal and exit with code 1 (Lua shows "the window process stopped"). Before, the read loop ended silently ("the app is on its own") and a window whose channel was closed while the pty stayed open drew for ever and answered no key. A killed Neovim was already covered by the pty hang-up (0 of 10 survivors before and after).
+- **Every job shares one `on_exit` function.** Neovim 0.12.6 keeps a registry reference for every Lua callback given to `jobstart` and never frees it, so a per-window closure kept the whole window (spec, rows, session, float) alive: ~10 to 25 KB of Lua heap per window, for ever. `term.lua` now passes a module-level function and keeps the per-window closure in a table that is emptied when the job ends.
+- **`OPENTUI_NVIM_MEMLOG=<file>`** makes SIGUSR2 append one JSON line (`process.memoryUsage()`, JavaScriptCore `heapStats`, `smaps_rollup`) to the file. Off by default, costs nothing then.
+

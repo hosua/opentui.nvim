@@ -10,8 +10,8 @@ import { VERSION } from "../src/version.ts";
 
 const BIN = join(import.meta.dir, "../../bin/opentui-nvim");
 const FIX = join(import.meta.dir, "fixtures");
-/** `OPENTUI_NVIM_SLIM=1 make test`: the binary has no Solid, three.js, WebGPU, QR codes or SSH. */
-const SLIM = process.env.OPENTUI_NVIM_SLIM === "1";
+/** Default (slim) build: the binary has no Solid, three.js, WebGPU, QR codes or SSH. `OPENTUI_NVIM_FULL=1 make test` tests the full one. */
+const SLIM = process.env.OPENTUI_NVIM_FULL !== "1";
 
 async function bin(args: string[], o: { cwd?: string; stdin?: string } = {}) {
   const p = Bun.spawn([BIN, ...args], {
@@ -50,7 +50,7 @@ describe("opentui-nvim binary", () => {
       expect(results.map((x) => x.name).sort()).toEqual(Object.keys(MODULES).sort());
       expect(r.code).toBe(0);
       const text = await bin(["modules"], { cwd: dir });
-      // `OPENTUI_NVIM_SLIM=1 make test` builds and tests the binary without the heavy packages
+      // the default build leaves out the heavy packages; `OPENTUI_NVIM_FULL=1 make test` checks them
       if (!SLIM) {
         expect(text.out).toContain("ok    @opentui/three");
         expect(text.out).toContain("ok    bun-webgpu");

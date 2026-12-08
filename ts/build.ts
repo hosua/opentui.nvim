@@ -4,7 +4,9 @@
 // Memory and startup (measured, docs/memory.md): the default build is minified (whitespace and
 // syntax, names kept so a stack trace stays readable) and carries JavaScriptCore bytecode, which
 // takes a window from ~180 ms to ~55 ms to its first frame and saves ~7 MiB per process.
-//   OPENTUI_NVIM_SLIM=1    leave out Solid, three.js, WebGPU, QR codes and SSH (see src/modules.ts)
+// The default build is slim: no Solid, three.js, WebGPU, QR codes or SSH (see src/modules.ts; no owned
+// plugin imports them, ~9 MiB less per window).
+//   OPENTUI_NVIM_FULL=1    bundle them too (the whole OpenTUI API index)
 //   OPENTUI_NVIM_DEBUG=1   no minify, no bytecode: readable source in the binary for debugging
 //   OPENTUI_NVIM_OUT=path  where to write the binary (default ../bin/opentui-nvim)
 import { mkdirSync } from "node:fs";
@@ -12,6 +14,7 @@ import { dirname } from "node:path";
 
 const libc = process.env.OPENTUI_NVIM_LIBC === "musl" ? "musl" : "glibc";
 const debug = process.env.OPENTUI_NVIM_DEBUG === "1";
+const slim = process.env.OPENTUI_NVIM_FULL !== "1";
 const outfile = process.env.OPENTUI_NVIM_OUT ?? "../bin/opentui-nvim";
 mkdirSync(dirname(outfile), { recursive: true });
 const result = await Bun.build({
@@ -23,11 +26,11 @@ const result = await Bun.build({
   bytecode: !debug,
   define: {
     "process.env.OPENTUI_LIBC": JSON.stringify(libc),
-    "process.env.OPENTUI_NVIM_SLIM": JSON.stringify(process.env.OPENTUI_NVIM_SLIM === "1" ? "1" : "0"),
+    "process.env.OPENTUI_NVIM_FULL": JSON.stringify(slim ? "0" : "1"),
   },
 });
 if (!result.success) {
   for (const log of result.logs) console.error(String(log));
   process.exit(1);
 }
-console.log(`built ${outfile} (${libc}${debug ? ", debug" : ""}${process.env.OPENTUI_NVIM_SLIM === "1" ? ", slim" : ""})`);
+console.log(`built ${outfile} (${libc}${debug ? ", debug" : ""}${slim ? ", slim" : ", full"})`);

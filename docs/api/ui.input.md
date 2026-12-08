@@ -12,6 +12,7 @@
 - `history`: `↑` steps back through earlier entries, `↓` forward again and, past the newest, back to what was typed. A string is an id: the entries are kept in `stdpath("state")/opentui/history/<id>.json` (newest first, at most 100, written atomically), and every submitted text is added. A list of strings is used as given and not saved. A secret has no history. The `popup` fallback has none: the command line keeps its own.
 - `keys`, `on_action`: only chords (`<C-x>`, `<A-x>`) are accepted, because a plain key is text. See [keys table](keys.md).
 - `width`, `height`, `renderer`, `modal`, `on_close`.
+- `parent` (`true` or a handle): draw the window inside the process of an open window instead of in a process of its own, see [stacked windows](stacked-windows.md). `ui.features.child_windows`.
 
 ## Examples
 

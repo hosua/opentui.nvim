@@ -9,6 +9,7 @@
 - `lazy = true`: the node is filled by `on_expand(node, cb)`. It shows a loading row until `cb(children)`, `cb(nil, message)` or 5 s.
 - `on_expand(node, cb)`: `cb(children)` fills the node; `cb(nil, "message")` shows the error under it.
 - `intro`, `empty`, `multi`, `search`, `keys`, `on_select`, `on_action`, `on_marks`, `preview`, `esc`, `select_desc`: as in [ui.list](ui.list.md).
+- `parent` (`true` or a handle): draw the window inside the process of an open window instead of in a process of its own, see [stacked windows](stacked-windows.md). `ui.features.child_windows`.
 
 ## Examples
 

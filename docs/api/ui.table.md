@@ -13,6 +13,7 @@
 - `intro`: lines above the header. `empty`: the text of an empty table.
 - `search`: `true` or `"jump"` (`/`, `n`, `N`), or `"filter"` (`ui.features.table_search_filter`): `/` narrows the rows as you type, with a query line (`/text`, `N of M`), `⏎` keeps the filter, `Esc` clears it, and a filter that leaves nothing shows `No matches`. In a tree table the rows above a match stay, open.
 - `multi`, `keys`, `on_select`, `on_action`, `on_marks`, `preview`, `esc`, `select_desc`, `free_keys` work as in [ui.list](ui.list.md).
+- `parent` (`true` or a handle): draw the window inside the process of an open window instead of in a process of its own, see [stacked windows](stacked-windows.md). `ui.features.child_windows`.
 
 ## Examples
 

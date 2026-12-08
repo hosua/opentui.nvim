@@ -1051,6 +1051,86 @@
      "focused": "yes"
     }
    }
+  },
+  {
+   "name": "child_open",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "child_open",
+    "payload": {"child": "otn-1-2", "width": 40, "height": 10}
+   }
+  },
+  {
+   "name": "child_open without a size",
+   "valid": false,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "child_open",
+    "payload": {"child": "otn-1-2"}
+   }
+  },
+  {
+   "name": "child_drop",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "child_drop",
+    "payload": {"child": "otn-1-2"}
+   }
+  },
+  {
+   "name": "child_drop with an empty id",
+   "valid": false,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "child_drop",
+    "payload": {"child": ""}
+   }
+  },
+  {
+   "name": "child_closed",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "otn-1-2",
+    "name": "child_closed",
+    "payload": {"reason": "quit"}
+   }
+  },
+  {
+   "name": "child_closed without a reason",
+   "valid": false,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "child_closed",
+    "payload": {}
+   }
+  },
+  {
+   "name": "hello with features",
+   "valid": true,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "hello",
+    "payload": {"protocol": 1, "binary_version": "0.1.0", "kind": "host", "chan": 3, "features": ["child"]}
+   }
+  },
+  {
+   "name": "hello with features that is not a list",
+   "valid": false,
+   "message": {
+    "v": 1,
+    "session": "s-1",
+    "name": "hello",
+    "payload": {"protocol": 1, "binary_version": "0.1.0", "kind": "host", "chan": 3, "features": "child"}
+   }
   }
  ],
  "specs": [

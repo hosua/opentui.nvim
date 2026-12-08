@@ -3,7 +3,14 @@
 // It holds no plugin knowledge: Lua owns the data and the actions, this only draws and reports.
 import { useTerminalDimensions } from "@opentui/react";
 import { useEffect, useRef, useState } from "react";
-import { DEFAULT_LEGEND_STYLE, type LegendStyle, legendStyleFromMount, type PriorityItem } from "../lib/legend.ts";
+import {
+  DEFAULT_LEGEND_STYLE,
+  footerItems,
+  footerWidth,
+  type LegendStyle,
+  legendStyleFromMount,
+  type PriorityItem,
+} from "../lib/legend.ts";
 import type { PatchPayload } from "../lib/protocol.ts";
 import { PROTOCOL } from "../lib/protocol.ts";
 import type { Rpc } from "../lib/rpc.ts";
@@ -30,6 +37,26 @@ export type AnySpec = ListSpec | TableSpec | TreeSpec | TabsSpec | ConfirmSpec |
 export const KINDS = ["list", "table", "tree", "tabs", "confirm", "input", "form"] as const;
 const BODIES = ["list", "table", "tree", "tabs"];
 
+/** A window Lua stacked on this one: it lives in this process and speaks as its own session. */
+interface Overlay {
+  id: string;
+  rpc: Rpc;
+  /** The inner size Lua asked for, in cells; the box is that plus its border, never more than the parent. */
+  w: number;
+  h: number;
+}
+
+/** The overlay's outer box: the size asked for plus the border, widened to its legend, never beyond `room`. */
+export function overlayBox(
+  o: { w: number; h: number },
+  legendW: number,
+  room: { w: number; h: number },
+): { w: number; h: number; left: number; top: number } {
+  const w = Math.min(Math.max(o.w + 2, legendW + 2), room.w);
+  const h = Math.min(o.h + 2, room.h);
+  return { w, h, left: Math.floor((room.w - w) / 2), top: Math.floor((room.h - h) / 2) };
+}
+
 export interface HostProps {
   rpc: Rpc;
   /** A spec to show at once (standalone, driver). Live hosts wait for `mount`. */
@@ -43,6 +70,12 @@ export interface HostProps {
   size?: { w: number; h: number };
   /** Milliseconds the cursor rests before a preview is asked for (the driver uses 0). */
   debounce?: number;
+  /** False hands the keyboard to a window on top (a stacked window, or the parent while one is open). */
+  active?: boolean;
+  /** Draws the border, title and legend itself, inside a parent's process (a stacked window). Default: when not inside Neovim. */
+  chrome?: boolean;
+  /** Told the width the legend needs, so a stacked window can be at least as wide as its legend. */
+  onLegendWidth?: (w: number) => void;
 }
 
 export function HostApp(p: HostProps) {
@@ -54,6 +87,8 @@ export function HostApp(p: HostProps) {
   const [legend, setLegend] = useState<PriorityItem[]>([]);
   const [legendStyle, setLegendStyle] = useState<LegendStyle>(DEFAULT_LEGEND_STYLE);
   const [icons, setIcons] = useState<LevelIcons>(DEFAULT_ICONS);
+  const [title, setTitle] = useState<{ text?: string; danger?: boolean }>({});
+  const [overlays, setOverlays] = useState<Overlay[]>([]);
   const widget = useRef<DialogApi | null>(null);
   const rpc = p.rpc;
 
@@ -72,17 +107,68 @@ export function HostApp(p: HostProps) {
         setMounts((n) => n + 1);
       }),
       rpc.on("theme", (m) => setTheme(themeFromMessage(m as never))),
-      rpc.on("patch", (m) => widget.current?.dispatch({ type: "patch", ops: (m as unknown as PatchPayload).ops })),
+      rpc.on("patch", (m) => {
+        const ops = (m as unknown as PatchPayload).ops;
+        widget.current?.dispatch({ type: "patch", ops });
+        // inside Neovim the float's border shows the title; a window drawn by this process shows it itself
+        for (const op of ops) {
+          if (op.path === "title" && typeof op.value === "string") setTitle((t) => ({ ...t, text: op.value as string }));
+          else if (op.path === "danger") setTitle((t) => ({ ...t, danger: op.value === true }));
+        }
+      }),
       rpc.on("close", (m) => exit.current(String(m.reason ?? "close"))),
+      // a window Lua stacked on this one: drawn here instead of in a process of its own
+      rpc.on("child_open", (m) => {
+        const id = String(m.child ?? "");
+        const child = id ? rpc.child?.(id) : undefined;
+        if (!child) return;
+        const o = { id, rpc: child, w: Number(m.width) || 0, h: Number(m.height) || 0 };
+        setOverlays((all) => [...all.filter((x) => x.id !== id), o]);
+      }),
+      rpc.on("child_drop", (m) => {
+        const id = String(m.child ?? "");
+        setOverlays((all) => {
+          for (const o of all) if (o.id === id) o.rpc.close();
+          return all.filter((x) => x.id !== id);
+        });
+      }),
     ];
     if (rpc.live)
       rpc
-        .request("hello", { protocol: PROTOCOL, binary_version: VERSION, kind: "host", chan: rpc.chan })
+        .request("hello", {
+          protocol: PROTOCOL,
+          binary_version: VERSION,
+          kind: "host",
+          chan: rpc.chan,
+          ...(rpc.child ? { features: ["child"] } : {}),
+        })
         .catch(() => exit.current("error"));
     return () => {
       for (const f of off) f();
     };
   }, [rpc]);
+
+  const legendKey = JSON.stringify(legend);
+  const { onLegendWidth } = p;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: legendKey is the content of legend
+  useEffect(() => {
+    if (!onLegendWidth) return;
+    const shown = footerItems(legend.map((i) => [i.key, i.desc] as const));
+    onLegendWidth(legendStyle.position === "bottom" ? footerWidth(shown, legendStyle.separator) : 0);
+  }, [legendKey, legendStyle, onLegendWidth]);
+
+  /** A stacked window ended (by itself or because Lua dropped it): say so, then take it off the screen. */
+  const ended = useRef(new Set<string>());
+  const endOverlay = async (o: Overlay, reason: string) => {
+    if (ended.current.has(o.id)) return;
+    ended.current.add(o.id);
+    // `closing` goes first and is awaited, so Lua has the reason before it hears the window is gone
+    await o.rpc.request("closing", { reason }, 1000).catch(() => {});
+    o.rpc.notify("child_closed", { reason });
+    setOverlays((all) => all.filter((x) => x.id !== o.id));
+    o.rpc.close();
+    ended.current.delete(o.id);
+  };
 
   const ready = useRef(false);
   useEffect(() => {
@@ -100,7 +186,14 @@ export function HostApp(p: HostProps) {
   };
   const body = (inner: { w: number; h: number }) => {
     const keys = spec.kind === "confirm" || spec.kind === "input" || spec.kind === "form" ? spec.keys : undefined;
-    const props = { size: inner, apiRef: widget, onLegend: setLegend, onEffect: effect, keys };
+    const props = {
+      size: inner,
+      apiRef: widget,
+      onLegend: setLegend,
+      onEffect: effect,
+      keys,
+      active: (p.active ?? true) && overlays.length === 0,
+    };
     switch (spec.kind) {
       case "list":
       case "table":
@@ -115,20 +208,49 @@ export function HostApp(p: HostProps) {
         return <Form key={mounts} spec={spec} {...props} />;
     }
   };
-  return (
+  const main = (
     <Window
-      title={spec.title ?? ""}
+      title={title.text ?? spec.title ?? ""}
       theme={theme}
       size={size}
       rpc={rpc}
       legend={legend}
       min={BODIES.includes(spec.kind) ? undefined : DIALOG_MIN_SIZE}
-      danger={spec.kind === "confirm" && spec.danger === true}
+      chrome={p.chrome}
+      danger={title.danger ?? (spec.kind === "confirm" && spec.danger === true)}
       level={spec.kind === "confirm" ? (spec.level as Level | undefined) : undefined}
       icons={icons}
       legendStyle={legendStyle}
     >
       {body}
     </Window>
+  );
+  if (overlays.length === 0) return main;
+  return (
+    <>
+      {main}
+      {overlays.map((o, i) => (
+        <OverlayHost key={o.id} o={o} room={size} theme={theme} top={i === overlays.length - 1} onEnd={(r) => void endOverlay(o, r)} />
+      ))}
+    </>
+  );
+}
+
+/** One stacked window: a nested host over the parent, centred, with its own border, title and legend. */
+function OverlayHost(p: { o: Overlay; room: { w: number; h: number }; theme: Theme; top: boolean; onEnd: (reason: string) => void }) {
+  const [legendW, setLegendW] = useState(0);
+  const box = overlayBox(p.o, legendW, p.room);
+  return (
+    <box position="absolute" left={box.left} top={box.top} width={box.w} height={box.h} zIndex={10}>
+      <HostApp
+        rpc={p.o.rpc}
+        theme={p.theme}
+        size={{ w: box.w, h: box.h }}
+        chrome
+        active={p.top}
+        onLegendWidth={setLegendW}
+        onExit={p.onEnd}
+      />
+    </box>
   );
 }

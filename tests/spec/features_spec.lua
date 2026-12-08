@@ -304,6 +304,7 @@ describe("ui.features", function()
       legend_config = true, -- tests/spec/legend_style_spec.lua
       rules = true, -- tests/spec/settings_spec.lua
       settings_window = true, -- tests/spec/settings_spec.lua
+      child_windows = true, -- tests/spec/child_spec.lua
     }
     for flag in pairs(features.table) do
       ok(PROBES[flag] or elsewhere[flag], "no check for features." .. flag)

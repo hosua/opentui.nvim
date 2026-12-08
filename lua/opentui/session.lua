@@ -46,6 +46,16 @@ function M.by_list(list_id)
   end
 end
 
+--- @return table|nil the live session whose float is the window `win`
+function M.by_win(win)
+  for _, s in pairs(sessions) do
+    local f = s.term and s.term.float
+    if f and f.win == win and s.state ~= "closed" then
+      return s
+    end
+  end
+end
+
 --- Whether `chan` is this session's own RPC client: an rpc channel whose client info carries the
 --- session id (the binary sets it with nvim_set_client_info). Tests replace it with a stub.
 --- @type fun(chan: integer, session_id: string): boolean
@@ -135,10 +145,16 @@ function Session:on_hello(p)
     vim.schedule(M.on_mismatch)
     return
   end
-  if not M.check_chan(p.chan, self.id) then
+  if self.parent then
+    -- a stacked window speaks on its parent's connection: the channel is the parent's
+    if p.chan ~= self.parent.chan then
+      error(("channel %s is not the connection of this window's parent"):format(tostring(p.chan)))
+    end
+  elseif not M.check_chan(p.chan, self.id) then
     error(("channel %s is not this session's client"):format(tostring(p.chan)))
   end
   self.chan = p.chan
+  self.features = p.features
   self.state = "mounted"
   self.binary_version = p.binary_version
   local theme = self.theme_message()
@@ -248,6 +264,24 @@ end
 
 function Session:on_closing(p)
   self.close_reason = p.reason
+end
+
+--- A stacked window ended inside its parent's process (the user closed it, or it answered `close`).
+function Session:on_child_closed(p)
+  if not self.parent then
+    error "child_closed from a window that is not stacked on another"
+  end
+  self.close_reason = self.close_reason or p.reason
+  self:teardown(self.close_reason)
+end
+
+--- Close the windows stacked on this one at once: their overlays go with this window's process, so
+--- nobody is left to answer a polite `close`. Their `on_close` hears "parent".
+function Session:close_children()
+  for _, c in pairs(self.children) do
+    c.close_reason = "parent"
+    c:teardown "parent"
+  end
 end
 
 --- Apply ops to the TUI now, or once it is ready.
@@ -398,6 +432,7 @@ function Session:close(reason)
   self.close_reason = self.close_reason or reason
   local polite = self.state == "mounted" and self.chan ~= nil
   self.state = "closing"
+  self:close_children()
   self:restore_focus()
   if polite then
     self:send("close", { reason = reason })
@@ -429,6 +464,10 @@ function Session:teardown(reason, tail, code)
   end
   self.state = "closed"
   reason = reason or self.close_reason or "quit"
+  self:close_children()
+  if self.parent then
+    self.parent.children[self.id] = nil
+  end
   if self.timer and not self.timer:is_closing() then
     self.timer:stop()
     self.timer:close()
@@ -486,7 +525,7 @@ function Session:exited(code, tail)
 end
 
 --- @param norm table from opentui.spec
---- @param o { launch: fun(opts: table): table, theme_message: (fun(): table)|nil }
+--- @param o { launch: fun(opts: table): table, theme_message: (fun(): table)|nil, parent: table|nil } `parent`: the session whose process draws this window (see opentui.child), `launch` then comes from `child.launcher`
 --- @return table session
 function M.new(norm, o)
   counter = counter + 1
@@ -498,6 +537,8 @@ function M.new(norm, o)
     queue = {},
     marked = {},
     query = "",
+    children = {},
+    parent = o.parent,
     theme_message = o.theme_message or function()
       return require("opentui.theme").message()
     end,
@@ -512,6 +553,9 @@ function M.new(norm, o)
     end
   end
   sessions[id] = session
+  if o.parent then
+    o.parent.children[id] = session
+  end
   -- where the cursor goes back to when the window closes
   session.origin = vim.api.nvim_get_current_win()
   session.unsubscribe = require("opentui.theme").subscribe(function()
@@ -558,6 +602,9 @@ function M.new(norm, o)
   if not ok or not term then
     session.state = "closed"
     sessions[id] = nil
+    if o.parent then
+      o.parent.children[id] = nil
+    end
     session.unsubscribe()
     session.unsubscribe = nil
     error(ok and "could not open the window" or term, 0)

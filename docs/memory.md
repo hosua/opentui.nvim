@@ -148,3 +148,8 @@ Standalone host list, 200 rows, `j`/`k` at 10 keys/s, RSS and anonymous memory a
 - While measuring, a collection runs every 32 KB of source: without it the 2.4 MB page peaked at 354 MB (290 MB anonymous) from garbage waiting for the collector, with it 150 MB. A second delayed collection and `MIMALLOC_PURGE_DELAY` did not lower the settled level (146 vs 139 to 145 MB), so neither is used.
 - What a chunked page cannot split: one block. A 4.8 MB table (or code block) is one chunk; the viewer holds all of it while it is near the view.
 - The 200 ms re-render timer is gone: the page's scroll position comes from the scrollbox's change event.
+
+## Stacked windows (`parent`)
+
+- A second window over a screen was a second process: git-gud Home + its palette peaked at +232M over the editor, nvim-proc-mgr's table + kill confirm at +225M.
+- With `parent = handle | true` the window is an overlay of the parent's process (see [stacked windows](api/stacked-windows.md)): one process, so one floor. Numbers are in the pull request that added it.

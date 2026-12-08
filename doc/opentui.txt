@@ -339,6 +339,13 @@ every marked row (marks = false on the key: only the cursor row);
 free_keys = { "p", "g" } on a list, table or tree gives those keys to the
 plugin; keys may be written <A-x>; section.hide_count leaves "(N)" out.
 
+Stacked windows: parent = handle (or true: the window with the cursor) in any
+list, table, tree, tabs, preview, confirm, input or form spec draws the window
+inside the parent's process instead of in one of its own (about 90 MB less).
+It has the keys while it is open; closing the parent closes it, its on_close
+hears "parent". A window that cannot be stacked opens on its own. See
+docs/api/stacked-windows.md and ui.features.child_windows.
+
 ==============================================================================
 HEALTH                                                *opentui-health*
 

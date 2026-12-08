@@ -15,6 +15,7 @@
 - `p` shows or hides the pane. `C-f` and `C-b` scroll it.
 - A window narrower than the pane needs draws the list alone. An answer for a row the cursor already left is dropped.
 - The other fields are those of [ui.list](ui.list.md). `preview = { position, size, on_preview, body_first }` also works on a list, table and tree.
+- `parent` (`true` or a handle): draw the window inside the process of an open window instead of in a process of its own, see [stacked windows](stacked-windows.md). `ui.features.child_windows`.
 
 ## Examples
 

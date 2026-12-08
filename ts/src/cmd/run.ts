@@ -3,7 +3,6 @@
 import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { installRuntime } from "../runtime.ts";
 
 export const RUN_HELP = `Usage: opentui-nvim run <entry.ts|tsx|js|jsx> [-- args...]
 
@@ -29,7 +28,8 @@ export async function runEntry(entry: string, args: string[]): Promise<number> {
     process.stderr.write(`opentui-nvim run: entry not found: ${path}\n`);
     return 1;
   }
-  installRuntime();
+  // loaded here, not at the top: it pulls in @opentui/react, which `version`, `host` and `html2md` never need
+  (await import("../runtime.ts")).installRuntime();
   process.argv = [process.argv[0] as string, path, ...args];
   let mod: Record<string, unknown>;
   try {

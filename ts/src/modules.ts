@@ -6,17 +6,37 @@
 // A loader is lazy: an app that never touches three never pays for it.
 export type Loader = () => Promise<Record<string, unknown>>;
 
+// The packages no owned plugin imports and that cost the most: Solid, three.js with WebGPU, QR codes,
+// SSH. The default build leaves them out: about 33 MB smaller and roughly 9 MB less memory in every
+// window process. `OPENTUI_NVIM_FULL=1 make build` bundles them (build.ts defines the flag; under
+// `bun test` it is read from the environment, so tests and binary agree).
 export const MODULES: Record<string, Loader> = {
+  ...(process.env.OPENTUI_NVIM_FULL !== "1"
+    ? {}
+    : {
+        "@opentui/solid": () => import("@opentui/solid"),
+        "@opentui/solid/components": () => import("@opentui/solid/components"),
+        "@opentui/solid/jsx-runtime": () => import("@opentui/solid/jsx-runtime"),
+        "@opentui/solid/jsx-dev-runtime": () => import("@opentui/solid/jsx-dev-runtime"),
+        "@opentui/keymap/solid": () => import("@opentui/keymap/solid"),
+        "@opentui/qrcode": () => import("@opentui/qrcode"),
+        "@opentui/qrcode/react": () => import("@opentui/qrcode/react"),
+        "@opentui/qrcode/solid": () => import("@opentui/qrcode/solid"),
+        "@opentui/ssh": () => import("@opentui/ssh"),
+        "@opentui/three": () => import("@opentui/three"),
+        "bun-webgpu": () => import("bun-webgpu"),
+        three: () => import("three"),
+        "three/webgpu": () => import("three/webgpu"),
+        "three/tsl": () => import("three/tsl"),
+        "solid-js": () => import("solid-js"),
+        "solid-js/store": () => import("solid-js/store"),
+      }),
   "@opentui/core": () => import("@opentui/core"),
   "@opentui/core/testing": () => import("@opentui/core/testing"),
   "@opentui/react": () => import("@opentui/react"),
   "@opentui/react/jsx-runtime": () => import("@opentui/react/jsx-runtime"),
   "@opentui/react/jsx-dev-runtime": () => import("@opentui/react/jsx-dev-runtime"),
   "@opentui/react/test-utils": () => import("@opentui/react/test-utils"),
-  "@opentui/solid": () => import("@opentui/solid"),
-  "@opentui/solid/components": () => import("@opentui/solid/components"),
-  "@opentui/solid/jsx-runtime": () => import("@opentui/solid/jsx-runtime"),
-  "@opentui/solid/jsx-dev-runtime": () => import("@opentui/solid/jsx-dev-runtime"),
   "@opentui/keymap": () => import("@opentui/keymap"),
   "@opentui/keymap/extras": () => import("@opentui/keymap/extras"),
   "@opentui/keymap/extras/graph": () => import("@opentui/keymap/extras/graph"),
@@ -25,21 +45,9 @@ export const MODULES: Record<string, Loader> = {
   "@opentui/keymap/html": () => import("@opentui/keymap/html"),
   "@opentui/keymap/opentui": () => import("@opentui/keymap/opentui"),
   "@opentui/keymap/react": () => import("@opentui/keymap/react"),
-  "@opentui/keymap/solid": () => import("@opentui/keymap/solid"),
-  "@opentui/qrcode": () => import("@opentui/qrcode"),
-  "@opentui/qrcode/react": () => import("@opentui/qrcode/react"),
-  "@opentui/qrcode/solid": () => import("@opentui/qrcode/solid"),
-  "@opentui/ssh": () => import("@opentui/ssh"),
-  "@opentui/three": () => import("@opentui/three"),
-  "bun-webgpu": () => import("bun-webgpu"),
-  three: () => import("three"),
-  "three/webgpu": () => import("three/webgpu"),
-  "three/tsl": () => import("three/tsl"),
   react: () => import("react"),
   "react/jsx-runtime": () => import("react/jsx-runtime"),
   "react/jsx-dev-runtime": () => import("react/jsx-dev-runtime"),
-  "solid-js": () => import("solid-js"),
-  "solid-js/store": () => import("solid-js/store"),
   mdream: () => import("./mdream.ts"),
   // The shared library: one specifier plus one per module.
   "opentui-nvim": () => import("./lib/index.ts"),

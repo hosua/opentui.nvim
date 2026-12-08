@@ -630,7 +630,8 @@ The runtime comes from the binary. Typecheck and unit tests run against the libr
 ## Limits
 
 - Solid apps must be precompiled. The React installer is the only one, so the Solid JSX transform is not installed.
-- The binary is about 135 MB. The OpenTUI native library, tree-sitter assets and `three` are inside it.
+- The binary is about 150 MB. The OpenTUI native library, tree-sitter assets and `three` are inside it. The default build leaves out Solid, `three`, WebGPU, QR codes and SSH (115 MB, and each window process uses about 9 MB less); a plugin app that imports one of them needs `make build-full`.
+- Each window is one process of about 96 MB resident, 30 MB of it private; the rest is the executable's own pages, shared between windows. See [docs/memory.md](docs/memory.md).
 - Only glibc is tested. Build with `OPENTUI_NVIM_LIBC=musl` for musl; that path is not tested.
 - `md view` search scrolls to the matching block and colours the match in paragraphs, headings and table cells. A match inside a code block is found but not coloured, and one that crosses a bold or a link in the middle of a word is not coloured either.
 - A same-host redirect to a soft-404 page looks like a real page.
@@ -638,7 +639,7 @@ The runtime comes from the binary. Typecheck and unit tests run against the libr
 ## Development
 
 ```bash
-make build        # bin/opentui-nvim (needs bun)
+make build        # bin/opentui-nvim (needs bun); build-full and build-debug are variants
 make test         # lua specs, then bun test + tsc + biome in ts/ against the built binary
 make integration  # the Lua launcher against the binary, throwaway XDG tree
 make smoke        # tmux: :OpenTUI md in a real nvim

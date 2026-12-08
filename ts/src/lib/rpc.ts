@@ -46,13 +46,20 @@ export function noRpc(session = "standalone"): Rpc {
 
 type Msg = unknown[];
 
-/** Connect to a msgpack-RPC server (Neovim's `--listen` socket) and speak the opentui protocol. */
-export async function connectRpc(address: string, session: string, timeoutMs = 5000): Promise<Rpc> {
+/**
+ * Connect to a msgpack-RPC server (Neovim's `--listen` socket) and speak the opentui protocol.
+ * `onDisconnect` runs once when Neovim goes away (killed, crashed, or it closed the channel), never
+ * for our own `close()`: a window process whose editor is gone has nothing left to draw for.
+ */
+export async function connectRpc(address: string, session: string, timeoutMs = 5000, onDisconnect?: () => void): Promise<Rpc> {
   const sock: Socket = connect(address);
   await new Promise<void>((resolve, reject) => {
     sock.once("connect", () => resolve());
     sock.once("error", reject);
   });
+  // a write to a peer that is gone raises EPIPE or ECONNRESET here: the read loop below sees the close
+  sock.on("error", () => {});
+  let closedByUs = false;
   let nextId = 0;
   const waiting = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }>();
   const handlers = new Map<string, Set<Handler>>();
@@ -109,6 +116,7 @@ export async function connectRpc(address: string, session: string, timeoutMs = 5
     }
     waiting.clear();
     settle();
+    if (!closedByUs) onDisconnect?.();
   })();
 
   const info = (await call("nvim_get_api_info", [])) as [number, unknown];
@@ -136,15 +144,16 @@ export async function connectRpc(address: string, session: string, timeoutMs = 5
     pending: () => waiting.size,
     idle: () => (waiting.size === 0 ? Promise.resolve() : new Promise<void>((r) => idleWaiters.push(r))),
     close() {
+      closedByUs = true;
       sock.destroy();
     },
   };
 }
 
 /** The Rpc for this process: connected when $NVIM and $OPENTUI_NVIM_SESSION are set, else standalone. */
-export async function openRpc(env: Record<string, string | undefined> = process.env): Promise<Rpc> {
+export async function openRpc(env: Record<string, string | undefined> = process.env, onDisconnect?: () => void): Promise<Rpc> {
   const addr = env.NVIM;
   const session = env[SESSION_ENV];
   if (!addr || !session) return noRpc(session ?? "standalone");
-  return await connectRpc(addr, session);
+  return await connectRpc(addr, session, undefined, onDisconnect);
 }

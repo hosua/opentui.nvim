@@ -160,4 +160,38 @@ describe("rpc", () => {
     expect(noRpc().pending()).toBe(0);
     await noRpc().idle();
   });
+
+  test("onDisconnect runs once when Neovim goes away, and not for our own close()", async () => {
+    const n = await start();
+    let lost = 0;
+    const rpc = await connectRpc(n.path, "s-1", 5000, () => lost++);
+    n.sock?.destroy();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(lost).toBe(1);
+    rpc.close();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(lost).toBe(1);
+
+    const n2 = new FakeNvim();
+    n2.answers.nvim_get_api_info = () => [7, {}];
+    await n2.listen();
+    let lost2 = 0;
+    const mine = await connectRpc(n2.path, "s-2", 5000, () => lost2++);
+    mine.close();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(lost2).toBe(0);
+    n2.stop();
+  });
+
+  test("a write after Neovim is gone does not raise: the close is how the process finds out", async () => {
+    const n = await start();
+    let lost = 0;
+    const rpc = await connectRpc(n.path, "s-1", 5000, () => lost++);
+    n.sock?.destroy();
+    n.server.close();
+    for (let i = 0; i < 20; i++) rpc.notify("event", { action: "x" });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(lost).toBe(1);
+    rpc.close();
+  });
 });

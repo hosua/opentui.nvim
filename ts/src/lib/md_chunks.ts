@@ -58,8 +58,8 @@ function bullet(line: string): string | null {
  * enormous list does not become one enormous chunk.
  */
 export function splitMarkdown(src: string, opt: ChunkOptions = {}): Chunk[] {
-  const maxLines = opt.lines ?? 40;
-  const maxChars = opt.chars ?? 6000;
+  const maxLines = opt.lines ?? 24;
+  const maxChars = opt.chars ?? 3000;
   const lines = src.split("\n");
   const text = (i: number) => (lines[i] as string).replace(/\r$/, "");
   // where a chunk may start (line indexes), and the definitions (label -> line index)

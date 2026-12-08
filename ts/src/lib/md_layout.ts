@@ -174,7 +174,7 @@ export class PageLayout {
 }
 
 /** Characters of source measured between two forced collections. Found by measuring a 2.4 MB page (docs/memory.md). */
-const GC_EVERY = 128 * 1024;
+const GC_EVERY = 32 * 1024;
 const collect = () => (globalThis as { Bun?: { gc(sync: boolean): void } }).Bun?.gc(true);
 
 /** A measured page: its chunks, their heights, and lookups over the blocks they hold. */

@@ -10,6 +10,8 @@ import { VERSION } from "../src/version.ts";
 
 const BIN = join(import.meta.dir, "../../bin/opentui-nvim");
 const FIX = join(import.meta.dir, "fixtures");
+/** `OPENTUI_NVIM_SLIM=1 make test`: the binary has no Solid, three.js, WebGPU, QR codes or SSH. */
+const SLIM = process.env.OPENTUI_NVIM_SLIM === "1";
 
 async function bin(args: string[], o: { cwd?: string; stdin?: string } = {}) {
   const p = Bun.spawn([BIN, ...args], {
@@ -48,8 +50,13 @@ describe("opentui-nvim binary", () => {
       expect(results.map((x) => x.name).sort()).toEqual(Object.keys(MODULES).sort());
       expect(r.code).toBe(0);
       const text = await bin(["modules"], { cwd: dir });
-      expect(text.out).toContain("ok    @opentui/three");
-      expect(text.out).toContain("ok    bun-webgpu");
+      // `OPENTUI_NVIM_SLIM=1 make test` builds and tests the binary without the heavy packages
+      if (!SLIM) {
+        expect(text.out).toContain("ok    @opentui/three");
+        expect(text.out).toContain("ok    bun-webgpu");
+      } else {
+        expect(text.out).not.toContain("@opentui/three");
+      }
       expect(text.out).not.toContain("fail ");
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -79,7 +86,7 @@ describe("opentui-nvim binary", () => {
     expect((await bin(["html2md", "--bogus"])).code).toBe(2);
   });
 
-  test("run loads a plugin app that shares the host's packages and needs no node_modules", async () => {
+  test.skipIf(SLIM)("run loads a plugin app that shares the host's packages and needs no node_modules", async () => {
     const dir = mkdtempSync(join(tmpdir(), "otn-run-"));
     try {
       copyFileSync(join(FIX, "probe.tsx"), join(dir, "probe.tsx"));

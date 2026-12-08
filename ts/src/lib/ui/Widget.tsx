@@ -83,12 +83,14 @@ export function Widget({ spec, size, onEffect, onLegend, apiRef, active = true, 
   const view = useMemo(() => kind.render(state as never, size, theme), [kind, state, size, theme]);
   const click = useCallback(
     (i: number, x: number) => {
+      // a window stacked on this one has the mouse too: a click behind it is not for this window
+      if (!active) return;
       const a = view.hit(i, x);
       if (a) dispatch(a);
     },
-    [view],
+    [view, active],
   );
-  const wheel = (dir: string | undefined) => dispatch({ type: "key", key: dir === "up" ? "k" : "j" });
+  const wheel = (dir: string | undefined) => active && dispatch({ type: "key", key: dir === "up" ? "k" : "j" });
   return (
     <>
       {view.rows.map((r, i) => (

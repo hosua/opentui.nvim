@@ -16,6 +16,7 @@
 - `on_select(row, ctx)`, `on_action(action, ctx)`, `on_close(reason)`, `on_marks(marked, ctx)`. `ctx` is `{ row, section, marked, query, handle }`.
 - `esc = "close"`, `start` (a row id), `select_desc`, `free_keys`, `preview`, `renderer`.
 - Layout: `section_style`, `row_columns`, `label_min`, `max_width`, `intro_title`, `intro_collapsed`.
+- `parent` (`true` or a handle): draw the window inside the process of an open window instead of in a process of its own, see [stacked windows](stacked-windows.md). `ui.features.child_windows`.
 
 ## Examples
 

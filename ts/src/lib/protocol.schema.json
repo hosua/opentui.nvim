@@ -4,8 +4,8 @@
   "description": "Source of truth for the messages between Lua (opentui.rpc) and the TUI (lib/rpc.ts). Both test suites validate test/fixtures/protocol_messages.json against it. Validators support: type, required, properties, additionalProperties, items, enum, const, minLength, minimum, $ref (a #/ pointer). `specs` below are the `mount.payload.spec` shapes of the dialog kinds (the list spec is described in lua/opentui/spec.lua `wire`); fixtures/protocol_messages.json `specs` check them from both sides. patch paths understood by the list host: `title`, `marks` (value: row ids), `sections.<section id>.rows` (value: rows or \"loading\"). Dialog hosts understand: confirm none; input `error` (value `{ text, message }`: the validation of that text, message \"\" clears it) and `completions` (value `{ base, items }`: candidates for that text); form `values` (value `{ [field id]: value }`). Dialog events (TUI to Lua, `event`): confirm `choice` (value: the choice key); input `change` and `submit` (value: the text) and `complete` (value: the text); form `change` (row: field id, value) and `submit` (value: `{ [field id]: value }`). Lua answers input events with `patch`, and a confirm, input or form submit with `close` reason `select`.",
   "protocol": 1,
   "directions": {
-    "tui_to_lua": ["hello", "event", "legend", "closing", "title", "call", "resize_request", "log"],
-    "lua_to_tui": ["mount", "theme", "patch", "close", "emit", "focus"]
+    "tui_to_lua": ["hello", "event", "legend", "closing", "title", "call", "resize_request", "log", "child_closed"],
+    "lua_to_tui": ["mount", "theme", "patch", "close", "emit", "focus", "child_open", "child_drop"]
   },
   "limits": {
     "app_min_width": 28,
@@ -689,6 +689,13 @@
         "chan": {
           "type": "integer",
           "minimum": 1
+        },
+        "features": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         }
       }
     },
@@ -818,6 +825,47 @@
         },
         "message": {
           "type": "string"
+        }
+      }
+    },
+    "child_open": {
+      "type": "object",
+      "required": ["child", "width", "height"],
+      "additionalProperties": false,
+      "properties": {
+        "child": {
+          "type": "string",
+          "minLength": 1
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "child_drop": {
+      "type": "object",
+      "required": ["child"],
+      "additionalProperties": false,
+      "properties": {
+        "child": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "child_closed": {
+      "type": "object",
+      "required": ["reason"],
+      "additionalProperties": false,
+      "properties": {
+        "reason": {
+          "type": "string",
+          "minLength": 1
         }
       }
     },

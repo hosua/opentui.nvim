@@ -21,9 +21,19 @@ M.TUI_TO_LUA = {
   call = true,
   resize_request = true,
   log = true,
+  child_closed = true,
 }
 --- Messages Lua sends.
-M.LUA_TO_TUI = { mount = true, theme = true, patch = true, close = true, emit = true, focus = true }
+M.LUA_TO_TUI = {
+  mount = true,
+  theme = true,
+  patch = true,
+  close = true,
+  emit = true,
+  focus = true,
+  child_open = true,
+  child_drop = true,
+}
 
 --- Wire: replaced by tests with a recorder.
 --- @type fun(chan: integer, envelope: table)

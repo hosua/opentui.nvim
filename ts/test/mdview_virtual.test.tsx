@@ -285,7 +285,7 @@ describe("MdView draws only what is near the view", () => {
       measurePage(b, opt, cache);
       const kept = [...cache.keys()].filter((k) => before.has(k) && before.get(k) === cache.get(k)).length;
       expect(kept).toBeGreaterThanOrEqual(b.length - 2);
-      expect(cache.size).toBe(new Set(b).size);
+      expect(cache.size).toBe(new Set(b.map((c) => c.src)).size);
     } finally {
       renderer.destroy();
     }

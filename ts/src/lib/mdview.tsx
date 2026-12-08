@@ -17,8 +17,8 @@ import { useOptionalApp } from "./app.tsx";
 import * as c from "./colors.ts";
 import { keyName } from "./keys.ts";
 import { type LegendItem, NAV, type PriorityItem } from "./legend.ts";
-import { splitMarkdown } from "./md_chunks.ts";
-import { BLOCK_GAP, type Measured, measurePage, type Page } from "./md_layout.ts";
+import { type Chunk, splitMarkdown } from "./md_chunks.ts";
+import { BLOCK_GAP, type Measured, type Page, PageLayout, tryMeasurePage } from "./md_layout.ts";
 import { extractLinks, type MdLink, stepLink } from "./md_links.ts";
 import { highlightSpans, smartCase } from "./md_search.ts";
 import { initNav, type Nav, navKey } from "./nav.ts";
@@ -29,6 +29,8 @@ import { paint } from "./truecolor.ts";
 import { Legend, Line, TooSmall } from "./ui.tsx";
 
 export const MD_MIN = { w: 24, h: 5 };
+
+const EMPTY_LAYOUT = new PageLayout([]);
 
 /** Highlight scopes the bundled tree-sitter grammars and the markdown engine emit. */
 export function syntaxStyle(tc: boolean, owner: unknown, k?: Tokens): SyntaxStyle {
@@ -265,17 +267,15 @@ export function MdView(p: MdViewProps) {
   const linkRef = useRef(-1);
   linkRef.current = linkAt;
 
+  /** The saved position a new page starts at, kept until the page has been measured (it cannot scroll before that). */
+  const initialRef = useRef<number | null>(null);
   // A new page starts with no link chosen and, when asked, at its saved position.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a new page resets
   useEffect(() => {
     setLinkAt(-1);
     setNav(initNav());
     navRef.current = initNav();
-    const at = p.initialScroll;
-    if (at && at > 0) {
-      const t = setTimeout(() => sb.current?.scrollTo(at), 30);
-      return () => clearTimeout(t);
-    }
+    initialRef.current = p.initialScroll && p.initialScroll > 0 ? p.initialScroll : null;
   }, [content]);
 
   const items = useMemo(
@@ -298,20 +298,35 @@ export function MdView(p: MdViewProps) {
   const [cw, setCw] = useState(width);
   const userRender = p.renderBlock;
   const seenHeights = useRef<{ key: unknown[]; map: Map<string, Measured> }>({ key: [], map: new Map() });
-  const page = useMemo<Page>(() => {
+  const [retry, setRetry] = useState(0);
+  // The core cannot measure while the last frame is still going out to the terminal; then the page measures again a
+  // few milliseconds later, and until it has, the view keeps showing the page it had (or nothing, the first time).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: retry only asks again
+  const fresh = useMemo(() => {
     const key = [cw, userRender, tc];
     if (key.length !== seenHeights.current.key.length || key.some((k, i) => k !== seenHeights.current.key[i]))
       seenHeights.current = { key, map: new Map() };
-    return measurePage(
+    const page = tryMeasurePage(
       chunks,
       { renderer, style, width: cw, fg: paint(pal.text, tc), paddingX: 1, conceal: true, renderBlock: userRender },
       seenHeights.current.map,
     );
+    return page ? { page, chunks } : null;
     // a new theme builds a new page object, but measures nothing: the rows are cached under the key above
-  }, [chunks, cw, userRender, tc, renderer, style, pal.text]);
-  const { layout } = page;
+  }, [chunks, cw, userRender, tc, renderer, style, pal.text, retry]);
+  const built = useRef<{ page: Page; chunks: readonly Chunk[] } | null>(null);
+  if (fresh) built.current = fresh;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each failed try must arm the next one
+  useEffect(() => {
+    if (fresh) return;
+    const t = setTimeout(() => setRetry((n) => n + 1), 8);
+    return () => clearTimeout(t);
+  }, [fresh, retry]);
+  const page = built.current?.page ?? null;
+  const shown = built.current?.chunks ?? chunks;
+  const layout = page?.layout ?? EMPTY_LAYOUT;
   const [pos, setPos] = useState(Math.max(0, p.initialScroll ?? 0));
-  const lookups = useRef<{ page: Page; byKey: Map<string, number[]> }>({ page, byKey: new Map() });
+  const lookups = useRef<{ page: Page | null; byKey: Map<string, number[]> }>({ page, byKey: new Map() });
   if (lookups.current.page !== page) lookups.current = { page, byKey: new Map() };
   /** A search or link lookup over the page, kept until the page changes (n and N ask again for each press). */
   const lookup = (key: string, find: () => number[]): number[] => {
@@ -326,7 +341,7 @@ export function MdView(p: MdViewProps) {
   const offsets = (q: string): number[] => {
     if (q === "") return [];
     const has = smartCase(q);
-    return lookup(`q:${q}`, () => [...new Set(page.find(has, has))].sort((x, y) => x - y));
+    return lookup(`q:${q}`, () => [...new Set(page?.find(has, has) ?? [])].sort((x, y) => x - y));
   };
 
   const viewportRows = () => {
@@ -343,16 +358,23 @@ export function MdView(p: MdViewProps) {
     const hasLink = (raw: string) => needles.some((n) => raw.includes(n));
     // Links in one block share it: the n-th link of a block is the n-th one before it, so count back.
     const before = links.slice(0, idx).filter((l) => l.href === link.href && l.text === link.text).length;
-    return lookup(`l:${link.href}`, () => page.find(hasLink, hasLink))[before];
+    return lookup(`l:${link.href}`, () => page?.find(hasLink, hasLink) ?? [])[before];
   };
 
   /** The page's top-level headings with their rows: what the viewer's own `renderBlock` recorded, placed by the layout. */
-  const headingList = (): MdHeading[] => page.headings().map((h, index) => ({ index, ...h }));
+  const headingList = (): MdHeading[] => (page?.headings() ?? []).map((h, index) => ({ index, ...h }));
   const scrollTo = (n: number) => {
     const at = Math.max(0, Math.min(n, maxScroll()));
     setPos(at);
     sb.current?.scrollTo(at);
   };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a measured page is the cue; scrollTo reads refs
+  useEffect(() => {
+    if (!page || initialRef.current === null) return;
+    const at = initialRef.current;
+    initialRef.current = null;
+    scrollTo(at);
+  }, [page]);
   const api: MdViewApi = {
     scrollTop: () => sb.current?.scrollTop ?? 0,
     scrollTo,
@@ -479,7 +501,7 @@ export function MdView(p: MdViewProps) {
 
   // mount the chunks the view touches, plus a screen of margin on each side
   const margin = Math.max(bodyH, 10);
-  const [first, last] = layout.window(at - margin, at + bodyH + margin);
+  const [first, last] = page ? layout.window(at - margin, at + bodyH + margin) : [0, -1];
   return (
     <box flexDirection="column" width={width} height={height} backgroundColor={pal.page ? paint(pal.page, tc) : undefined}>
       {header && bar(head)}
@@ -488,12 +510,12 @@ export function MdView(p: MdViewProps) {
         {Array.from({ length: last - first + 1 }, (_, k) => (
           <markdown
             key={first + k}
-            content={chunks[first + k]}
+            content={shown[first + k]?.src}
             syntaxStyle={style}
             conceal
             fg={paint(pal.text, tc)}
             paddingX={1}
-            marginTop={first + k > 0 && k > 0 ? BLOCK_GAP : 0}
+            marginTop={k > 0 && !shown[first + k]?.tight ? BLOCK_GAP : 0}
             renderBlock={userRender}
             inlineHook={inlineHook}
           />

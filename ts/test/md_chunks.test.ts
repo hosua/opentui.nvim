@@ -2,13 +2,14 @@
 import { describe, expect, test } from "bun:test";
 import { splitMarkdown } from "../src/lib/md_chunks.ts";
 
-const cut = (src: string) => splitMarkdown(src, { lines: 1, chars: 1 });
+const cut = (src: string) => splitMarkdown(src, { lines: 1, chars: 1 }).map((c) => c.src);
+const plain = (src: string, o?: Parameters<typeof splitMarkdown>[1]) => splitMarkdown(src, o).map((c) => c.src);
 
 describe("splitMarkdown", () => {
   test("a short document is one chunk", () => {
-    expect(splitMarkdown("# T\n\ntext\n")).toEqual(["# T\n\ntext\n"]);
-    expect(splitMarkdown("")).toEqual([""]);
-    expect(splitMarkdown("\n\n")).toEqual(["\n\n"]);
+    expect(plain("# T\n\ntext\n")).toEqual(["# T\n\ntext\n"]);
+    expect(plain("")).toEqual([""]);
+    expect(plain("\n\n")).toEqual(["\n\n"]);
   });
 
   test("leading blank lines are dropped and every other line is kept, in order", () => {
@@ -45,6 +46,24 @@ describe("splitMarkdown", () => {
     expect(cut(["text", "", "    indented code", "", "next"].join("\n")).length).toBe(2);
   });
 
+  test("a bullet list with no blank line is cut between items and the pieces are tight; a loose or ordered one is not", () => {
+    const items = Array.from({ length: 10 }, (_, i) => `- item ${i}`);
+    const parts = splitMarkdown(["intro", "", ...items, "", "outro"].join("\n"), { lines: 3, chars: 1e9 });
+    expect(parts.length).toBeGreaterThan(3);
+    expect(parts.map((p) => p.tight)).toEqual(parts.map((_, i) => i > 0 && i < parts.length - 1));
+    expect(
+      parts
+        .map((p) => p.src)
+        .join("\n")
+        .replace(/\n+/g, "\n"),
+    ).toBe(["intro", ...items, "outro"].join("\n"));
+    expect(cut(items.join("\n\n")).length).toBe(1);
+    expect(cut(items.map((_, i) => `${i + 1}. x`).join("\n")).length).toBe(1);
+    expect(cut(["- a", "* b", "* c"].join("\n")).length).toBe(2);
+    expect(cut(["- a", "- b", "  ```", "  x", "", "  y", "  ```", "- c"].join("\n")).length).toBe(1);
+    expect(cut(["- - -", "- - -"].join("\n")).length).toBe(1);
+  });
+
   test("a link definition stays with the block before it and goes where it is used", () => {
     const src = [
       "# T",
@@ -78,7 +97,7 @@ describe("splitMarkdown", () => {
 
   test("a chunk is cut once it holds enough lines, never before", () => {
     const src = Array.from({ length: 100 }, (_, i) => `p${i}`).join("\n\n");
-    const parts = splitMarkdown(src, { lines: 40, chars: 1e9 });
+    const parts = plain(src, { lines: 40, chars: 1e9 });
     expect(parts.length).toBeGreaterThan(2);
     for (const p of parts.slice(0, -1)) expect(p.split("\n").length).toBeGreaterThanOrEqual(40);
     for (const p of parts) expect(p.split("\n").length).toBeLessThan(44);

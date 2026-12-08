@@ -6,9 +6,9 @@ export const SESSION_ENV = "OPENTUI_NVIM_SESSION";
 export const RPC_METHOD = "opentui";
 
 /** Names the TUI sends to Lua (the only ones `opentui.rpc.dispatch` accepts). */
-export const TUI_TO_LUA = ["hello", "event", "legend", "closing", "title", "call", "resize_request", "log"] as const;
+export const TUI_TO_LUA = ["hello", "event", "legend", "closing", "title", "call", "resize_request", "log", "child_closed"] as const;
 /** Names Lua sends to the TUI. */
-export const LUA_TO_TUI = ["mount", "theme", "patch", "close", "emit", "focus"] as const;
+export const LUA_TO_TUI = ["mount", "theme", "patch", "close", "emit", "focus", "child_open", "child_drop"] as const;
 export type TuiToLua = (typeof TUI_TO_LUA)[number];
 export type LuaToTui = (typeof LUA_TO_TUI)[number];
 
@@ -25,6 +25,8 @@ export interface HelloPayload {
   kind: string;
   /** Neovim's channel id for this client (from nvim_get_api_info), so Lua can rpcnotify back. */
   chan: number;
+  /** What this binary can do beyond protocol 1: `"child"` draws windows Lua stacks on this one (`child_open`). */
+  features?: string[];
 }
 export interface EventPayload {
   action: string;
@@ -84,6 +86,20 @@ export interface EmitPayload {
 /** `focus`: the window gained or lost the keyboard (a dialog opened on top of it). */
 export interface FocusPayload {
   focused: boolean;
+}
+/** `child_open` (to the parent's session): draw the window `child` (its own session) over this one, `width` x `height` inner cells. */
+export interface ChildOpenPayload {
+  child: string;
+  width: number;
+  height: number;
+}
+/** `child_drop` (to the parent's session): Lua closed `child` without waiting; take it off the screen. */
+export interface ChildDropPayload {
+  child: string;
+}
+/** `child_closed` (from the child's session): the stacked window ended; Lua tears its session down. */
+export interface ChildClosedPayload {
+  reason: string;
 }
 export interface MountPayload {
   spec: Record<string, unknown>;

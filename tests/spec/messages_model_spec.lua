@@ -646,3 +646,153 @@ describe("messages model: errors while the pager is open", function()
     eq(nil, st.pager_note)
   end)
 end)
+
+-- Neovim's heap: a `:hi` listing is thousands of rows, and every table the model made for them was garbage that
+-- Neovim's allocator kept (16 MB for one `:hi`). Bytes allocated with the collector stopped, so the numbers
+-- do not depend on when it runs.
+local function allocated(fn)
+  collectgarbage()
+  collectgarbage "stop"
+  local before = collectgarbage "count"
+  local result = fn()
+  local grown = collectgarbage "count" - before
+  collectgarbage "restart"
+  return grown, result
+end
+
+describe("messages model: what a long listing allocates", function()
+  --- the walk `wrap` did before it had a fast path: one table per character
+  local function reference_wrap(rows, width)
+    local out = {}
+    for _, row in ipairs(rows) do
+      local cells = {}
+      for _, s in ipairs(row) do
+        local chars = s.text:find "[\128-\255]" and vim.fn.split(s.text, "\\zs") or {}
+        if #chars == 0 then
+          for i = 1, #s.text do
+            chars[i] = s.text:sub(i, i)
+          end
+        end
+        for _, ch in ipairs(chars) do
+          cells[#cells + 1] = { ch = ch, hl = s.hl, w = model.dw(ch) }
+        end
+      end
+      local function emit(from, to)
+        local line, last = {}, nil
+        for i = from, to do
+          local c = cells[i]
+          if last and last.hl == c.hl then
+            last.text = last.text .. c.ch
+          else
+            last = { text = c.ch, hl = c.hl }
+            line[#line + 1] = last
+          end
+        end
+        out[#out + 1] = line
+      end
+      if #cells == 0 then
+        out[#out + 1] = {}
+      end
+      local start, i, w, brk = 1, 1, 0, nil
+      while i <= #cells do
+        local c = cells[i]
+        if c.ch == " " then
+          brk = i
+        end
+        if w + c.w > width and i > start then
+          if brk and brk >= start and brk < i then
+            emit(start, brk - 1)
+            start, i = brk + 1, brk + 1
+          else
+            emit(start, i - 1)
+            start = i
+          end
+          w, brk = 0, nil
+          for j = start, i - 1 do
+            w = w + cells[j].w
+          end
+        else
+          w = w + c.w
+          i = i + 1
+        end
+      end
+      if start <= #cells then
+        emit(start, #cells)
+      end
+    end
+    return out
+  end
+
+  local function listing(n)
+    local rows = {}
+    for i = 1, n do
+      rows[i] = {
+        { text = "Group" .. i, hl = "Identifier" },
+        { text = " xxx " },
+        { text = "guifg=#aabbcc guibg=NONE", hl = "String" },
+        { text = " links to Normal" },
+      }
+    end
+    return rows
+  end
+
+  it("wraps rows that fit as they were, and rows that do not as they were", function()
+    local rows = listing(20)
+    rows[#rows + 1] = { { text = "ä ö ü", hl = "A" }, { text = " 日本語 ", hl = "A" }, { text = "x" } }
+    rows[#rows + 1] = { { text = ("word "):rep(40) }, { text = "tail", hl = "B" } }
+    rows[#rows + 1] = {}
+    rows[#rows + 1] = { { text = "" }, { text = "a", hl = "C" }, { text = "", hl = "C" }, { text = "b", hl = "C" } }
+    rows[#rows + 1] = { { text = "ctl\1x\128ÿ" } }
+    for _, width in ipairs { 1, 8, 30, 60, 160 } do
+      eq(reference_wrap(rows, width), model.wrap(rows, width), "width " .. width)
+    end
+  end)
+
+  it("wraps 2000 short rows in under 3 MB of garbage (the cell walk made 17 MB)", function()
+    local rows = listing(2000)
+    local grown = allocated(function()
+      return model.wrap(rows, 160)
+    end)
+    ok(grown < 3 * 1024, ("%.0f KB"):format(grown))
+  end)
+
+  it("splits 3000 segments into rows in under 3 MB (vim.split made 6 MB)", function()
+    local segs = {}
+    for i = 1, 3000 do
+      segs[#segs + 1] = { text = "Group" .. i, hl = "Identifier" }
+      segs[#segs + 1] = { text = " xxx links to Normal\n" }
+    end
+    local grown, rows = allocated(function()
+      return model.rows_of { { segs = segs } }
+    end)
+    eq(3000, #rows)
+    eq({ { text = "Group1", hl = "Identifier" }, { text = " xxx links to Normal" } }, rows[1])
+    ok(grown < 3 * 1024, ("%.0f KB"):format(grown))
+  end)
+
+  it("splits a segment on newlines like vim.split: a leading, trailing and doubled one", function()
+    local rows = model.rows_of { { segs = { { text = "\na\n\nb\n" }, { text = "c" } } } }
+    eq({ {}, { { text = "a" } }, {}, { { text = "b" } }, { { text = "c" } } }, rows)
+  end)
+
+  it("width_of is the width flatten reports, without building the lines", function()
+    local rows = listing(50)
+    rows[#rows + 1] = { { text = "日本語", hl = "A" }, { text = "ab" } }
+    local _, _, want = model.flatten(rows)
+    eq(want, model.width_of(rows))
+    eq(0, model.width_of {})
+  end)
+
+  it("keeps the chunks of a message without copying each of them", function()
+    local st = new()
+    local content = {}
+    for i = 1, 2000 do
+      content[i] = { 0, "line " .. i .. "\n", 0 }
+    end
+    local grown = allocated(function()
+      model.apply(st, "msg_show", "list_cmd", content, false, false, false)
+    end)
+    eq(2000, #st.msgs[1].chunks)
+    ok(grown < 150, ("%.0f KB (a deep copy was 340)"):format(grown))
+  end)
+end)

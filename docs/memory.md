@@ -83,6 +83,31 @@ A closed window used to leave +30 to +60 MiB in the Neovim server (devdocs viewe
 
 What it does not return: LuaJIT's own allocator (its segments are separate from glibc's `mallinfo2` arena; a bare Neovim that builds and drops three 50k-entry indexes three times keeps +17 to +20 MiB of anonymous memory with 1.2 MiB of Lua heap live, +4.5 with `jit.off()`, and neither `malloc_trim`, full collections nor `jit.flush()` shrink it; it plateaus at about the size of the largest index built). A plugin that wants its server back to the baseline must not build a big table in Neovim.
 
+## What the message takeover leaves in Neovim (2026-12-08, `perf/memory-3`)
+
+`memprobe` on the config's `opentui-messages` scenario (a burst of 500 `vim.notify`, a long echo, `:messages`, `:hi`, `:ls`, `ui.select`, `ui.input`, `confirm`; 3 runs x 5 iterations, whole-tree RSS over the baseline, bun 1.4.5): the server kept +20 MB after everything was closed while its Lua heap read 7.9 -> 9.0 MB. The 24 K "per entry" was not history: a message that is not waiting for a key is dropped at the next tick (`drop_stale`), so nothing piles up, and the 1000-entry cap only bounds one tick. It was **garbage that Neovim's allocator kept**: LuaJIT's allocator holds the segments a burst grew to (anonymous 19 -> 36 MB with 8 MB of live Lua), and neither a full collection, `jit.flush()` nor `malloc_trim` shrinks them (`glibc used` was 4 to 8 MB of it). Setting `collectgarbage("setpause", 105)` for the run removed the growth, which is how the garbage was found; the fix is to make less of it.
+
+| what | before | after |
+|---|---|---|
+| `:hi` (pager), Lua garbage with the collector stopped | 16.0 MB (19.2 on the second open) | 7.4 MB (8.5) |
+| of which `M.layers` | 8.0 MB | 1.3 MB |
+| `vim.notify(WARN)`, garbage per message in a burst of 100 | 61 KB | 36 KB (26 KB of it is `popup.float.toast`) |
+| `opentui-messages`, after close (3 runs) | +20.5, +20.3, +20.8 MB | +12.8, +14.3, +14.4 MB |
+| `opentui-messages`, nvim peak | +21.9 MB | +15.5 MB |
+
+- `model.wrap` made three tables a character for every row, even a row that fits: a row that fits is only joined now. `model.rows_of` used `vim.split` (a table and two closures a segment); `msg_show` deep-copied every chunk of the message (never changed afterwards). `layers` built all the pager's lines and spans just to learn its width (`width_of` now), and the pager copied each span with `tbl_extend`.
+- A new toast read and wrote every open toast of its corner (`nvim_win_get_config` twice and `nvim_win_set_config` once each, in a loop that runs again for every closed toast). The size is read once now and only a toast that moved is written.
+- The pager is not a session, so closing it never asked `heap.lua` for the trim; it does now.
+- Specs: `messages_model_spec.lua` (allocation budgets with the collector stopped, equivalence with the old cell walk, `width_of`), `notify_spec.lua` (a new toast writes no other toast), `messages_spec.lua` (pager close asks for the trim).
+
+What a core window leaves in Neovim itself, measured with marks after each close (`opentui-demo`: list, confirm, input, form, tabs, table, tree, preview, app, twice; anonymous memory of the server after two collections): +1.2 MB after the first list (modules, a terminal buffer), +1.4 MB after the first preview, +0.0 to +0.2 MB for every other window, nothing more in the second round. All of `opentui.*` and `popup.*` is 640 KB of live Lua. A list open + close in a warm Neovim allocates 0.2 MB. The 13 to 57 MB the plugins' scenarios keep come from the plugins (their modules and indexes) and from bursts like the one above, not from the windows.
+
+Found and not fixed:
+
+- `popup.highlights.apply()` allocates 20.8 KB per call and runs for every `popup.float.toast` and `float.open` (popup.nvim; a guard on an unchanged theme would remove most of a toast's garbage). `popup.float.open` of the 3000-row pager is another ~3 MB.
+- The preview pane costs +12 to +15 MB of anonymous memory in the window process after the first few tab switches (tabs-switch 102.8 MB child peak, with a right pane 117.5, with a bottom pane 114.5; the same with a preview that never answers, so it is the pane, not its content), then stays flat (+2 MB over 40 more switches). The JavaScript heap is 11 -> 13 MB; the rest is mimalloc (+9.7 MB of one 32 MB region) and JIT code (+1.6 MB). `Bun.shrink()` after `Bun.gc(true)` and `malloc_trim` after the switches returned 0.0 MB, so it is live or not purgeable from outside.
+- A row is a box and a text with a native text buffer: 54 to 126 KB a row in `testRender` (`@opentui/core` 0.9.12), 13 KB when all rows are spans of one text. In the real window one text for the rows of `Widget` saved 1.2 MB of 102.8 (22 rows, 3 runs: 102.8 vs 104.0), so it was not kept.
+
 ## A window's process and its Neovim
 
 10 runs per cell, survivors counted 6 s after the trigger, list and app windows.

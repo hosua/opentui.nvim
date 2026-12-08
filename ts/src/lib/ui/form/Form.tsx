@@ -19,7 +19,7 @@ export function Form({ spec, size, ...p }: DialogProps<FormSpec>) {
             key={i}
             height={1}
             flexShrink={0}
-            onMouseDown={() => index >= 0 && dispatch({ type: "click", index, select: state.cursor === index })}
+            onMouseDown={() => p.active !== false && index >= 0 && dispatch({ type: "click", index, select: state.cursor === index })}
           >
             <Line row={r} tc={theme.truecolor} />
           </box>

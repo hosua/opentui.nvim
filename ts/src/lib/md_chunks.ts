@@ -11,8 +11,8 @@
 const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 /** A list item's marker: `-`, `*`, `+` or `1.` / `1)` followed by a space or the end of the line. */
 const LIST_ITEM = /^(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/;
-/** A link reference definition on one line: `[label]: target`. */
-const DEFINITION = /^ {0,3}\[((?:[^\][\\]|\\.)+)\]:[ \t]*\S/;
+/** A link reference definition on one line: `[label]: target`, also at the start of a list item or a quote. */
+const DEFINITION = /^( {0,3}(?:(?:[-*+]|\d{1,9}[.)])[ \t]+|>[ \t]?)*)\[((?:[^\][\\]|\\.)+)\]:[ \t]*\S/;
 /** Raw HTML blocks that run past blank lines, with the line that ends them. */
 const RAW_HTML: [RegExp, RegExp][] = [
   [/^ {0,3}<(?:pre|script|style|textarea)(?:\s|>|$)/i, /<\/(?:pre|script|style|textarea)>/i],
@@ -40,15 +40,34 @@ function opens(line: string): boolean {
   return !DEFINITION.test(line);
 }
 
-/** The source of each chunk, in order. Joined with a blank line they are the document's blocks, none lost. */
-export function splitMarkdown(src: string, opt: ChunkOptions = {}): string[] {
+export interface Chunk {
+  src: string;
+  /** The chunk goes on with the bullet list the one before it began, so no row separates the two. */
+  tight: boolean;
+}
+
+/** A col-0 bullet item (not a thematic break such as `- - -`): its marker, else null. */
+function bullet(line: string): string | null {
+  if (!/^[-*+][ \t]/.test(line) || /^([-*_])(?:[ \t]*\1){2,}[ \t]*$/.test(line)) return null;
+  return line[0] as string;
+}
+
+/**
+ * The source of each chunk, in order. Joined with a blank line they are the document's blocks, none lost. A bullet
+ * list with no blank line inside it is also cut between items (and its chunks marked `tight`), so a page that is one
+ * enormous list does not become one enormous chunk.
+ */
+export function splitMarkdown(src: string, opt: ChunkOptions = {}): Chunk[] {
   const maxLines = opt.lines ?? 40;
   const maxChars = opt.chars ?? 6000;
   const lines = src.split("\n");
   const text = (i: number) => (lines[i] as string).replace(/\r$/, "");
   // where a chunk may start (line indexes), and the definitions (label -> line index)
   const safe: boolean[] = new Array(lines.length).fill(false);
-  const defs = new Map<string, number>();
+  /** lines before which a tight bullet list may be cut: an item of a list that has no other kind of line at column 0 */
+  const between: boolean[] = new Array(lines.length).fill(false);
+  const defs = new Map<string, { line: number; body: string }>();
+  const inside: boolean[] = new Array(lines.length).fill(false);
   let fence: { ch: string; len: number } | null = null;
   let html: RegExp | null = null;
   let blank = true;
@@ -57,12 +76,14 @@ export function splitMarkdown(src: string, opt: ChunkOptions = {}): string[] {
     const line = text(i);
     const isBlank = line.trim() === "";
     if (fence) {
+      inside[i] = true;
       const m = FENCE.exec(line);
       if (m && m[1]?.[0] === fence.ch && (m[1]?.length ?? 0) >= fence.len && (m[2] ?? "").trim() === "") fence = null;
       blank = false;
       continue;
     }
     if (html) {
+      inside[i] = true;
       if (html.test(line)) html = null;
       blank = false;
       continue;
@@ -72,9 +93,10 @@ export function splitMarkdown(src: string, opt: ChunkOptions = {}): string[] {
       continue;
     }
     if (blank && opens(line)) safe[i] = true;
-    const d: RegExpExecArray | null = blank || inDefs ? DEFINITION.exec(line) : null;
-    inDefs = d !== null;
-    if (d && !defs.has(label(d[1] as string))) defs.set(label(d[1] as string), i);
+    const d: RegExpExecArray | null = DEFINITION.exec(line);
+    const isDef: boolean = d !== null && (blank || inDefs || (d[1] ?? "").trim() !== "");
+    inDefs = isDef;
+    if (d && isDef && !defs.has(label(d[2] as string))) defs.set(label(d[2] as string), { line: i, body: line.slice((d[1] ?? "").length) });
     const f = FENCE.exec(line);
     if (f && !(f[1]?.[0] === "`" && (f[2] ?? "").includes("`"))) fence = { ch: f[1]?.[0] as string, len: f[1]?.length ?? 3 };
     else
@@ -85,16 +107,45 @@ export function splitMarkdown(src: string, opt: ChunkOptions = {}): string[] {
         }
     blank = false;
   }
+  // a bullet list with no blank line in it can be cut before any of its items
+  for (let i = 0; i < lines.length; i++) {
+    const mark = inside[i] ? null : bullet(text(i));
+    if (mark === null) continue;
+    const items: number[] = [];
+    let loose = false;
+    let j = i + 1;
+    for (; j < lines.length; j++) {
+      const l = text(j);
+      if (l.trim() === "") {
+        // a blank line ends the list only if what follows is at column 0 and is not an item
+        let k = j;
+        while (k < lines.length && text(k).trim() === "") k++;
+        const next = k < lines.length ? text(k) : "";
+        if (next === "" || !(next[0] === " " || next[0] === "\t" || bullet(next) !== null || /^\d{1,9}[.)](?:[ \t]|$)/.test(next))) break;
+        // the list goes on after the blank line: it is loose, and the rest of it is part of it too
+        loose = true;
+        j = k - 1;
+        continue;
+      }
+      if (l[0] === " " || l[0] === "\t") continue;
+      if (bullet(l) !== mark) break;
+      items.push(j);
+    }
+    if (!loose) for (const k of items) between[k] = true;
+    i = j - 1;
+  }
   // cut: start the first chunk at the first line with text, then cut at a safe line once the chunk is long enough
   const starts: number[] = [];
   let first = 0;
   while (first < lines.length && text(first).trim() === "") first++;
-  if (first >= lines.length) return [src];
+  if (first >= lines.length) return [{ src, tight: false }];
   starts.push(first);
+  const tight: boolean[] = [false];
   let chars = 0;
   for (let i = first; i < lines.length; i++) {
-    if (i > (starts.at(-1) as number) && safe[i] && (i - (starts.at(-1) as number) >= maxLines || chars >= maxChars)) {
+    if (i > (starts.at(-1) as number) && (safe[i] || between[i]) && (i - (starts.at(-1) as number) >= maxLines || chars >= maxChars)) {
       starts.push(i);
+      tight.push(!safe[i]);
       chars = 0;
     }
     chars += (lines[i] as string).length + 1;
@@ -103,21 +154,23 @@ export function splitMarkdown(src: string, opt: ChunkOptions = {}): string[] {
     const end = starts[k + 1] ?? lines.length;
     return lines.slice(s, end).join("\n");
   });
-  if (defs.size === 0) return chunks;
+  if (defs.size === 0) return chunks.map((c, k) => ({ src: c, tight: tight[k] as boolean }));
   // a chunk that links through a definition kept elsewhere carries it
   return chunks.map((c, k) => {
     const from = starts[k] as number;
     const to = starts[k + 1] ?? lines.length;
     const extra = new Set<number>();
     for (const m of c.matchAll(LABEL_USE)) {
-      const at = defs.get(label(m[2] ? (m[2] as string) : (m[1] as string)));
-      if (at !== undefined && (at < from || at >= to)) extra.add(at);
+      const d = defs.get(label(m[2] ? (m[2] as string) : (m[1] as string)));
+      if (d !== undefined && (d.line < from || d.line >= to)) extra.add(d.line);
     }
-    return extra.size === 0
-      ? c
-      : `${c}\n\n${[...extra]
-          .sort((a, b) => a - b)
-          .map(text)
-          .join("\n")}`;
+    const src =
+      extra.size === 0
+        ? c
+        : `${c}\n\n${[...extra]
+            .sort((a, b) => a - b)
+            .map((at) => [...defs.values()].find((d) => d.line === at)?.body ?? "")
+            .join("\n")}`;
+    return { src, tight: tight[k] as boolean };
   });
 }

@@ -10,6 +10,7 @@ import {
   type SyntaxStyle,
   type TreeSitterClient,
 } from "@opentui/core";
+import type { Chunk } from "./md_chunks.ts";
 
 /** The rows between two top-level blocks. The core puts one empty row between them (md_layout.test.ts checks it). */
 export const BLOCK_GAP = 1;
@@ -31,8 +32,8 @@ export interface Measured {
   /** Rows the chunk is tall. */
   rows: number;
   headings: ChunkHeading[];
-  /** Only when asked for (`blocks`): every block the viewer's renderBlock saw. */
-  blocks?: ChunkBlock[];
+  /** Every block the viewer's renderBlock saw, in reading order: what search and link lookups read. */
+  blocks: ChunkBlock[];
 }
 
 export interface MeasureOptions {
@@ -94,7 +95,7 @@ export class ChunkMeasurer {
     return row;
   }
 
-  measure(src: string, blocks = false): Measured {
+  measure(src: string): Measured {
     if (this.closed) throw new Error("measurer closed");
     this.md.content = src;
     const rows = this.scene.measureSnapshot(this.box);
@@ -104,11 +105,11 @@ export class ChunkMeasurer {
       const r = b.renderable;
       const seen = r ? this.seen.get(r) : undefined;
       if (!r || !seen) continue;
-      const row = seen.kind === "heading" || blocks ? this.rowOf(r) : 0;
+      const row = this.rowOf(r);
       if (seen.kind === "heading" && b.kind === "heading") headings.push({ row, level: seen.level, text: seen.text });
-      if (blocks) out.push({ row, raw: seen.raw });
+      out.push({ row, raw: seen.raw });
     }
-    return blocks ? { rows, headings, blocks: out } : { rows, headings };
+    return { rows, headings, blocks: out };
   }
 
   close(): void {
@@ -121,19 +122,23 @@ export class ChunkMeasurer {
 
 /** Rows of a page cut into chunks: where each starts and which chunks a row window touches. */
 export class PageLayout {
-  /** `starts[i]` is the first row of chunk i; `starts[n]` is the page's height plus a gap (a sentinel). */
+  /** `starts[i]` is the first row of chunk i. */
   readonly starts: number[];
   readonly total: number;
 
-  constructor(readonly rows: readonly number[]) {
-    this.starts = new Array(rows.length + 1);
+  /** `rows[i]` is chunk i's height; `gaps[i]` the empty rows between chunk i-1 and chunk i (0 when it goes on with a list). */
+  constructor(
+    readonly rows: readonly number[],
+    readonly gaps: readonly number[] = rows.map((_, i) => (i === 0 ? 0 : BLOCK_GAP)),
+  ) {
+    this.starts = new Array(rows.length);
     let at = 0;
     for (let i = 0; i < rows.length; i++) {
+      at += gaps[i] ?? 0;
       this.starts[i] = at;
-      at += (rows[i] as number) + BLOCK_GAP;
+      at += rows[i] as number;
     }
-    this.starts[rows.length] = at;
-    this.total = Math.max(0, at - BLOCK_GAP);
+    this.total = at;
   }
 
   get count(): number {
@@ -157,28 +162,33 @@ export class PageLayout {
     return [this.chunkAt(Math.max(0, from)), this.chunkAt(Math.max(0, to))];
   }
 
-  /** Rows above chunk `i` (its gap included), and rows below chunk `j` through the end of the page. */
+  /** Rows above chunk `i` (its gap included): what an empty box before it must be so the chunk lands where it belongs. */
   above(i: number): number {
     return this.starts[i] as number;
   }
 
+  /** Rows below chunk `j`'s last row, through the end of the page. */
   below(j: number): number {
     return Math.max(0, this.total - ((this.starts[j] as number) + (this.rows[j] as number)));
   }
 }
 
-/** A measured page: its chunks, their heights, and lookups that read a chunk's blocks only when asked. */
+/** Characters of source measured between two forced collections. Found by measuring a 2.4 MB page (docs/memory.md). */
+const GC_EVERY = 128 * 1024;
+const collect = () => (globalThis as { Bun?: { gc(sync: boolean): void } }).Bun?.gc(true);
+
+/** A measured page: its chunks, their heights, and lookups over the blocks they hold. */
 export class Page {
   readonly layout: PageLayout;
-  private readonly blockCache = new Map<number, ChunkBlock[]>();
-  private measurer: ChunkMeasurer | null = null;
 
   constructor(
-    readonly chunks: readonly string[],
+    readonly chunks: readonly Chunk[],
     private readonly measured: readonly Measured[],
-    private readonly opt: MeasureOptions,
   ) {
-    this.layout = new PageLayout(measured.map((m) => m.rows));
+    this.layout = new PageLayout(
+      measured.map((m) => m.rows),
+      chunks.map((c, i) => (i === 0 || c.tight ? 0 : BLOCK_GAP)),
+    );
   }
 
   /** Every top-level heading in reading order, with the row of the page it sits on. */
@@ -190,34 +200,13 @@ export class Page {
     return out;
   }
 
-  /** The blocks of chunk `i` the viewer's renderBlock saw, with their rows inside it (measured on first use). */
-  blocks(i: number): ChunkBlock[] {
-    let b = this.blockCache.get(i);
-    if (!b) {
-      this.measurer ??= new ChunkMeasurer(this.opt);
-      b = this.measurer.measure(this.chunks[i] as string, true).blocks ?? [];
-      this.blockCache.set(i, b);
-    }
-    return b;
-  }
-
-  /** Frees the measuring renderable a lookup opened. Call after a search or a link jump. */
-  release(): void {
-    this.measurer?.close();
-    this.measurer = null;
-  }
-
-  /** Rows (from the page top) of every block whose source `test` accepts; `near` prefilters chunks by their source. */
+  /** Rows (from the page top), in reading order, of every block whose source `test` accepts; `near` skips chunks by their source. */
   find(near: (chunk: string) => boolean, test: (raw: string) => boolean): number[] {
     const out: number[] = [];
-    try {
-      this.chunks.forEach((c, i) => {
-        if (!near(c)) return;
-        for (const b of this.blocks(i)) if (test(b.raw)) out.push(this.layout.above(i) + b.row);
-      });
-    } finally {
-      this.release();
-    }
+    this.chunks.forEach((c, i) => {
+      if (!near(c.src)) return;
+      for (const b of (this.measured[i] as Measured).blocks) if (test(b.raw)) out.push(this.layout.above(i) + b.row);
+    });
     return out;
   }
 }
@@ -226,23 +215,52 @@ export class Page {
  * Measures every chunk of a page. `cache` holds the measurements of chunks already seen with these options (a page
  * that changes a little re-measures only what changed); clear it when the options change.
  */
-export function measurePage(chunks: readonly string[], opt: MeasureOptions, cache: Map<string, Measured>): Page {
+export function measurePage(chunks: readonly Chunk[], opt: MeasureOptions, cache: Map<string, Measured>): Page {
   let m: ChunkMeasurer | null = null;
+  let since = 0;
   try {
-    const measured = chunks.map((c) => {
+    const measured = chunks.map(({ src: c }) => {
       let r = cache.get(c);
       if (!r) {
         m ??= new ChunkMeasurer(opt);
         r = m.measure(c);
         cache.set(c, r);
+        // every chunk leaves its renderables and strings behind as garbage; on a big page that is hundreds of MB
+        // before the collector gets to run, so collect as the page is measured
+        since += c.length;
+        if (since >= GC_EVERY) {
+          since = 0;
+          collect();
+        }
       }
       return r;
     });
     // only this page's chunks stay: a page edited keystroke by keystroke must not collect every version
-    const live = new Set(chunks);
+    const live = new Set(chunks.map((c) => c.src));
     for (const k of cache.keys()) if (!live.has(k)) cache.delete(k);
-    return new Page(chunks, measured, opt);
+    return new Page(chunks, measured);
   } finally {
     (m as ChunkMeasurer | null)?.close();
+  }
+}
+
+/**
+ * Whether `e` is the native "output is busy" refusal: the scene cannot be measured while the last frame is still
+ * being written to the terminal (statuses OutputBusy -13, FrameBusy -27, OutputBackpressure -11). It passes in
+ * milliseconds; the caller measures again then.
+ */
+export function isBusy(e: unknown): boolean {
+  const status = (e as { status?: unknown } | null)?.status;
+  if (status === -13 || status === -27 || status === -11) return true;
+  return e instanceof Error && /OutputBusy|FrameBusy|OutputBackpressure/.test(e.message);
+}
+
+/** `measurePage`, or `null` while the renderer is busy writing a frame (what it measured so far stays in `cache`). */
+export function tryMeasurePage(chunks: readonly Chunk[], opt: MeasureOptions, cache: Map<string, Measured>): Page | null {
+  try {
+    return measurePage(chunks, opt, cache);
+  } catch (e) {
+    if (isBusy(e)) return null;
+    throw e;
   }
 }

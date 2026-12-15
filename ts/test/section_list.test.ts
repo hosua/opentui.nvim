@@ -417,7 +417,7 @@ describe("legend fit", () => {
     expect(m.items.find((i) => i.desc === "mark")?.key).toBe("␣");
     expect(m.items.find((i) => i.desc === "fold")?.key).toBe("⇥/za");
     expect(m.items.at(-1)).toEqual({ key: "q", desc: "close", priority: 0 });
-    expect(m.drop?.[0]).toBe("V");
+    expect(m.drop?.indexOf("V")).toBeGreaterThan(0); // V outlives the p5 navigation keys (it is p4)
     expect(new Set(m.drop)).toEqual(new Set(m.items.slice(0, -1).map((i) => i.key)));
   });
 });

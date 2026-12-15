@@ -79,10 +79,10 @@ export function fromNvimKey(key: string): string | null {
 
 const ALT_ICONS: Record<string, string> = { return: "⏎", space: "␣", tab: "⇥", backspace: "⌫", up: "↑", down: "↓", left: "←", right: "→" };
 
-/** A plugin key as its legend entry reads before icons are applied: `<C-d>`, `A-x`, `enter`, `esc`, `x`. */
+/** A plugin key as its legend entry reads before icons are applied: `C-d`, `A-x`, `enter`, `esc`, `x`. */
 export function keyLabel(nvimKey: string): string {
   const name = fromNvimKey(nvimKey) ?? nvimKey;
-  if (name.startsWith("C-")) return `<${name}>`;
+  if (name.startsWith("C-")) return name;
   if (name.startsWith("A-")) {
     const rest = name.slice(2);
     return `A-${ALT_ICONS[rest] ?? rest}`;

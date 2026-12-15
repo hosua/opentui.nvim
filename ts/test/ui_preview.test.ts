@@ -111,7 +111,7 @@ describe("preview composite on a list", () => {
 
   test("the legend adds `p preview` (and scroll while shown) before `q close`, and only where the pane fits", () => {
     const keys = (w: unknown) => kind.legend(w as never).map((i) => i.key);
-    expect(keys(init()).slice(-3)).toEqual(["p", "<C-f>/<C-b>", "q"]);
+    expect(keys(init()).slice(-3)).toEqual(["p", "C-f/C-b", "q"]);
     expect(keys(press(kind, init(), ["p"]).state).slice(-2)).toEqual(["p", "q"]);
     const small = kind.reduce(init() as never, { type: "size", size: { w: 50, h: 20 } }).state;
     expect(keys(small)).not.toContain("p");

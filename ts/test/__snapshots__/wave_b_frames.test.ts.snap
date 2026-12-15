@@ -14,7 +14,7 @@ exports[`table frames normal: sorted by memory, descending 1`] = `
 │                                                                          │
 │                                                                          │
 │                                                                          │
-╰───── j/k move  ⏎ select  ␣ mark  / search  s sort  x kill  q close ──────╯
+╰─ j/k move  ⏎ select  ␣ mark  V range  / search  s sort  x kill  q close ─╯
 "
 `;
 
@@ -32,7 +32,7 @@ exports[`table frames s cycles the sort and the header shows it 1`] = `
 │                                                                          │
 │                                                                          │
 │                                                                          │
-╰───── j/k move  ⏎ select  ␣ mark  / search  s sort  x kill  q close ──────╯
+╰─ j/k move  ⏎ select  ␣ mark  V range  / search  s sort  x kill  q close ─╯
 "
 `;
 

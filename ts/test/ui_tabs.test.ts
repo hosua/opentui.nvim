@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { footerFit, legendDropOrder } from "../src/lib/legend.ts";
 import { windowKind } from "../src/lib/ui/kinds.ts";
 import type { TabsSpec } from "../src/lib/ui/tabs/model.ts";
 import { events, frame, fx, press, theme } from "./helpers/wave_b.ts";
@@ -96,5 +97,80 @@ describe("tabs view", () => {
     expect(f.join("\n")).toContain("This project");
     expect(f.length).toBe(SIZE.h);
     for (const l of f) expect(Bun.stringWidth(l)).toBe(SIZE.w);
+  });
+});
+
+describe("tabs legend with git-gud's real Status key set (multi, range marks, preview)", () => {
+  // git-gud's Status tab: `.` and `:` first, then the actions of the tab, then refresh (priority 3).
+  const gg = (menuPriority: number | undefined) =>
+    ({
+      kind: "tabs",
+      id: "gg",
+      tabs: [
+        {
+          id: "status",
+          title: "Status",
+          spec: {
+            kind: "list",
+            multi: true,
+            search: true,
+            search_mode: "filter",
+            sections: [{ id: "u", title: "Unstaged", rows: ["r1", "r2", "r3"].map((id) => ({ id, label: id })) }],
+            keys: [
+              { key: ".", desc: "row actions", action: "menu", priority: menuPriority },
+              { key: ":", desc: "palette", action: "palette", priority: menuPriority },
+              { key: "s", desc: "stage", action: "s" },
+              { key: "u", desc: "unstage", action: "u" },
+              { key: "a", desc: "stage all", action: "a" },
+              { key: "D", desc: "discard unstaged changes", action: "D", danger: true },
+              { key: "e", desc: "edit file", action: "e" },
+              { key: "<C-r>", desc: "refresh", action: "r", priority: 3 },
+            ],
+          },
+        },
+        { id: "log", title: "Log", spec: { kind: "list", sections: [{ id: "s", title: "L", rows: [{ id: "x", label: "x" }] }] } },
+      ],
+    }) as unknown as TabsSpec;
+  const shownAt = (spec: TabsSpec, keys: string[], cols: number) => {
+    const k = windowKind(spec as never);
+    const w = press(k, k.init(spec as never, { w: cols, h: 20 }), keys).state;
+    const items = k.legend(w as never);
+    return footerFit(
+      items.map((i) => [i.key, i.desc] as const),
+      cols,
+      legendDropOrder(items),
+    ).map(([key]) => key);
+  };
+
+  test("no key reads <C-r>: Ctrl keys are text, as rule 07 says", () => {
+    const k = windowKind(gg(7) as never);
+    const keys = k.legend(k.init(gg(7) as never, { w: 80, h: 20 }) as never).map((i) => i.key);
+    expect(keys).toContain("C-r");
+    expect(keys.some((x) => x.includes("<"))).toBe(false);
+  });
+
+  // `.` and `:` need a priority past V's (6): without one they tie with the actions and, being first, outlive them.
+  test("idle: V range is listed at 170 columns; at 80 the actions come first, row actions and palette are gone", () => {
+    expect(shownAt(gg(7), ["j"], 170)).toContain("V");
+    const narrow = shownAt(gg(7), ["j"], 80);
+    expect(narrow).toEqual(expect.arrayContaining(["s", "u"]));
+    expect(narrow).not.toContain(".");
+    expect(narrow).not.toContain(":");
+  });
+
+  test("ranging: the actions stay, refresh, palette and row actions go first", () => {
+    const s = shownAt(gg(7), ["j", "V"], 80);
+    expect(s).toEqual(expect.arrayContaining(["␣/V", "esc", "s", "u"]));
+    for (const dropped of ["C-r", ".", ":"]) expect(s).not.toContain(dropped);
+    // wide enough for the actions: all five are there before any of the three
+    const mid = shownAt(gg(7), ["j", "V"], 140);
+    expect(mid).toEqual(expect.arrayContaining(["s", "u", "a", "D", "e"]));
+    expect(mid).not.toContain(".");
+  });
+
+  test("without priorities on `.` and `:` they outrank the actions (the plugin must set them)", () => {
+    const s = shownAt(gg(undefined), ["j", "V"], 80);
+    expect(s).toContain(".");
+    expect(s).not.toContain("e");
   });
 });

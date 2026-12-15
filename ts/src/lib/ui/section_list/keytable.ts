@@ -119,7 +119,7 @@ export function bindings(
   } else if (spec.multi) {
     binds.push({ label: "space", desc: "mark", priority: 1, keys: { space: "mark" } });
     if (!(spec.keys ?? []).some((k) => k.key === "V"))
-      binds.push({ label: "V", desc: "range", priority: 6, keys: { V: "range" }, hidden: !onRow });
+      binds.push({ label: "V", desc: "range", priority: 4, keys: { V: "range" }, hidden: !onRow });
   }
   const filter = spec.search === true && spec.search_mode === "filter";
   if (spec.search) binds.push({ label: "/", desc: filter ? "filter" : "search", priority: 2, keys: { "/": "nav" } });

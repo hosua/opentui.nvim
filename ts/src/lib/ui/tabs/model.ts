@@ -44,9 +44,11 @@ export function initState(spec: TabsSpec, size: Size): TabsState {
 const tabOf = (st: TabsState, id: string) => st.spec.tabs.find((t) => t.id === id);
 const indexOf = (st: TabsState, id: string) => st.spec.tabs.findIndex((t) => t.id === id);
 
+// `[/]` is the first to leave a squeezed legend (the strip already numbers the tabs), so the body's own
+// keys (`V range`, the plugin's actions) keep the room they have in a window without tabs.
 export const TAB_LEGEND = (n: number): PriorityItem[] => [
   { key: `1-${Math.min(n, 9)}`, desc: "tab", priority: 2 },
-  { key: "[/]", desc: "prev/next tab", priority: 4 },
+  { key: "[/]", desc: "prev/next tab", priority: 7 },
 ];
 
 export function legendOf(st: TabsState): PriorityItem[] {

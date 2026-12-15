@@ -4,6 +4,6 @@ doc/tags
 .tests/
 *.tmp
 ts/node_modules/
-.memory/MEMORY.db*
+.memory
 build/
 __pycache__/

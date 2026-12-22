@@ -50,7 +50,7 @@ h:set_rows({ { id = "1", cells = { name = "build" } }, { id = "2", cells = { nam
 │                                          │
 │                                          │
 │                                          │
-╰── j/k move  s sort  gg/G ends  q close ──╯
+╰─────── j/k move  s sort  q close ────────╯
 ```
 
 ## Errors

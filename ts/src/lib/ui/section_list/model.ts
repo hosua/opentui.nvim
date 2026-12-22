@@ -363,7 +363,7 @@ function enter(st: ListState): { st: ListState; effects: Effect[] } {
   return { st, effects: [{ type: "event", event: eventOf(st, "select") }] };
 }
 
-const NAV_KEYS = new Set(["j", "k", "g", "G", "/", "n", "N", "return", "q"]);
+const NAV_KEYS = new Set(["j", "k", "g", "G", "home", "end", "/", "n", "N", "return", "q"]);
 
 function applyNav(st: ListState, key: string): { st: ListState; effects: Effect[] } {
   // A search jump (⏎ at the prompt, n, N) looks at every row, folded sections included, and opens the

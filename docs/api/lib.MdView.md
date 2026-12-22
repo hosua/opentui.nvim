@@ -48,7 +48,7 @@ export default function main() {
 │ - two                                          │
 │                                                │
 │ All                                            │
-╰──── j k move  gg G first, last  q/Esc quit ────╯
+╰───────────── j k move  q/Esc quit ─────────────╯
 ```
 
 ```tsx frame size=50x10 keys=tab
@@ -151,7 +151,7 @@ export default function main() {
 │                                                │
 │ After.                                         │
 │ All                                            │
-╰──── j k move  gg G first, last  q/Esc quit ────╯
+╰───────────── j k move  q/Esc quit ─────────────╯
 ```
 
 ## Errors

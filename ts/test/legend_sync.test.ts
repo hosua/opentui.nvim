@@ -19,9 +19,9 @@ function luaLegend(): [string, string][] {
 /** What each legend key stands for, as the key names keys.ts produces. */
 const KEYS: Record<string, string[]> = {
   "j/k": ["j", "k"],
-  "gg/G": ["g", "G"],
-  "C-d/C-u": ["C-d", "C-u"],
-  "C-f/C-b": ["C-f", "C-b"],
+  "gg/G/Home/End": ["g", "G", "home", "end"],
+  "^d/^u/PgUp/PgDn": ["C-d", "C-u", "pageup", "pagedown"],
+  "^f/^b": ["C-f", "C-b"],
   "1-9": ["1", "2", "3", "4", "5", "6", "7", "8", "9"],
   "/": ["/"],
   "n/N": ["n", "N"],
@@ -57,7 +57,7 @@ describe("md legend", () => {
 
   test("the in-window legend (NAV) names the same keys", () => {
     const text = NAV.map(([k]) => k).join(" ");
-    for (const k of ["j k", "gg G", "^d ^u", "^f ^b", "1-9", "/ n N", "q esc"]) expect(text).toContain(k);
+    for (const k of ["j k", "gg G", "Home End", "^d ^u", "PgUp PgDn", "^f ^b", "1-9", "/ n N", "q esc"]) expect(text).toContain(k);
   });
 
   test("the border legend fits a 100 column window", () => {

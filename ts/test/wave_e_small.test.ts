@@ -69,8 +69,8 @@ describe("free_keys", () => {
     s = press(listKind, s, ["g", "g"]).state as ListState;
     expect(s.cursor).toEqual({ section: "intro" });
     const labels = listKind.legend(listKind.init(free(["g"], { keys }), { w: 70, h: 20 })).map((i) => i.key);
-    expect(labels).toContain("G");
-    expect(labels).not.toContain("gg/G");
+    expect(labels).toContain("G/Home/End");
+    expect(labels).not.toContain("gg/G/Home/End");
   });
 
   test("g stays the core's when not freed", () => {

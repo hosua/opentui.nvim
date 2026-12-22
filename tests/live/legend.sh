@@ -20,11 +20,14 @@ smoke_keys ':lua require("opentui").setup({auto_build=false})' Enter
 smoke_keys ":OpenTUI md $LIVE_PROJ/doc.md" Enter
 sleep 2
 smoke_screen | grep -E 'move|quit' || true
-smoke_expect 'C-f/C-b'
+smoke_expect '\^f/\^b'
 smoke_reject 'E[0-9]+:'
-# C-f/C-b and C-d are listed and must work; Down/PageDown are not listed and must not scroll
+# C-f/C-b, C-d, PageDown, PgUp/Home/End are listed and must work; Down is not listed and must not scroll
 smoke_keys Down Down Down; sleep .4; smoke_expect ' 0%'
-smoke_keys PageDown; sleep .4; smoke_expect ' 0%'
+smoke_keys PageDown; sleep .5; smoke_reject ' 0%'
+smoke_keys Home; sleep .5; smoke_expect ' 0%'
+smoke_keys End; sleep .5; smoke_reject ' 0%'
+smoke_keys g g; sleep .4
 smoke_keys C-f; sleep .5; smoke_reject ' 0%'
 smoke_keys C-b; sleep .5; smoke_expect ' 0%'
 smoke_keys q; sleep 1

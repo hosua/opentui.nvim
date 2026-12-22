@@ -16,7 +16,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useOptionalApp } from "./app.tsx";
 import * as c from "./colors.ts";
 import { keyName } from "./keys.ts";
-import { type LegendItem, NAV, type PriorityItem } from "./legend.ts";
+import { grid, type LegendItem, NAV, type PriorityItem } from "./legend.ts";
 import { type Chunk, splitMarkdown } from "./md_chunks.ts";
 import { BLOCK_GAP, collect, type Measured, type Page, PageLayout, tryMeasurePage } from "./md_layout.ts";
 import { extractLinks, type MdLink, stepLink } from "./md_links.ts";
@@ -292,7 +292,7 @@ export function MdView(p: MdViewProps) {
   }, [legendKey]);
 
   const legendItems: LegendItem[] = items.map((i) => [i.key, i.desc]);
-  const legendH = legend ? Math.max(1, Math.ceil(legendItems.length / Math.max(1, Math.floor(width / 18)))) : 0;
+  const legendH = legend ? (legendItems.length > 0 ? Math.max(1, grid(legendItems, width).rows) : 1) : 0;
   const bodyH = Math.max(1, height - (header ? 2 : 1) - legendH);
 
   // The page is cut into chunks (md_chunks.ts) and only the chunks near the view are mounted; the rest is empty space

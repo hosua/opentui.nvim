@@ -46,14 +46,14 @@ smoke_start 130 30 env XDG_CONFIG_HOME="$tmp/c" XDG_DATA_HOME="$tmp/d" XDG_STATE
 smoke_keys ":OpenTUI md $root/ts/test/fixtures/doc.md" Enter
 sleep 1.5
 check_border 130
-[[ $(border) == *'1-9 count'* ]] || { echo "  FAIL  full legend missing at 130"; exit 1; }
+[[ $(border) == *'1-9 N'* ]] || { echo "  FAIL  full legend missing at 130"; exit 1; }
 smoke_resize 50 30
 sleep 0.5
 check_border "50 (resized)"
-[[ $(border) != *'1-9 count'* ]] || { echo "  FAIL  not trimmed after resize"; exit 1; }
+[[ $(border) != *'1-9 N'* ]] || { echo "  FAIL  not trimmed after resize"; exit 1; }
 smoke_resize 130 30
 sleep 0.5
-[[ $(border) == *'1-9 count'* ]] || { echo "  FAIL  legend not restored after widening"; exit 1; }
+[[ $(border) == *'1-9 N'* ]] || { echo "  FAIL  legend not restored after widening"; exit 1; }
 smoke_stop
 
 # A published legend is trimmed too: the app's last entry is the one that stays.

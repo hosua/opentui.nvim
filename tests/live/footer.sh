@@ -60,13 +60,13 @@ smoke_keys ":set rtp^=$root" Enter
 smoke_keys ":runtime plugin/opentui.lua" Enter
 smoke_keys ':lua require("opentui").setup({auto_build=false})' Enter
 smoke_keys ":OpenTUI md $LIVE_PROJ/doc.md" Enter; sleep 2
-chk smoke_expect 'C-f/C-b page'
+chk smoke_expect '\^f/\^b page'
 for w in 60 45 100 160; do
   tmux -L "$SMOKE_SOCK" resize-window -x "$w" -y 30; sleep 1.2
   echo "-- resized to $w"; smoke_screen | grep -E '╰|╭' | cut -c1-170
   chk border_ok; chk smoke_expect 'Esc quit'; chk smoke_reject 'E[0-9]+:'
 done
-chk smoke_expect 'C-f/C-b page'
+chk smoke_expect '\^f/\^b page'
 smoke_keys q; sleep 1; smoke_stop
 echo "== published legend"
 for w in 60 140; do

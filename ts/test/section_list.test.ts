@@ -74,13 +74,23 @@ describe("cursor", () => {
     expect(at(press(["down", "down", "up"]).state)).toBe("targets");
   });
 
-  test("J and K jump between headers (also C-d, C-u and shift arrows)", () => {
+  test("J and K jump between headers (also C-d, C-u, PgDn, PgUp and shift arrows)", () => {
     expect(at(press(["J"]).state)).toBe("targets");
     expect(at(press(["J", "j", "j", "J"]).state)).toBe("keys");
     expect(at(press(["J", "j", "K"]).state)).toBe("targets");
     expect(at(press(["C-d", "C-d"]).state)).toBe("keys");
+    expect(at(press(["pagedown"]).state)).toBe("targets");
+    expect(at(press(["pagedown", "pagedown"]).state)).toBe("keys");
+    expect(at(press(["pagedown", "pagedown", "pageup"]).state)).toBe("targets");
+    expect(at(press(["C-d", "C-u"]).state)).toBe("intro");
     expect(at(press(["S-down", "S-down", "S-up"]).state)).toBe("targets");
     expect(at(press(["K"]).state)).toBe("intro");
+  });
+  test("Home and End go to the first and last row, counts included", () => {
+    expect(at(press(["end"]).state)).toBe("empty");
+    expect(at(press(["end", "home"]).state)).toBe("intro");
+    expect(at(press(["2", "home"]).state)).toBe("targets");
+    expect(at(press(["2", "end"]).state)).toBe("targets");
   });
 });
 
@@ -278,6 +288,10 @@ describe("the key table is the binding and the legend", () => {
     "K",
     "C-d",
     "C-u",
+    "home",
+    "end",
+    "pageup",
+    "pagedown",
     "S-down",
     "S-up",
     "l",

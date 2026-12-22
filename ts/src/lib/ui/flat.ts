@@ -26,7 +26,7 @@ export interface FlatKeys {
 export const isNavKey = (spec: FlatKeys, k: string): boolean => NAV_KEYS.has(k) && !(k === "g" && freed(spec, "g"));
 
 /** Keys navKey handles for a flat list. */
-export const NAV_KEYS = new Set(["j", "k", "g", "G", "/", "n", "N", "return", "q", "C-d", "C-u"]);
+export const NAV_KEYS = new Set(["j", "k", "g", "G", "home", "end", "/", "n", "N", "return", "q", "C-d", "C-u", "pageup", "pagedown"]);
 
 const labelOf = keyLabel;
 
@@ -60,10 +60,15 @@ export function flatBinds(spec: FlatKeys, hasQuery: boolean, middle: Bind[] = []
   binds.push(...middle);
   binds.push(
     freed(spec, "g")
-      ? { label: "G", desc: "last", priority: 5, keys: { G: "nav" } }
-      : { label: "gg/G", desc: "ends", priority: 5, keys: { g: "nav", G: "nav" } },
+      ? { label: "G/Home/End", desc: "ends", priority: 5, keys: { G: "nav", home: "nav", end: "nav" } }
+      : { label: "gg/G/Home/End", desc: "ends", priority: 5, keys: { g: "nav", G: "nav", home: "nav", end: "nav" } },
   );
-  binds.push({ label: "<C-d>/<C-u>", desc: "half page", priority: 5, keys: { "C-d": "nav", "C-u": "nav" } });
+  binds.push({
+    label: "<C-d>/<C-u>/PgDn/PgUp",
+    desc: "half page",
+    priority: 5,
+    keys: { "C-d": "nav", "C-u": "nav", pagedown: "nav", pageup: "nav" },
+  });
   for (const k of spec.keys ?? []) {
     const name = fromNvimKey(k.key);
     if (name)

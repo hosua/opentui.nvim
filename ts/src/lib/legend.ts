@@ -7,8 +7,8 @@ export type LegendItem = readonly [key: string, desc: string];
 /** Vim-like list navigation, as handled by nav.ts. */
 export const NAV: LegendItem[] = [
   ["j k", "move"],
-  ["gg G", "first, last"],
-  ["^d ^u", "half page"],
+  ["gg G Home End", "first, last"],
+  ["^d ^u PgUp PgDn", "half page"],
   ["^f ^b", "page"],
   ["1-9", "count"],
   ["/ n N", "search"],

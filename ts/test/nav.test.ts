@@ -31,11 +31,27 @@ describe("vim-like navigation", () => {
     expect(press(["G"]).nav.cursor).toBe(99);
     expect(press(["g", "x"]).nav.pending).toBe("");
   });
+  test("Home and End act like gg and G, counts included", () => {
+    expect(press(["home"]).nav.cursor).toBe(0);
+    expect(press(["end"]).nav.cursor).toBe(99);
+    expect(press(["end", "home"]).nav.cursor).toBe(0);
+    expect(press(["1", "2", "home"]).nav.cursor).toBe(11);
+    expect(press(["5", "end"]).nav.cursor).toBe(4);
+    expect(press(["G", "home"]).nav.cursor).toBe(0);
+  });
   test("half and full pages", () => {
     expect(press(["C-d"]).nav.cursor).toBe(10);
     expect(press(["C-d", "C-u"]).nav.cursor).toBe(0);
     expect(press(["C-f"]).nav.cursor).toBe(18);
     expect(press(["C-f", "C-b"]).nav.cursor).toBe(0);
+  });
+  test("PageDown and PageUp act exactly like C-d and C-u", () => {
+    expect(press(["pagedown"]).nav).toEqual(press(["C-d"]).nav);
+    expect(press(["pageup"]).nav).toEqual(press(["C-u"]).nav);
+    expect(press(["pagedown"]).nav.cursor).toBe(10);
+    expect(press(["pagedown", "pageup"]).nav.cursor).toBe(0);
+    expect(press(["G", "pageup"]).nav.cursor).toBe(89);
+    expect(press(["3", "pagedown"]).nav.cursor).toBe(10);
   });
   test("search jumps to the next match, n and N cycle, wrap around", () => {
     const s = press(["/", "b", "e", "t", "a", "return"]);
@@ -60,6 +76,6 @@ describe("vim-like navigation", () => {
     expect(press(["3", "escape"]).action).toBeNull();
   });
   test("an empty list never moves the cursor below zero", () => {
-    expect(press(["j", "G"], initNav(), ctx(0)).nav.cursor).toBe(0);
+    expect(press(["j", "G", "home", "end", "pagedown", "pageup"], initNav(), ctx(0)).nav.cursor).toBe(0);
   });
 });

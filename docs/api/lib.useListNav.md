@@ -1,6 +1,6 @@
 # lib.useListNav
 <!-- type: library -->
-`useListNav(ctx, onAction, active)` gives a list the vim keys: `j k gg G`, counts, `C-d C-u C-f C-b`, `/ n N`, `⏎` and `q`.
+`useListNav(ctx, onAction, active)` gives a list the vim keys: `j k gg G Home End`, counts, `C-d C-u PgUp PgDn C-f C-b`, `/ n N`, `⏎` and `q`.
 
 ## Fields
 
@@ -8,7 +8,7 @@
 - `onAction(action, nav)`: `"quit"` or `"select"`.
 - `active = false` stops it reading keys, for when a popup has the keyboard.
 - Returns `{ nav, set }`. `nav.cursor` is the row index.
-- Nothing else is handled: no arrows, PageUp, PageDown, Home or End.
+- Nothing else is handled: no arrow keys.
 
 ## Examples
 

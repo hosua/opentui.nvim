@@ -43,7 +43,7 @@ require("opentui.ui").table({
 │  1203  bun                               140 MB│
 │                                                │
 │                                                │
-╰─ j/k move  s sort  gg/G ends  x kill  q close ─╯
+╰────── j/k move  s sort  x kill  q close ───────╯
 ```
 
 ```lua frame size=50x8
@@ -68,7 +68,7 @@ require("opentui.ui").table({
 │  sshd                                      8 MB│
 │                                                │
 │                                                │
-╰───── j/k move  s sort  gg/G ends  q close ─────╯
+╰────────── j/k move  s sort  q close ───────────╯
 ```
 
 ```lua value

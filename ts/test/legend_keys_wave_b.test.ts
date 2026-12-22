@@ -21,6 +21,10 @@ const SENT = [
   "C-u",
   "C-f",
   "C-b",
+  "home",
+  "end",
+  "pageup",
+  "pagedown",
   "S-down",
   "S-up",
   "up",
@@ -40,6 +44,10 @@ const NAMES: Record<string, string[]> = {
   tab: ["tab"],
   space: ["space"],
   gg: ["g"],
+  Home: ["home"],
+  End: ["end"],
+  PgUp: ["pageup"],
+  PgDn: ["pagedown"],
   za: ["z"],
   zR: ["z"],
   zM: ["z"],
@@ -65,7 +73,7 @@ function legendNames(items: readonly PriorityItem[]): string[] {
   return out;
 }
 /** Arrows are aliases of j and k, shift-arrows of J and K (07). */
-const ALIASES: Record<string, string[]> = { j: ["down"], k: ["up"], J: ["S-down", "C-d"], K: ["S-up", "C-u"] };
+const ALIASES: Record<string, string[]> = { j: ["down"], k: ["up"], J: ["S-down", "C-d", "pagedown"], K: ["S-up", "C-u", "pageup"] };
 const withAliases = (keys: string[]) => keys.flatMap((k) => [k, ...(ALIASES[k] ?? [])]);
 const sorted = (xs: Iterable<string>) => [...new Set(xs)].sort();
 

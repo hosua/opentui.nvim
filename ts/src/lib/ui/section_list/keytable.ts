@@ -23,6 +23,10 @@ export const RESERVED = [
   "h",
   "g",
   "G",
+  "home",
+  "end",
+  "pageup",
+  "pagedown",
   "z",
   "/",
   "n",
@@ -103,6 +107,8 @@ export function bindings(
         K: "header-prev",
         "C-d": "header-next",
         "C-u": "header-prev",
+        pagedown: "header-next",
+        pageup: "header-prev",
         "S-down": "header-next",
         "S-up": "header-prev",
       },
@@ -132,8 +138,8 @@ export function bindings(
   binds.push({ label: "zR/zM", desc: "all", priority: 5, keys: { zR: "open-all", zM: "close-all" } });
   binds.push(
     freed(spec, "g")
-      ? { label: "G", desc: "last", priority: 5, keys: { G: "nav" } }
-      : { label: "gg/G", desc: "ends", priority: 5, keys: { g: "nav", G: "nav" } },
+      ? { label: "G/Home/End", desc: "ends", priority: 5, keys: { G: "nav", home: "nav", end: "nav" } }
+      : { label: "gg/G/Home/End", desc: "ends", priority: 5, keys: { g: "nav", G: "nav", home: "nav", end: "nav" } },
   );
   for (const k of spec.keys ?? []) {
     const name = fromNvimKey(k.key);

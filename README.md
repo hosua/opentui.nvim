@@ -120,9 +120,9 @@ A bad spec raises before anything opens, with the field path: `sections[2].rows[
 
 Standard keys, always bound:
 
-- `j` `k` and the arrows move. `J` `K`, `C-d` `C-u` and `⇧↓` `⇧↑` jump between headers.
+- `j` `k` and the arrows move. `J` `K`, `C-d` `C-u`, `PgDn` `PgUp` and `⇧↓` `⇧↑` jump between headers.
 - `⏎` toggles a header or selects a row. `⇥` and `za` fold. `l` and `h` open and close. `zR` and `zM` open and close all.
-- `gg` and `G` go to the ends. `/` searches, `n` and `N` step through the matches, `Esc` clears them. `␣` marks. `q` closes.
+- `gg`, `G`, `Home` and `End` go to the ends; a count picks row N (`3gg`, `2End`). `/` searches, `n` and `N` step through the matches, `Esc` clears them. `␣` marks. `q` closes.
 - The mouse selects a row and folds a header; the wheel moves the cursor.
 
 When the binary is missing and cannot be built, or `renderer = "popup"`, the same spec opens through `popup.list_menu`: the same sections, rows, order and plugin keys, without folding, marks, search or live layout. `:checkhealth opentui` says which renderer is active.
@@ -411,8 +411,8 @@ opentui-nvim version                     print the version
 
 - Input: `--file FILE`, `--url URL` or `-`.
 - Options: `--title T`, `--cache DIR`, `--refresh`, `--no-legend`, `--truecolor` / `--no-truecolor`. `--redirects`, `--select` and `--main` work as above.
-- Keys: `j k` move, `gg G` first and last, `^d ^u` half page, `^f ^b` page, `/` search, `n N` next and previous match, `q` or `Esc` quit. Counts work (`5j`, `12G`).
-- Nothing else is bound. No arrows, PageUp, PageDown, Home or End. The border legend lists exactly these keys, and a test fails if they drift.
+- Keys: `j k` move, `gg G Home End` first and last, `^d ^u PgUp PgDn` half page, `^f ^b` page, `/` search, `n N` next and previous match, `q` or `Esc` quit. Counts work (`5j`, `12G`, `3Home`).
+- Nothing else is bound. No arrow keys. The border legend lists exactly these keys, and a test fails if they drift.
 
 ![md view in a terminal](docs/media/md-view.png)
 

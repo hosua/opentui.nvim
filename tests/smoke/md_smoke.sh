@@ -26,8 +26,8 @@ smoke_keys ":OpenTUI md $root/ts/test/fixtures/doc.md" Enter
 sleep 1.5
 smoke_expect 'doc\.md'
 smoke_expect 'Fixture document'
-smoke_expect 'j/k move  gg/G ends'
-smoke_expect '/ search  n/N next  q/Esc quit'
+smoke_expect 'j/k move  gg/G/Home/End end'
+smoke_expect '/ find  n/N next  q/Esc quit'
 smoke_reject 'E[0-9]+:'
 smoke_keys G
 smoke_expect 'Paragraph 30'

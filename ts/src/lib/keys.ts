@@ -58,6 +58,10 @@ const NVIM_NAMES: Record<string, string> = {
   "s-tab": "S-tab",
   "s-down": "S-down",
   "s-up": "S-up",
+  pageup: "pageup",
+  pagedown: "pagedown",
+  home: "home",
+  end: "end",
 };
 
 /** Neovim key notation (`<Space>`, `<C-x>`, `<CR>`, `x`) as the names `keyName` produces; null when unsupported. */

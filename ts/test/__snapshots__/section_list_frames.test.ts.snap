@@ -152,7 +152,7 @@ exports[`list frames wide: two columns, balanced, left wins ties 1`] = `
 │                                                                                                                                                    │
 │                                                                                                                                                    │
 │                                                                                                                                                    │
-╰─────────── j/k move  J/K header  ⏎ select  ␣ mark  / search  l/h open/close  ⇥/za fold  zR/zM all  gg/G ends  t tag  D discard  q close ───────────╯
+╰────── j/k move  J/K header  ⏎ select  ␣ mark  / search  l/h open/close  ⇥/za fold  zR/zM all  gg/G/Home/End ends  t tag  D discard  q close ───────╯
 "
 `;
 

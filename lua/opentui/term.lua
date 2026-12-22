@@ -33,11 +33,11 @@ end
 M.LEGENDS = {
   md = {
     { "j/k", "move" },
-    { "gg/G", "ends" },
-    { "C-d/C-u", "half" },
-    { "C-f/C-b", "page" },
-    { "1-9", "count" },
-    { "/", "search" },
+    { "gg/G/Home/End", "end" },
+    { "^d/^u/PgUp/PgDn", "half" },
+    { "^f/^b", "page" },
+    { "1-9", "N" },
+    { "/", "find" },
     { "n/N", "next" },
     { "q/Esc", "quit" },
   },

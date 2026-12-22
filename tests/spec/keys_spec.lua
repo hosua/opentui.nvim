@@ -44,6 +44,10 @@ describe("keys", function()
       "<Esc>",
       "<C-d>",
       "<C-u>",
+      "<Home>",
+      "<End>",
+      "<PageUp>",
+      "<PageDown>",
     } do
       if k ~= "gg" then
         ok(keys.is_reserved(k, false), k)

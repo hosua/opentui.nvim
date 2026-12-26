@@ -601,18 +601,10 @@ export class Reader {
         { key: "esc", desc: "cancel", priority: 0 },
       ];
     const searching = this.query !== "";
-    const out: PriorityItem[] = [
-      { key: "h j k l", desc: "move", priority: 2 },
-      { key: "w b e 0 $", desc: "word, line", priority: 7 },
-      { key: "gg G Home End", desc: "first, last", priority: 5 },
-      { key: "^d ^u PgUp PgDn", desc: "half page", priority: 4 },
-      { key: "^f ^b", desc: "page", priority: 6 },
-      { key: "^e ^y", desc: "scroll", priority: 8 },
-      { key: "1-9", desc: "count", priority: 9 },
-      { key: "/", desc: "search", priority: 1 },
-    ];
+    // moving (h j k l, gg G, ^d ^u …) is as in any Vim window and goes without saying
+    const out: PriorityItem[] = [{ key: "/", desc: "search", priority: 1 }];
     if (searching) out.push({ key: "n N", desc: "next, previous", priority: 1 });
-    if (searching || this.page.links > 0) out.push({ key: "tab/S-tab", desc: searching ? "match" : "link", priority: 1 });
+    if (searching || this.page.links > 0) out.push({ key: "Tab/Shift+Tab", desc: searching ? "match" : "link", priority: 1 });
     if (back || this.canBack) out.push({ key: "^o", desc: "back", priority: 3 });
     if (searching) out.push({ key: "esc", desc: "end search", priority: 1 });
     out.push({ key: searching ? "q" : "q/Esc", desc: "quit", priority: 0 });

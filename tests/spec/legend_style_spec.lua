@@ -18,6 +18,13 @@ local function text_of(chunks)
 end
 
 describe("legend config", function()
+  it("a written-out Tab stays a word, the key name tab is an icon", function()
+    local key_text = require("opentui.legend_style").key_text
+    eq("Tab/Shift+Tab", key_text("Tab/Shift+Tab", true))
+    eq("⇥", key_text("tab", true))
+    eq("⇥", key_text("<Tab>", true))
+  end)
+
   it("defaults are the house style", function()
     eq({ position = "bottom", separator = "  ", icons = true }, config.defaults.legend)
     eq("⚠", config.defaults.icons.warn)

@@ -63,7 +63,8 @@ function M.key_text(key, icons)
     return TO_ICON[inner:lower()]
   end)
   shown = shown:gsub("%f[%w]%a+%f[%W]", function(word)
-    return TO_ICON[word:lower()]
+    -- `Tab` is the word, written out by an app that wants no icon; the TUI's name for the key is `tab`
+    return word ~= "Tab" and TO_ICON[word:lower()] or nil
   end)
   if not icons then
     for _, pair in ipairs(NAMES) do

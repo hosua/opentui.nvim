@@ -107,6 +107,38 @@ local function job_exited(job, code)
   end
 end
 
+--- Where every window of ours sits; popup.nvim's dialogs and toasts are higher.
+local ZINDEX = 60
+
+--- Keep the cursor in a window that covers the editor: a click on what shows around it, `<C-w>w` or a
+--- mapping that goes elsewhere comes straight back. Floats on top of it (a dialog, a notice) are
+--- left alone, and so is `<C-\><C-n>`, the way out of a program that no longer answers.
+--- @param f PopupFloat
+local function hold_focus(f)
+  local group = vim.api.nvim_create_augroup("opentui_hold_" .. f.win, { clear = true })
+  local function below(win)
+    local c = vim.api.nvim_win_get_config(win)
+    return c.relative == "" or (c.zindex or 50) < ZINDEX
+  end
+  vim.api.nvim_create_autocmd("WinEnter", {
+    group = group,
+    callback = function()
+      -- the window that was entered may still become a float, or f may be closing: look afterwards
+      vim.schedule(function()
+        if not vim.api.nvim_win_is_valid(f.win) then
+          pcall(vim.api.nvim_del_augroup_by_id, group)
+          return
+        end
+        local win = vim.api.nvim_get_current_win()
+        if win ~= f.win and below(win) then
+          vim.api.nvim_set_current_win(f.win)
+          vim.cmd "startinsert"
+        end
+      end)
+    end,
+  })
+end
+
 --- Handle for a running window: what a session needs to drive the float and the job.
 --- @class OpenTUITerm
 --- @field float PopupFloat
@@ -119,7 +151,7 @@ end
 --- @field close_float fun() close the float (safe to call twice)
 
 --- `position` ("right", "left" or "bottom") pins the float to an edge of the editor and `size` is its
---- width or height (see opentui.placement); `modal = false` opens it without taking the cursor.
+--- width or height, "full" covers the editor (see opentui.placement); `modal = false` opens it without taking the cursor.
 --- @param opts { args: string[], title: string, danger: boolean|nil, level: string|nil, legend: table[]|nil, width: number|nil, height: number|nil, explicit_width: boolean|nil, position: string|nil, size: number|nil, modal: boolean|nil, env: table<string,string>|nil, on_exit: fun(code: integer, tail: string[])|nil }
 --- @return PopupFloat|nil nil when popup.nvim is too old (the user was told why)
 --- @return OpenTUITerm|nil
@@ -149,14 +181,15 @@ function M.open(opts)
   -- An explicit width (the spec's `width`) wins: the legend is trimmed to it instead of widening the window.
   local placement = require "opentui.placement"
   local axis = placement.axis(opts.position)
-  local fixed_w = opts.explicit_width == true or axis ~= nil
+  local placed = axis ~= nil or opts.position == "full"
+  local fixed_w = opts.explicit_width == true or placed
   local modal = opts.modal ~= false
   -- the size along the edge's axis, until `ctl.resize` changes it
   local placed_size = opts.size
   --- Window rectangle for the current legend: wide enough for the whole legend when the screen
   --- allows (auto width only), never wider than the screen. A window at an edge is placed instead.
   local function rect()
-    if axis then
+    if placed then
       return placement.rect(opts.position, placed_size, geometry.env())
     end
     local r = geometry.fractional(geometry.env(), want_w or cfg.float.width, want_h or cfg.float.height)
@@ -195,7 +228,7 @@ function M.open(opts)
     filetype = "opentui",
     -- a window that is not modal does not take the cursor: the editor stays where it was
     enter = modal,
-    zindex = 60,
+    zindex = ZINDEX,
     wo = { winfixbuf = true },
     -- A level colours the title: danger as popup.confirm does, warn, ok and info likewise. Any other
     -- title is drawn in OpenTUITitle: PopupTitle with the contrast guard applied.
@@ -270,6 +303,9 @@ function M.open(opts)
   float.on_resize(f, refresh)
   if modal then
     vim.cmd "startinsert"
+  end
+  if modal and opts.position == "full" then
+    hold_focus(f)
   end
   local ctl = {
     float = f,

@@ -92,9 +92,9 @@ describe("app.normalize: placement and modal", function()
     eq(nil, norm.size)
   end)
 
-  it("rejects an unknown position and names the four", function()
+  it("rejects an unknown position and names them", function()
     local path = entry()
-    bad({ id = "x", entry = path, position = "top" }, 'spec.position: expected "center", "right", "left" or "bottom"')
+    bad({ id = "x", entry = path, position = "top" }, 'spec.position: expected "center", "right", "left", "bottom" or "full"')
     bad({ id = "x", entry = path, position = 3 }, "spec.position: expected")
   end)
 

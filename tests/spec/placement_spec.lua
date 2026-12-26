@@ -5,8 +5,8 @@ local ENV = { columns = 120, lines = 40, cmdheight = 1, laststatus = 3, showtabl
 -- usable height: 40 - 1 (cmdline) - 1 (statusline) = 38
 
 describe("placement", function()
-  it("names the four positions", function()
-    eq({ "center", "right", "left", "bottom" }, placement.POSITIONS)
+  it("names the positions", function()
+    eq({ "center", "right", "left", "bottom", "full" }, placement.POSITIONS)
     eq(true, placement.valid "right")
     eq(false, placement.valid "top")
   end)
@@ -52,6 +52,17 @@ describe("placement", function()
     eq(35, r.height)
     local b = placement.rect("bottom", 10, env)
     eq(1 + 37 - 10 - 2, b.row)
+  end)
+
+  it("full: the whole editor but one cell on every side, border included", function()
+    eq({ row = 1, col = 1, width = 116, height = 34 }, placement.rect("full", nil, ENV))
+    local tab = vim.tbl_extend("force", ENV, { showtabline = 2 })
+    eq({ row = 2, col = 1, width = 116, height = 33 }, placement.rect("full", nil, tab))
+  end)
+
+  it("full: a small screen loses the margin, not the window", function()
+    local tiny = vim.tbl_extend("force", ENV, { columns = 30, lines = 10 })
+    eq({ row = 0, col = 0, width = 28, height = 6 }, placement.rect("full", nil, tiny))
   end)
 
   it("center has no rectangle here: the caller sizes it", function()

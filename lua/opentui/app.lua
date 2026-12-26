@@ -106,7 +106,7 @@ function M.normalize(spec)
   -- placement: `position` pins the window to an edge, `size` is its width (left, right) or height (bottom)
   local placement = require "opentui.placement"
   if spec.position ~= nil and not placement.valid(spec.position) then
-    fail("spec.position", ('expected "center", "right", "left" or "bottom", got %s'):format(vim.inspect(spec.position)))
+    fail("spec.position", ('expected "center", "right", "left", "bottom" or "full", got %s'):format(vim.inspect(spec.position)))
   end
   local edge = placement.axis(spec.position)
   if spec.size ~= nil then
@@ -114,13 +114,20 @@ function M.normalize(spec)
       fail("spec.size", "expected a number > 0, got " .. vim.inspect(spec.size))
     end
     if not edge then
-      fail("spec.size", 'only with position "right", "left" or "bottom" (a centred window takes width and height)')
+      fail("spec.size", 'only with position "right", "left" or "bottom" (a centred window takes width and height, a full one the whole editor)')
     end
   end
   if edge then
     for _, k in ipairs { "width", "height" } do
       if spec[k] ~= nil then
         fail("spec." .. k, ("a window at the %s edge is sized by `size`, not width and height"):format(spec.position))
+      end
+    end
+  end
+  if spec.position == "full" then
+    for _, k in ipairs { "width", "height" } do
+      if spec[k] ~= nil then
+        fail("spec." .. k, "a full window takes the whole editor")
       end
     end
   end

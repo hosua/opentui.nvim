@@ -126,6 +126,11 @@ describe("search", () => {
 
 describe("links", () => {
   const doc = `${para(20)}\n<one.md> and <two.md>\n\n${para(20)}\n<#the-end>\n\n${para(30)}\n## The end!\n\nlast\n\n${para(20)}`;
+  test("the legend names the reader's own keys, not the Vim motions", () => {
+    const r = open("<b.md>\n");
+    expect(r.legend().map((i) => `${i.key} ${i.desc}`)).toEqual(["/ search", "Tab/Shift+Tab link", "q/Esc quit"]);
+  });
+
   test("Tab: the closest first, then the next; S-Tab: the one before; both go round", () => {
     const r = keys(open(doc), "G", "tab");
     expect(r.link()?.href).toBe("#the-end");

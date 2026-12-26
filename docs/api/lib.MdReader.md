@@ -12,7 +12,7 @@
 - `onLink({ text, href })`: `⏎` on a link that leaves the page. A link to a heading (`#its-name`) or an HTML `id` is followed by the reader itself, and `C-o` comes back.
 - `onBack()`: `C-o` when there is no jump left to undo, for an app that opens linked pages.
 - `keys`: the app's own `{ key, desc, run }`, listed first. They win over the reader's, except while a search is typed.
-- `onQuit()` (required), `onLegend(items)`: the legend lists the keys that do something at the moment.
+- `onQuit()` (required), `onLegend(items)`: the legend lists the keys that do something at the moment, except the Vim motions, which are assumed.
 - `viewRef`: its `current` has `place()`, `toAnchor(name)`, `toHeading(n)` and `note(text)` (a line in the status row until the next key).
 
 Keys:
@@ -54,7 +54,7 @@ export default function main() {
 │                                                          │
 │ Text.                                                    │
 │ 1/2  → #setup                                        All │
-╰───── h j k l move  / search  ⇥/⇧⇥ link  q/Esc quit ──────╯
+╰──────── / search  Tab/Shift+Tab link  q/Esc quit ────────╯
 ```
 
 ```tsx frame size=60x10 keys=/,m,o

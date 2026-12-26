@@ -376,7 +376,7 @@ Every window is one `opentui-nvim` process, about 90-110 MB of RSS (a shared ~55
 
 ### Feature detection
 
-`require("opentui.ui").features` is a read-only table of booleans for every optional field and window: `features.esc`, `.start`, `.search`, `.multi`, `.preview_pane`, `.groups`, `.form_tab`, `.select_desc`, `.app_danger_title`, `.toast_top_right`, `.app`, `.app_emit`, `.confirm_sync`, `.toast_close_on_activity`, `.search_filter`, `.table_search_filter`, `.range_marks`, `.key_marks`, `.table_tree`, `.table_cell_hl`, `.on_marks`, `.marks_read`, `.tabs_dynamic`, `.keys_alt`, `.free_keys`, `.preview_body_first`, `.preview_markdown`, `.app_mdview`, `.key_when` (false: named in the design, not built) and so on. `require("opentui.features").list()` returns all of them. An unknown name is `false`. A plugin reads these instead of setting a field and catching `unknown field`.
+`require("opentui.ui").features` is a read-only table of booleans for every optional field and window: `features.esc`, `.start`, `.search`, `.multi`, `.preview_pane`, `.groups`, `.form_tab`, `.select_desc`, `.app_danger_title`, `.toast_top_right`, `.app`, `.app_emit`, `.confirm_sync`, `.toast_close_on_activity`, `.search_filter`, `.table_search_filter`, `.range_marks`, `.key_marks`, `.table_tree`, `.table_cell_hl`, `.on_marks`, `.marks_read`, `.tabs_dynamic`, `.keys_alt`, `.free_keys`, `.preview_body_first`, `.preview_markdown`, `.app_mdview`, `.app_mdreader`, `.app_full`, `.key_when` (false: named in the design, not built) and so on. `require("opentui.features").list()` returns all of them. An unknown name is `false`. A plugin reads these instead of setting a field and catching `unknown field`.
 
 ```lua
 local ui = require("opentui.ui")
@@ -576,6 +576,7 @@ Each module is also a subpath, for example `opentui-nvim/ui`.
 | `app` | For `ui.app` apps: `useApp`, `useAppEvent`, `useAppKeys`, `AppWindow`, `AppProvider`, `makeBus`, the `AppMain` and `AppKey` types. |
 | `fuzzy`, `history` | `score`, `rank`; generic undo and redo (`start`, `commit`, `undo`, `redo`). |
 | `ui` | `Line`, `Rows`, `PaneHeader`, `Legend`, `Popup`, `TooSmall`, `useListNav`, `usePublishLegend`, and the widgets `Window` and `SectionList`. |
+| `mdreader` | `MdReader`: a markdown page to read, with a cursor, vim motions, a search of its own, links and a jump list ([docs](docs/api/lib.MdReader.md)). |
 | `mdview`, `md_links` | `MdView`, `syntaxStyle`, `mdLegend`, `extractLinks`, `stepLink`: the markdown viewer as an app component (below). |
 | `tree` | `Tree`, a tree window body as an app component; `Widget` (any body: list, table, tree) and `SectionList` come from the main module. |
 

@@ -9,7 +9,8 @@
 - `handlers`: `{ name = function(payload, ctx) end }`, the only Lua functions the app can call. A handler returns JSON data; a handler that throws is logged and returned to the app as an error.
 - `on_close(reason)`: `"quit"`, `"replaced"` or `"error"`.
 - `width`, `height` (a centred window), `keys`, `on_action`, `renderer`.
-- `position`: `"center"` (the default), `"right"`, `"left"` or `"bottom"`. A window at an edge fills the editor along it. `size` is its width (right, left) or height (bottom): cells, or a share of the editor when it is 1 or less (default 0.4 of the width, 0.3 of the height). It never goes below 28x6 or past the screen, and follows the editor when it is resized. A window at an edge is sized by `size`; `width` and `height` are refused, and `size` is refused when centred. The app's own size request changes the size along the same axis.
+- `position`: `"center"` (the default), `"right"`, `"left"`, `"bottom"` or `"full"`. A window at an edge fills the editor along it. `size` is its width (right, left) or height (bottom): cells, or a share of the editor when it is 1 or less (default 0.4 of the width, 0.3 of the height). It never goes below 28x6 or past the screen, and follows the editor when it is resized. A window at an edge is sized by `size`; `width` and `height` are refused, and `size` is refused when centred. The app's own size request changes the size along the same axis.
+- `position = "full"`: the whole editor except one free cell on every side. It takes no `size`, `width` or `height`. Unless `modal = false`, it also keeps the cursor: a click beside it or `<C-w>w` comes straight back. Dialogs and notices above it still work.
 - `modal`: `false` opens the window without taking the cursor. The editor stays usable and the app is told it has no keyboard, so it ignores keys until it is focused. Focus it with `h:focus()`, `:OpenTUI focus [id]` ([ui.focus](ui.focus.md)), `focus_key` or `<C-w>w`, which also puts it back in terminal mode. `h:blur()` gives the cursor back ([handle.blur](handle.blur.md)). Opening the same spec again does not take the cursor either.
 - `focus_key`: a normal-mode key such as `"<C-w>m"` that focuses the window, mapped while it is open and removed when it closes. Only with `modal = false`.
 - The handle adds `h:emit(name, payload)` and `h:set_title(text, { danger })`; `h:busy(text)` shows the loading line.
@@ -111,4 +112,4 @@ spec.entry: cannot read /no/such/file.tsx
 
 ## Feature flag
 
-- `ui.features.app`, `ui.features.app_emit`, `ui.features.app_script_emit`, `ui.features.app_position`, `ui.features.app_modal`, `ui.features.app_danger_title`, `ui.features.app_mdview`.
+- `ui.features.app`, `ui.features.app_emit`, `ui.features.app_script_emit`, `ui.features.app_position`, `ui.features.app_full`, `ui.features.app_modal`, `ui.features.app_danger_title`, `ui.features.app_mdview`.

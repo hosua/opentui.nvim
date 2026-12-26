@@ -8,6 +8,7 @@ export * from "./keys.ts";
 export * from "./layout.ts";
 export * from "./legend.ts";
 export * from "./md_links.ts";
+export * from "./mdreader.tsx";
 export * from "./mdview.tsx";
 export * from "./nav.ts";
 export * from "./options.ts";

@@ -26,6 +26,7 @@
     { "name": "keys", "path": "keys.md", "type": "concept" },
     { "name": "legend", "path": "legend.md", "type": "config" },
     { "name": "levels", "path": "levels.md", "type": "concept" },
+    { "name": "lib.MdReader", "path": "lib.MdReader.md", "type": "library" },
     { "name": "lib.MdView", "path": "lib.MdView.md", "type": "library" },
     { "name": "lib.SectionList", "path": "lib.SectionList.md", "type": "library" },
     { "name": "lib.Tree", "path": "lib.Tree.md", "type": "library" },
@@ -68,6 +69,6 @@
     { "name": "config", "count": 3, "slug": "config" },
     { "name": "concept", "count": 10, "slug": "concept" },
     { "name": "command", "count": 2, "slug": "command" },
-    { "name": "library", "count": 9, "slug": "library" }
+    { "name": "library", "count": 10, "slug": "library" }
   ]
 }

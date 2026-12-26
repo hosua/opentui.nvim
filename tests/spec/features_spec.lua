@@ -189,6 +189,9 @@ local PROBES = {
   app_position = function()
     require("opentui.app").normalize { id = "p", entry = entry(), position = "right", size = 0.4 }
   end,
+  app_full = function()
+    require("opentui.app").normalize { id = "p", entry = entry(), position = "full" }
+  end,
   app_modal = function()
     require("opentui.app").normalize { id = "p", entry = entry(), modal = false, focus_key = "<C-w>m" }
     ok(type(require("opentui.ui").focus) == "function", "ui.focus")
@@ -287,6 +290,7 @@ describe("ui.features", function()
       table_reverse = true, -- ts/test/ui_table_tree.test.ts
       empty_patch = true, -- ts/test/ui_table_tree.test.ts and the patch ops in tests/spec/pane_spec.lua
       marks_read = true, -- the handle methods below
+      app_mdreader = true, -- "the app library exports" below; behaviour in ts/test/mdreader.test.tsx
       app_mdview = true, -- "the app library exports" below
       mdview_active = true, -- ditto: checked against ts/src/lib/mdview.tsx; behaviour in ts/test/mdview_wave_f.test.tsx
       mdview_render_block = true,
@@ -346,6 +350,7 @@ describe("ui.features", function()
       mdview_render_block = mdview:find("renderBlock?: MdRenderBlock", 1, true),
       mdview_search_highlight = mdview:find("highlightSpans", 1, true),
       mdview_headings = mdview:find("scrollToHeading(target", 1, true) and mdview:find("viewRef?:", 1, true),
+      app_mdreader = lib:find('"./mdreader.tsx"', 1, true),
       app_tree = lib:find('"./tree.tsx"', 1, true),
       app_section_list = ui_tsx:find("SectionList", 1, true) and lib:find('"./ui/Widget.tsx"', 1, true),
     } do

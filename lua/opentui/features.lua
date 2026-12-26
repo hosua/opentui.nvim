@@ -105,12 +105,14 @@ M.table = {
   mdview_render_block = true, -- MdView { renderBlock(block, ctx) }
   mdview_search_highlight = true, -- a committed search colours its matches with the `match` token
   mdview_headings = true, -- MdViewApi headings() and scrollToHeading(), and MdView { viewRef }
+  app_mdreader = true, -- "opentui-nvim": MdReader, a markdown page with a cursor, its own search, links and a jump list
   app_tree = true, -- "opentui-nvim": Tree, the tree window body as an app component
   app_section_list = true, -- "opentui-nvim": SectionList and Widget as app components
 
   -- core requests, wave F
   ensure_why = true, -- opentui.ensure(cb): cb(ok, why)
   app_position = true, -- ui.app { position = "center"|"right"|"left"|"bottom", size }
+  app_full = true, -- ui.app { position = "full" }: the whole editor but a margin of one cell; a modal one keeps the focus
   app_modal = true, -- ui.app { modal = false, focus_key }: no cursor on open; h:blur(), ui.focus(id), :OpenTUI focus
   app_script_emit = true, -- `opentui-nvim app --script`: the step { emit = name, payload = … } plays h:emit
 

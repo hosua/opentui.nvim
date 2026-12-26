@@ -59,6 +59,7 @@ export const MODULES: Record<string, Loader> = {
   "opentui-nvim/layout": () => import("./lib/layout.ts"),
   "opentui-nvim/legend": () => import("./lib/legend.ts"),
   "opentui-nvim/md_links": () => import("./lib/md_links.ts"),
+  "opentui-nvim/mdreader": () => import("./lib/mdreader.tsx"),
   "opentui-nvim/mdview": () => import("./lib/mdview.tsx"),
   "opentui-nvim/nav": () => import("./lib/nav.ts"),
   "opentui-nvim/options": () => import("./lib/options.ts"),

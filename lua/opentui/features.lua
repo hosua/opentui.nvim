@@ -106,6 +106,7 @@ M.table = {
   mdview_search_highlight = true, -- a committed search colours its matches with the `match` token
   mdview_headings = true, -- MdViewApi headings() and scrollToHeading(), and MdView { viewRef }
   app_mdreader = true, -- "opentui-nvim": MdReader, a markdown page with a cursor, its own search, links and a jump list
+  mdreader_link_targets = true, -- MdReader { linkTargets = false }: a link shows its label only
   app_tree = true, -- "opentui-nvim": Tree, the tree window body as an app component
   app_section_list = true, -- "opentui-nvim": SectionList and Widget as app components
 

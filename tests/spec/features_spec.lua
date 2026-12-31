@@ -291,6 +291,7 @@ describe("ui.features", function()
       empty_patch = true, -- ts/test/ui_table_tree.test.ts and the patch ops in tests/spec/pane_spec.lua
       marks_read = true, -- the handle methods below
       app_mdreader = true, -- "the app library exports" below; behaviour in ts/test/mdreader.test.tsx
+      mdreader_link_targets = true, -- ditto
       app_mdview = true, -- "the app library exports" below
       mdview_active = true, -- ditto: checked against ts/src/lib/mdview.tsx; behaviour in ts/test/mdview_wave_f.test.tsx
       mdview_render_block = true,
@@ -342,6 +343,7 @@ describe("ui.features", function()
     local lib = table.concat(vim.fn.readfile(root .. "/ts/src/lib/index.ts"), "\n")
     local ui_tsx = table.concat(vim.fn.readfile(root .. "/ts/src/lib/ui.tsx"), "\n")
     local mdview = table.concat(vim.fn.readfile(root .. "/ts/src/lib/mdview.tsx"), "\n")
+    local mdreader = table.concat(vim.fn.readfile(root .. "/ts/src/lib/mdreader.tsx"), "\n")
     for flag, ok_ in pairs {
       app_mdview = lib:find('"./mdview.tsx"', 1, true)
         and mdview:find("export function MdView", 1, true)
@@ -351,6 +353,7 @@ describe("ui.features", function()
       mdview_search_highlight = mdview:find("highlightSpans", 1, true),
       mdview_headings = mdview:find("scrollToHeading(target", 1, true) and mdview:find("viewRef?:", 1, true),
       app_mdreader = lib:find('"./mdreader.tsx"', 1, true),
+      mdreader_link_targets = mdreader:find("linkTargets?: boolean", 1, true),
       app_tree = lib:find('"./tree.tsx"', 1, true),
       app_section_list = ui_tsx:find("SectionList", 1, true) and lib:find('"./ui/Widget.tsx"', 1, true),
     } do

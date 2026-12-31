@@ -83,6 +83,22 @@ test("Tab highlights the link, Enter follows it: a heading here, anything else t
   expect(t.calls).toEqual(["other.md"]);
 });
 
+test("linkTargets={false}: labels only, the marks sit on them and the status line says where they go", async () => {
+  const content = "See [the setup](setup.md) or [more](other.md) or https://example.com.\n\n| a | b |\n|---|---|\n| [cell](c.md) | x |\n";
+  const t = await mount({ content, linkTargets: false });
+  const text = t.frame().join("\n");
+  expect(text).toContain("See the setup or more or https://example.com.");
+  expect(text).not.toContain("(setup.md)");
+  expect(text).not.toContain("(c.md)");
+  await t.press("tab");
+  expect(t.on(K.info).join("")).toBe("he setup");
+  expect(t.frame()[13]).toContain("1/4  → setup.md");
+  await t.press("tab", "return");
+  expect(t.calls).toEqual(["other.md"]);
+  await t.press("tab", "tab");
+  expect(t.on(K.info).join("")).toBe("ell");
+});
+
 test("the prompt sits at the bottom left on its own background, with a live counter", async () => {
   const t = await mount();
   await t.press("/", "n", "e", "e");

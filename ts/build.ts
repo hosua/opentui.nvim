@@ -25,6 +25,9 @@ const result = await Bun.build({
   minify: debug ? false : { whitespace: true, syntax: true, identifiers: false },
   bytecode: !debug,
   define: {
+    // Since Bun 1.5 a minified build picks React's production files, which have neither the `jsxDEV` a plugin app's
+    // tsx is compiled to nor the `act` the scripted host waits with: every app window died at start.
+    "process.env.NODE_ENV": '"development"',
     "process.env.OPENTUI_LIBC": JSON.stringify(libc),
     "process.env.OPENTUI_NVIM_FULL": JSON.stringify(slim ? "0" : "1"),
   },

@@ -13,6 +13,7 @@
 - `onBack()`: `C-o` when there is no jump left to undo, for an app that opens linked pages.
 - `keys`: the app's own `{ key, desc, run }`, listed first. They win over the reader's, except while a search is typed.
 - `onQuit()` (required), `onLegend(items)`: the legend lists the keys that do something at the moment, except the Vim motions, which are assumed.
+- `linkTargets = false`: a link shows its label only (`the setup`, not `the setup (#setup)`); the status row still says where the link under the cursor goes. A link without a label keeps its target. Set it once: it is read when the page is laid out.
 - `viewRef`: its `current` has `place()`, `toAnchor(name)`, `toHeading(n)` and `note(text)` (a line in the status row until the next key).
 
 Keys:
@@ -94,4 +95,4 @@ export default function main() {
 
 ## Feature flag
 
-- `ui.features.app_mdreader`
+- `ui.features.app_mdreader`, `ui.features.mdreader_link_targets`

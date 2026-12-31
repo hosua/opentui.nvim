@@ -153,11 +153,36 @@ export function linksOf(spans: readonly MarkdownInlineSpan[]): Found {
   return { text, links };
 }
 
+/**
+ * An inline hook for Markdown: a link shows its label only, without the ` (target)` the core draws after it. The spans
+ * of that part are a space, `(`, the target and `)`, the last three linked. A link without a label keeps its target.
+ */
+export function labelsOnly(spans: MarkdownInlineSpan[]): MarkdownInlineSpan[] {
+  const out: MarkdownInlineSpan[] = [];
+  for (let i = 0; i < spans.length; i++) {
+    const url = spans[i - 1]?.link?.url;
+    const [gap, open, target, end] = spans.slice(i, i + 4);
+    const shown =
+      url !== undefined &&
+      gap?.text === " " &&
+      !gap.link &&
+      open?.text === "(" &&
+      target?.text === url &&
+      end?.text === ")" &&
+      [open, target, end].every((s) => s?.link?.url === url);
+    if (shown) i += 3;
+    else out.push(spans[i] as MarkdownInlineSpan);
+  }
+  return out;
+}
+
 export interface TextOptions {
   renderer: CliRenderer;
   style: SyntaxStyle;
   width: number;
   paddingX: number;
+  /** The page is drawn with `labelsOnly`. */
+  labelsOnly?: boolean;
 }
 
 /** Lays chunks out off screen, one at a time, and reads their text. Alive until `close()`. */
@@ -185,7 +210,8 @@ export class TextMeasurer {
       conceal: true,
       paddingX: o.paddingX,
       treeSitterClient: NO_HIGHLIGHT,
-      inlineHook: (spans, ctx) => {
+      inlineHook: (all, ctx) => {
+        const spans = o.labelsOnly ? labelsOnly(all) : all;
         (ctx.tableCell ? this.cells : this.prose).push(linksOf(spans));
         return spans;
       },

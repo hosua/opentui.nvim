@@ -9,7 +9,7 @@ import type { PriorityItem } from "./legend.ts";
 import { BLOCK_GAP, collect, isBusy } from "./md_layout.ts";
 import type { Hit, PageLink } from "./md_page.ts";
 import { type Measure, Reader, type ReaderPlace, type ReaderStart } from "./md_reader.ts";
-import { TextMeasurer } from "./md_text.ts";
+import { labelsOnly, TextMeasurer } from "./md_text.ts";
 import { syntaxStyle } from "./mdview.tsx";
 import { clip, fit, type Row, width } from "./rows.ts";
 import { onMatch, readable, useTheme } from "./theme.ts";
@@ -60,16 +60,29 @@ export interface MdReaderProps {
   /** Keys of the app's own, listed in the legend. They win over the reader's, but not over typing a search. */
   keys?: readonly { key: string; desc: string; run: () => void }[];
   viewRef?: { current: MdReaderApi | null };
+  /** `false` shows a link as its label alone; the status line still says where it goes. Default true. */
+  linkTargets?: boolean;
 }
 
-const Block = memo(function Block(p: { src: string; style: SyntaxStyle; fg: string | undefined; gap: number }) {
-  return <markdown content={p.src} syntaxStyle={p.style} conceal fg={p.fg} paddingX={1} marginTop={p.gap} />;
+const Block = memo(function Block(p: { src: string; style: SyntaxStyle; fg: string | undefined; gap: number; labels: boolean }) {
+  return (
+    <markdown
+      content={p.src}
+      syntaxStyle={p.style}
+      conceal
+      fg={p.fg}
+      paddingX={1}
+      marginTop={p.gap}
+      inlineHook={p.labels ? labelsOnly : undefined}
+    />
+  );
 });
 
 const SPIN = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
 export function MdReader(p: MdReaderProps) {
   const active = p.active !== false;
+  const labels = p.linkTargets === false;
   const renderer = useRenderer();
   const theme = useTheme();
   const k = theme.tokens;
@@ -86,7 +99,7 @@ export function MdReader(p: MdReaderProps) {
   const measure: Measure = (src) => {
     const l = lay.current;
     try {
-      l.m ??= new TextMeasurer({ renderer, style, width: l.w, paddingX: 1 });
+      l.m ??= new TextMeasurer({ renderer, style, width: l.w, paddingX: 1, labelsOnly: labels });
       const t = l.m.measure(src);
       l.since += src.length;
       if (l.since >= GC_EVERY) {
@@ -304,7 +317,7 @@ export function MdReader(p: MdReaderProps) {
         {last >= first && (
           <box position="absolute" left={0} top={(page.starts[first] as number) - r.top} width={bodyW} flexDirection="column">
             {page.chunks.slice(first, last + 1).map((c, i) => (
-              <Block key={first + i} src={c.src} style={style} fg={fg} gap={i > 0 && !c.tight ? BLOCK_GAP : 0} />
+              <Block key={first + i} src={c.src} style={style} fg={fg} gap={i > 0 && !c.tight ? BLOCK_GAP : 0} labels={labels} />
             ))}
           </box>
         )}
